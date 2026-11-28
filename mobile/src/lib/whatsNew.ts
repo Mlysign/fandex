@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.68',
+    date: '2026-11-29',
+    lines: [
+      'Insights has a new look. One list holds your tags, people, studios and franchises. Each row shows how much of it is in your library, what you rated it, and a seal that says how strongly Fandex recommends it.',
+      'The page of a tag, a person, a studio or a franchise shows the same seal, with a line on how you rate it and how often you pick it. Tap the seal to see how it came about.',
+    ],
+  },
+  {
     version: '0.3.67',
     date: '2026-11-28',
     lines: [

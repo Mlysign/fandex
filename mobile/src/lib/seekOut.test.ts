@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ScoreBand, ScoreFacet } from '~/lib/fandexScore';
 import { fitPullModel, type PullPick, type PullTitle } from '~/lib/pullModel';
-import { MAX_RAILS_PER_KIND, MAX_SEEK_RAILS, MIN_SEEK_RAIL, parseSeekList, SEEK_LIST_VERSION, seekFacets, seekRails, sortSeek, yourTitles, type PickState, type SeekFacet } from '~/lib/seekOut';
+import { MAX_RAILS_PER_KIND, MAX_SEEK_RAILS, MIN_SEEK_RAIL, parseSeekList, pickRatios, SEEK_LIST_VERSION, seekFacets, seekRails, type SeekFacet } from '~/lib/seekOut';
 
 // What you seek out (lib/seekOut.ts): the list Insights shows and the rails
 // the Recommendations page is made of. The model's own maths is pullModel.test.ts.
@@ -54,38 +54,29 @@ describe('what you seek out', () => {
     expect(list[0].facetIds).toContain('person|director|tim burton');
   });
 
+  it('lists every facet picked clearly more often than average for the label, weighed by the model or not', () => {
+    // Half of both sides carry drama: about average, so it is not listed. A person's role is, at any ratio.
+    const m = fitPullModel(
+      picked([...titles('s', 40, 'movie', ['tag||steampunk', 'tag||drama', 'person|cast|someone']), ...titles('d', 10, 'movie', ['tag||drama']), ...titles('n', 50, 'movie', [])]),
+      [...titles('bs', 20, 'movie', ['tag||steampunk', 'tag||drama']), ...titles('bd', 180, 'movie', ['tag||drama', 'person|cast|someone']), ...titles('bn', 200, 'movie', [])], OPTS,
+    )!;
+    const rows = pickRatios(m, named(tag('steampunk'), tag('drama', 'genre'), person('cast', 'someone')));
+    expect(rows.map((r) => r[0]).sort()).toEqual(['person|cast|someone', 'tag||steampunk']);
+    const steampunk = rows.find((r) => r[0] === 'tag||steampunk')!;
+    // Times to one decimal, the titles behind it, whether the model weighs it, and a tag's category.
+    expect(steampunk).toEqual(['tag||steampunk', 'Steampunk', 7.4, 40, 1, 'setting']);
+    expect(rows.find((r) => r[0] === 'person|cast|someone')![2]).toBeLessThan(1.5);
+  });
+
   it('reads a kept list back whole, and takes no other version or shape for one', () => {
-    const list = { v: SEEK_LIST_VERSION, facets: seekFacets(model, named(tag('steampunk'))), picks: 100, baseline: 400 };
+    const list = { v: SEEK_LIST_VERSION, facets: seekFacets(model, named(tag('steampunk'))), ratios: pickRatios(model, named(tag('steampunk'))), picks: 100, baseline: 400 };
     expect(parseSeekList(JSON.parse(JSON.stringify(list)))).toEqual(list);
     expect(parseSeekList({ ...list, v: SEEK_LIST_VERSION + 1 })).toBeNull();
     expect(parseSeekList({ ...list, facets: [{ id: 'tag|steampunk' }] })).toBeNull();
+    expect(parseSeekList({ ...list, ratios: [['tag||steampunk', 'Steampunk', '7']] })).toBeNull();
+    expect(parseSeekList({ ...list, ratios: undefined })).toBeNull();
     expect(parseSeekList(undefined)).toBeNull();
     expect(parseSeekList('[]')).toBeNull();
-  });
-
-  it('sorts by how far above average, or by how many of your titles', () => {
-    const a = { id: 'a', weight: 3, times: 2, titles: 50 } as SeekFacet;
-    const b = { id: 'b', weight: 2, times: 9, titles: 5 } as SeekFacet;
-    const c = { id: 'c', weight: 1, times: 4, titles: 20 } as SeekFacet;
-    expect(sortSeek([a, b, c], 'weight').map((f) => f.id)).toEqual(['a', 'b', 'c']);
-    expect(sortSeek([a, b, c], 'times').map((f) => f.id)).toEqual(['b', 'c', 'a']);
-    expect(sortSeek([a, b, c], 'titles').map((f) => f.id)).toEqual(['a', 'c', 'b']);
-  });
-});
-
-describe('your own titles behind a row', () => {
-  const pick = (held: boolean, rating: number | null): PickState => ({ held, rating });
-
-  it('lists what you rated first, highest first, then the rest of your library, then your wishlist', () => {
-    const picks = new Map([['low', pick(true, 4)], ['high', pick(true, 9)], ['unrated', pick(true, null)], ['wished', pick(false, null)]]);
-    const carriers = () => ['wished', 'unrated', 'low', 'not-yours', 'high'];
-    expect(yourTitles({ facetIds: ['tag||steampunk'] }, carriers, picks)).toEqual(['high', 'low', 'unrated', 'wished']);
-  });
-
-  it('counts a title once when it carries the entry in two roles', () => {
-    const picks = new Map([['a', pick(true, 7)], ['b', pick(true, 8)]]);
-    const carriers = (id: string) => (id === 'person|director|x' ? ['a', 'b'] : ['b']);
-    expect(yourTitles({ facetIds: ['person|director|x', 'person|writer|x'] }, carriers, picks)).toEqual(['b', 'a']);
   });
 });
 

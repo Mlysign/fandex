@@ -1,57 +1,53 @@
-// Insights: your taste in numbers. The site's page (src/components/insights/
-// InsightsView.tsx), computed here from the rows on the device instead of asked
-// of a server: the overview, what you seek out (the app's own, 2026-11-26:
-// components/SeekOut.tsx), how you rate, the spread per medium, taste by era,
-// and how you rate tags, people and studios.
+// Insights: your taste in numbers. Nils's own mockup since 2026-11-29 (Miro,
+// "Insights mockups", Version B), computed from the rows on the device:
 //
-// Every chart is built from what you have rated. The ranking of a tag, person or
-// studio is the site's shrunk average (a facet seen twice does not outrank one
-// seen forty times on the strength of two tens).
+//   Overview   a ring of your library by medium (solid: rated, striped: not
+//              yet), the count per medium beside it.
+//   How you rate   one histogram, narrowed by a row of media types. A bar lists
+//              its titles.
+//   One facet list   tags, people, studios and franchises on four tabs. A row
+//              is the name, how much of it you have been through, what you
+//              gave it, and its recommendation seal (lib/recommend.ts).
+//   Taste by era   as before.
 //
-// The three rating sections are the site's FacetSection, with the grid
-// screens' search and sort: a box per tag category (the live list, so a
-// category added on /dev/scoring shows up) or per role, its four strongest
-// rows and what each does to your Fandex Score, the rest in a sheet. The
-// boxes sit on one rail that scrolls sideways (Nils, 2026-11-07).
+// The one list replaces "What you seek out" and the three rating sections: a
+// row's seal holds both what you rate and what you pick (Nils, 2026-11-26:
+// "as one facet section"). A person or a studio is one row, whatever the role.
 //
 // No chart wears a medium's colour unless it is about that medium (Nils, Miro
-// board, 2026-11-05): purple read as Shows, green as Games.
+// board, 2026-11-05): the ring and the media row are, the histogram is not.
 
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ChartColumn, Check, ChevronDown } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ChartColumn, Check, Layers } from 'lucide-react-native';
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import { keyToSlug } from '@/lib/facetUrl';
-import { RailFrame } from '~/components/cardFace';
+import { MEDIA_TYPES } from '@/lib/mediaTypes';
 import { CardRail } from '~/components/cards';
-import { Button, EmptyState, Eyebrow, Panel, Popover, SearchBar, Sheet, SortMenu, useAnchor } from '~/components/kit';
+import { Button, EmptyState, Eyebrow, Panel, Popover, Sheet, useAnchor } from '~/components/kit';
 import { TypeIcon } from '~/components/Logo';
-import { SeekOutSection } from '~/components/SeekOut';
+import { RecIcon, sealNumber } from '~/components/RecSeal';
 import { SignIn } from '~/components/SignIn';
 import { Screen } from '~/components/ui';
-import { usePageTitle } from '~/lib/pageTitle';
+import type { MediaType } from '~/lib/api';
 import { useAuth } from '~/lib/AuthProvider';
 import type { CardItem } from '~/lib/cards';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
-import { occurrenceWeight, type ScoreFacet, type Taxonomy } from '~/lib/fandexScore';
-import { impactId, useFacetImpacts } from '~/lib/insightsImpacts';
+import { ROLE_LABEL } from '~/lib/creditLine';
+import { pickStates } from '~/lib/db';
+import type { Taxonomy } from '~/lib/fandexScore';
+import { usePageTitle } from '~/lib/pageTitle';
+import { completionOf, REC_NAME, type FacetRec, type FacetRecs } from '~/lib/recommend';
+import { useRecommend, type Recommend } from '~/lib/RecommendProvider';
+import { facetIndex, type FacetIndex } from '~/lib/related';
 import { useScores } from '~/lib/ScoreProvider';
-import { signed } from '~/lib/scoreReasons';
-import { foldTag } from '~/lib/tagBundles';
-import { breakpoint, color, font, radius, type, TYPE_PLURAL } from '~/theme';
-import { MEDIA_TYPES } from '@/lib/mediaTypes';
-import type { MediaType } from '~/lib/api';
+import { color, font, radius, type, TYPE_PLURAL } from '~/theme';
 
-interface Rated extends CardItem { rating: number; facets: StoredFacet[] }
-interface StoredFacet { kind: string; key: string; label: string; role?: string; category?: string }
-interface FacetStat { kind: string; role?: string; key: string; label: string; category?: string; count: number; avg: number; ba: number }
+interface Rated extends CardItem { rating: number }
 
-/** How strongly a facet's average is pulled toward your own until it has been seen often (the site's C). */
-const PRIOR_STRENGTH = 5;
-
-const facetHref = (f: FacetStat) => `/${f.kind === 'company' ? 'studio' : f.kind}/${keyToSlug(f.key)}`;
-const tintOf = (f: FacetStat) => (f.kind === 'person' ? color.facet.person : f.kind === 'company' ? color.facet.company : color.facet.tag);
+const bucketOf = (rating: number) => Math.min(10, Math.max(1, Math.round(rating)));
 
 // ── Small parts ──────────────────────────────────────────────────────────────
 
@@ -67,266 +63,318 @@ function PanelHeader({ eyebrow, stat, hint }: { eyebrow: string; stat?: string; 
   );
 }
 
-/**
- * The overview as one row (Nils, Miro board: the tiles took a lot of space).
- * A medium's cell is its icon over the count; it scrolls sideways where a
- * phone has no room for every medium.
- */
-function OverviewStrip({ cells }: { cells: { key: string; value: string; label: string; icon?: string }[] }) {
-  return (
-    <Panel style={{ overflow: 'hidden' }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-        {cells.map((c, i) => (
-          <View key={c.key} accessible accessibilityLabel={`${c.label}: ${c.value}`} style={[styles.overviewCell, i > 0 && { borderLeftWidth: 1, borderLeftColor: color.border }]}>
-            <Text style={styles.overviewValue}>{c.value}</Text>
-            {c.icon
-              ? <View style={styles.overviewIcon}><TypeIcon type={c.icon} size={14} tint={color.media[c.icon] ?? color.textSecondary} /></View>
-              : <Text numberOfLines={1} style={[type.meta, { marginTop: 2 }]}>{c.label}</Text>}
-          </View>
-        ))}
-      </ScrollView>
-    </Panel>
-  );
-}
+/** One medium's share of your library: how many of its titles you rated, and how many you hold. */
+interface MediumShare { type: string; rated: number; held: number }
 
-/** Bars for a count per score. Tapping one picks it. */
-function Histogram({ data, tint, height, selected, onPick }: {
-  data: { bucket: number; count: number }[]; tint: string; height: number; selected?: number | null; onPick?: (bucket: number) => void;
-}) {
-  const max = Math.max(1, ...data.map((d) => d.count));
+/**
+ * Your library as a ring: an arc per medium in its colour, solid for what you
+ * rated and striped for what you hold and have not rated. The number in the
+ * middle is everything you rated.
+ */
+function LibraryRing({ media, rated, size = 132 }: { media: MediumShare[]; rated: number; size?: number }) {
+  const id = `lib${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const R = 46;
+  const C = 2 * Math.PI * R;
+  const total = media.reduce((n, m) => n + m.held, 0);
+  const GAP = 2.5;
+  let off = 0;
+  const arc = (key: string, share: number, stroke: string) => {
+    const len = (C * share) / total;
+    const drawn = Math.max(0, len - GAP);
+    const el = drawn > 0
+      ? <Circle key={key} cx="60" cy="60" r={R} fill="none" strokeWidth={13} stroke={stroke} strokeDasharray={`${drawn} ${C}`} strokeDashoffset={-off} transform="rotate(-90 60 60)" />
+      : null;
+    off += len;
+    return el;
+  };
   return (
-    <View style={[styles.bars, { height }]}>
-      {data.map((d) => {
-        const dim = selected != null && selected !== d.bucket;
-        return (
-          <Pressable
-            key={d.bucket}
-            onPress={onPick && d.count ? () => onPick(d.bucket) : undefined}
-            accessibilityRole={onPick ? 'button' : undefined}
-            accessibilityLabel={`${d.count} rated ${d.bucket}`}
-            style={styles.barCol}>
-            <Text style={styles.barCount}>{d.count || ''}</Text>
-            <View style={{ width: '100%', maxWidth: 48, height: `${(d.count / max) * 78}%`, minHeight: d.count ? 2 : 0, backgroundColor: tint, opacity: dim ? 0.3 : 0.85, borderTopLeftRadius: 4, borderTopRightRadius: 4 }} />
-            <Text style={styles.barLabel}>{d.bucket}</Text>
-          </Pressable>
-        );
-      })}
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityLabel={`${rated} rated of ${total} in your library`}>
+      <Svg width={size} height={size} viewBox="0 0 120 120" style={StyleSheet.absoluteFill}>
+        <Defs>
+          {media.map((m) => (
+            <Pattern key={m.type} id={`${id}${m.type}`} width={4} height={4} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <Rect width={4} height={4} fill={color.surfaceOverlay} />
+              <Rect width={1.6} height={4} fill={color.media[m.type] ?? color.textSecondary} />
+            </Pattern>
+          ))}
+        </Defs>
+        <Circle cx="60" cy="60" r={R} fill="none" stroke="rgba(237,231,220,0.06)" strokeWidth={13} />
+        {total > 0 ? media.flatMap((m) => [
+          arc(`${m.type}r`, m.rated, color.media[m.type] ?? color.textSecondary),
+          arc(`${m.type}u`, m.held - m.rated, `url(#${id}${m.type})`),
+        ]) : null}
+      </Svg>
+      <Text style={styles.ringNumber}>{rated}</Text>
+      <Text style={styles.ringWord}>rated</Text>
     </View>
   );
 }
 
-/** What a facet does to your score, as FacetScreen colours it. Not a medium's colour. */
-const IMPACT_TONE = {
-  up: { backgroundColor: color.successSubtle, color: color.success },
-  down: { backgroundColor: color.dangerSubtle, color: color.danger },
-  neutral: { backgroundColor: color.surfaceInset, color: color.textSecondary },
-} as const;
+/** A row of media types: "all" first, then each medium by its icon. One is always on. */
+function MediaRow({ types, value, onChange }: { types: string[]; value: string | null; onChange: (t: string | null) => void }) {
+  const cell = (key: string | null, label: string, icon: ReactNode, first: boolean) => {
+    const on = value === key;
+    return (
+      <Pressable
+        key={key ?? 'all'} onPress={() => onChange(key)} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }}
+        style={({ pressed }) => [styles.mediaCell, !first && { borderLeftWidth: 1, borderLeftColor: color.border }, on && { backgroundColor: color.accentSubtle }, pressed && { opacity: 0.7 }]}>
+        {icon}
+      </Pressable>
+    );
+  };
+  return (
+    <View style={styles.mediaRow}>
+      {cell(null, 'Every type', <Layers size={16} color={value === null ? color.accent : color.textSecondary} />, true)}
+      {types.map((t) => cell(t, TYPE_PLURAL[t] ?? t, <TypeIcon type={t} size={16} tint={color.media[t] ?? color.textSecondary} />, false))}
+    </View>
+  );
+}
 
-/** Undefined: no impact column. 'pending': still being worked out. Null: the score does not weigh it. */
-type ImpactCell = number | null | 'pending' | undefined;
+/** Bars for a count per score. Tapping one picks it; the picked one is lit and the rest stand back. */
+function Histogram({ data, height, selected, onPick }: { data: { bucket: number; count: number }[]; height: number; selected: number | null; onPick: (bucket: number) => void }) {
+  const max = Math.max(1, ...data.map((d) => d.count));
+  return (
+    <View style={[styles.bars, { height }]}>
+      {data.map((d) => (
+        <Pressable
+          key={d.bucket} onPress={d.count ? () => onPick(d.bucket) : undefined} accessibilityRole="button"
+          accessibilityLabel={`${d.count} rated ${d.bucket}`} accessibilityState={{ selected: selected === d.bucket }} style={styles.barCol}>
+          <View style={{ width: '100%', maxWidth: 44, height: `${(d.count / max) * 84}%`, minHeight: d.count ? 2 : 0, backgroundColor: color.accent, opacity: selected === d.bucket ? 1 : selected == null ? 0.55 : 0.22 }} />
+          <Text style={[styles.barLabel, selected === d.bucket && { color: color.textPrimary }]}>★{d.bucket}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
 
-/**
- * One facet as a row: its name, a bar for your average, the number, how often,
- * and what it does to your score. Everything right of the name is a fixed
- * width, so every bar in a box starts on the same line.
- */
-function StatBar({ f, baseline, impact, onNavigate }: { f: FacetStat; baseline: number; impact?: ImpactCell; onNavigate?: () => void }) {
-  const router = useRouter();
-  const tone = typeof impact === 'number' ? IMPACT_TONE[Math.abs(impact) < 0.5 ? 'neutral' : impact > 0 ? 'up' : 'down'] : null;
+/** The titles behind a tapped bar. */
+function Picked({ label, items, onClear }: { label: string; items: CardItem[]; onClear: () => void }) {
+  return (
+    <View style={{ marginTop: 14 }}>
+      <View style={[styles.headRow, { marginBottom: 4 }]}>
+        <Text style={type.bodySm}>{label}</Text>
+        <Pressable onPress={onClear} accessibilityRole="button" accessibilityLabel="Clear" hitSlop={12} style={styles.pill}><Text style={type.meta}>Clear ✕</Text></Pressable>
+      </View>
+      <CardRail title="" items={items.slice(0, 40)} />
+    </View>
+  );
+}
+
+// ── The facet list ───────────────────────────────────────────────────────────
+
+type Kind = FacetRec['kind'];
+const TABS: { kind: Kind; label: string }[] = [
+  { kind: 'tag', label: 'Tags' }, { kind: 'person', label: 'People' }, { kind: 'company', label: 'Studios' }, { kind: 'ip', label: 'Franchises' },
+];
+const ROLE_ORDER: Record<string, string[]> = { person: ['director', 'creator', 'writer', 'cast'], company: ['developer', 'publisher', 'studio', 'network'] };
+/** Rows the list shows; the rest open in a sheet. */
+const PER_LIST = 5;
+const MIN_COUNTS = [1, 2, 3, 5, 10, 20];
+/** What the list opens on: on 5 titles or more, highest rated first. */
+const DEFAULT_MIN_COUNT = 5;
+
+type SortKey = 'completion' | 'rating' | 'rec';
+interface Sort { key: SortKey; down: boolean }
+type Completion = (rec: FacetRec) => { mine: number; all: number } | null;
+
+const facetHref = (f: FacetRec) => `/${f.kind === 'company' ? 'studio' : f.kind === 'ip' ? 'franchise' : f.kind}/${keyToSlug(f.key)}`;
+
+/** A tag's category or a person's role: what a row is filed under, and what a chip narrows to. */
+const groupOf = (f: FacetRec): string => (f.kind === 'tag' ? f.category ?? 'other' : f.role ?? '');
+
+/** What you gave it against your usual: green well above, gold a little above, grey about it, red below. */
+function ratingTone(avg: number, baseline: number): { backgroundColor: string } {
+  const d = avg - baseline;
+  return { backgroundColor: d >= 0.75 ? color.successSubtle : d >= 0.25 ? color.accentSubtle : d > -0.25 ? color.neutral700 : color.dangerSubtle };
+}
+
+const pct = (c: { mine: number; all: number }) => (c.all ? Math.round((100 * c.mine) / c.all) : 0);
+
+/** One row: the name and what it is filed under, then completion, your rating and the seal, each in a fixed column. */
+function FacetRow({ f, sub, baseline, completion, striped, onPress }: { f: FacetRec; sub: string; baseline: number; completion: Completion; striped: boolean; onPress: () => void }) {
+  const c = completion(f);
   return (
     <Pressable
-      onPress={() => { onNavigate?.(); router.push(facetHref(f) as never); }}
-      accessibilityRole="link"
-      accessibilityLabel={`${f.label}, you rate it ${f.avg.toFixed(1)} for its medium over ${f.count}${typeof impact === 'number' ? `, Fandex Score ${signed(impact)}` : ''}`}
-      style={({ pressed }) => [styles.statBar, pressed && { opacity: 0.6 }]}>
-      <Text numberOfLines={1} style={[type.bodySm, { flex: 1, minWidth: 0, color: color.textPrimary }]}>{f.label}</Text>
-      <View style={styles.track}>
-        <View style={{ width: `${(f.avg / 10) * 100}%`, height: '100%', borderRadius: 3, backgroundColor: tintOf(f), opacity: f.avg >= baseline ? 0.9 : 0.45 }} />
+      onPress={onPress} accessibilityRole="link"
+      accessibilityLabel={`${f.label}${sub ? `, ${sub}` : ''}${c ? `, ${c.mine} of ${c.all}` : ''}${f.avg != null ? `, you rate it ${f.avg.toFixed(1)}` : ''}, ${REC_NAME[f.level]}`}
+      style={({ pressed }) => [styles.row, striped && { backgroundColor: color.fillIdle }, pressed && { opacity: 0.6 }]}>
+      <View style={styles.rowName}>
+        <Text numberOfLines={1} style={styles.rowLabel}>{f.label}</Text>
+        {sub ? <Text numberOfLines={1} style={styles.rowSub}>{sub}</Text> : null}
       </View>
-      <Text style={[styles.statBarValue, { color: f.avg >= baseline ? color.accent : color.textSecondary }]}>{f.avg.toFixed(1)}</Text>
-      <Text numberOfLines={1} style={styles.statBarCount}>×{f.count}</Text>
-      {impact === undefined ? null : (
-        <Text style={[styles.impact, tone ?? { color: color.textMuted }]}>
-          {typeof impact === 'number' ? signed(impact) : impact === 'pending' ? '…' : '-'}
-        </Text>
-      )}
+      <View style={styles.colCompletion}>
+        <Text style={styles.rowLabel}>{c ? `${pct(c)}%` : '…'}</Text>
+        {c ? <Text numberOfLines={1} style={styles.rowSub}>{c.mine} of {c.all}</Text> : null}
+      </View>
+      <View style={styles.colRating}>
+        {f.avg != null
+          ? <Text style={[styles.rating, ratingTone(f.avg, baseline)]}>★{f.avg.toFixed(1)}</Text>
+          : <Text style={[styles.rowSub, { textAlign: 'center' }]}>not rated</Text>}
+      </View>
+      <View style={styles.colRec}>
+        <RecIcon level={f.level} text={sealNumber(f.imp)} size={34} />
+      </View>
     </Pressable>
   );
 }
 
-// ── The rating sections (the site's FacetSection) ─────────────────────────────
-
-const PERSON_ROLES: [string, string][] = [['director', 'Director'], ['writer', 'Writer'], ['creator', 'Creator'], ['cast', 'Cast']];
-const COMPANY_ROLES: [string, string][] = [['developer', 'Developer'], ['publisher', 'Publisher'], ['studio', 'Studio'], ['network', 'Network']];
-/** A category box's width on the rail: three in view on a desktop, and on a phone the next one peeks in. */
-const RAIL_BOX_W = 352;
-/** Rows a box shows; the rest open in a sheet (Nils, Miro board: at most four). */
-const PER_GROUP = 4;
-const MIN_COUNTS = [1, 2, 3, 5, 10];
-/** What a rating box opens on: on 5+ titles, sorted Highest (Nils, 2026-11-05). */
-const DEFAULT_MIN_COUNT = 5;
-const DEFAULT_ORDER = 'top' satisfies Order;
-
-type Order = 'impact' | 'top' | 'bottom' | 'picked';
-// "Most picked": on the most of your rated titles, which "Most watched" used to list (Nils, 2026-11-05).
-const ORDERS: [Order, string][] = [['top', 'Highest'], ['bottom', 'Lowest'], ['picked', 'Most picked'], ['impact', 'Score impact']];
-
-type Impacts = ReadonlyMap<string, number | null> | null;
-const impactCell = (f: FacetStat, impacts: Impacts): ImpactCell => (impacts ? impacts.get(impactId(f)) ?? null : 'pending');
-
-/** By impact: the biggest effect either way first, and what the score does not weigh last. */
-function sortFacets(list: FacetStat[], order: Order, impacts: Impacts): FacetStat[] {
-  if (order === 'picked') return [...list].sort((a, b) => b.count - a.count || b.avg - a.avg);
-  // By the average the row shows, not the smoothed `ba` behind it: feudal japan at 8.8 sat under
-  // Post-apocalyptic at 8.0 because `ba` leans few titles toward your overall average (Nils, 2026-11-05).
-  // The minimum count (5+ by default) keeps one lucky title from topping the list.
-  if (order !== 'impact') return [...list].sort((a, b) => (order === 'top' ? b.avg - a.avg : a.avg - b.avg) || b.count - a.count);
-  const at = (f: FacetStat) => impacts?.get(impactId(f)) ?? null;
-  return [...list].sort((a, b) => {
-    const x = at(a);
-    const y = at(b);
-    if (x == null || y == null) return x == null && y == null ? b.count - a.count : x == null ? 1 : -1;
-    return Math.abs(y) - Math.abs(x) || b.count - a.count;
-  });
+/** The column heads: each sorts by its column, and a second tap turns the order round. */
+function ColumnHeads({ sort, onSort }: { sort: Sort; onSort: (key: SortKey) => void }) {
+  const head = (key: SortKey, label: string, style: object) => (
+    <Pressable onPress={() => onSort(key)} accessibilityRole="button" accessibilityLabel={`Sort by ${label.toLowerCase()}`} accessibilityState={{ selected: sort.key === key }} hitSlop={{ top: 12, bottom: 12 }} style={style}>
+      <Text numberOfLines={1} style={[styles.colHead, sort.key === key && { color: color.accent }]}>{label}{sort.key === key ? (sort.down ? ' ▼' : ' ▲') : ''}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={styles.heads}>
+      <View style={styles.rowName} />
+      {head('completion', 'Completion', styles.colCompletion)}
+      {head('rating', 'Rating', styles.colRating)}
+      {head('rec', 'Recommendation', styles.colRec)}
+    </View>
+  );
 }
 
-/** The minimum count, drawn as the sort menu is, so the two read as one row of controls. */
-function MinCountMenu({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+/** "at least 5 titles": the number opens the choices. */
+function MinCount({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   const a = useAnchor();
-  const label = (n: number) => `On ${n}+ titles`;
   return (
-    <>
+    <View style={styles.minCount}>
+      <Text style={type.meta}>at least</Text>
       <Pressable
-        ref={a.ref}
-        onPress={a.open}
-        accessibilityRole="button"
-        accessibilityLabel={`Show what is ${label(value).toLowerCase()}`}
-        accessibilityState={{ expanded: a.isOpen }}
-        hitSlop={{ top: 14, bottom: 14 }}
-        style={styles.menuTrigger}>
-        <Text style={type.meta}>{label(value)}</Text>
-        <ChevronDown size={14} color={color.textSecondary} />
+        ref={a.ref} onPress={a.open} accessibilityRole="button" accessibilityLabel={`Show what is on at least ${value} of your titles`}
+        accessibilityState={{ expanded: a.isOpen }} hitSlop={{ top: 12, bottom: 12 }} style={styles.pill}>
+        <Text style={[type.meta, { color: color.textPrimary }]}>{value}</Text>
       </Pressable>
-      <Popover anchor={a.anchor} width={180} align="right" onClose={a.close} estimatedHeight={MIN_COUNTS.length * 44 + 8}>
+      <Text style={type.meta}>titles</Text>
+      <Popover anchor={a.anchor} width={120} align="right" onClose={a.close} estimatedHeight={MIN_COUNTS.length * 44 + 8}>
         {MIN_COUNTS.map((n) => (
           <Pressable
-            key={n}
-            onPress={() => { onChange(n); a.close(); }}
-            accessibilityRole="menuitem"
-            accessibilityState={{ selected: n === value }}
+            key={n} onPress={() => { onChange(n); a.close(); }} accessibilityRole="menuitem" accessibilityState={{ selected: n === value }}
             style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.menuItem, (pressed || hovered) && { backgroundColor: color.fillIdle }]}>
             <Check size={14} color={color.accent} style={{ opacity: n === value ? 1 : 0 }} />
-            <Text style={[type.bodySm, { color: color.textPrimary, flex: 1 }]}>{label(n)}</Text>
+            <Text style={[type.bodySm, { color: color.textPrimary, flex: 1 }]}>{n}</Text>
           </Pressable>
         ))}
       </Popover>
-    </>
+    </View>
   );
 }
 
-/** One category or role: its first rows, and every row in a sheet. */
-function FacetBox({ label, rows, baseline, impacts, tint }: { label: string; rows: FacetStat[]; baseline: number; impacts: Impacts; tint: string }) {
-  const [open, setOpen] = useState(false);
-  const row = (f: FacetStat, onNavigate?: () => void) => (
-    <StatBar key={impactId(f)} f={f} baseline={baseline} impact={impactCell(f, impacts)} onNavigate={onNavigate} />
-  );
-  return (
-    <Panel style={styles.column}>
-      <View style={styles.groupHead}>
-        <View style={[styles.dot, { backgroundColor: tint }]} />
-        <Text numberOfLines={1} style={[type.bodySm, { flexShrink: 1, color: color.textPrimary }]}>{label}</Text>
-        <Text style={[type.caption, { flex: 1 }]}>{rows.length}</Text>
-        <Text style={styles.impactHead}>Taste</Text>
-      </View>
-      {rows.slice(0, PER_GROUP).map((f) => row(f))}
-      {rows.length > PER_GROUP ? (
-        <Pressable onPress={() => setOpen(true)} accessibilityRole="button" hitSlop={8} style={({ pressed }) => [styles.more, pressed && { opacity: 0.6 }]}>
-          <Text style={[type.caption, { color: color.accent }]}>Show all {rows.length}</Text>
-        </Pressable>
-      ) : null}
-      <Sheet open={open} onClose={() => setOpen(false)} title={label}>
-        <View style={styles.sheetHead}>
-          <Text style={type.title}>{label}</Text>
-          <Text style={type.caption}>{rows.length}</Text>
-          <Text style={[styles.impactHead, { marginLeft: 'auto' }]}>Taste</Text>
-        </View>
-        {/* A row opens its page, so the sheet closes first or it would cover that page. */}
-        <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={styles.sheetBody}>
-          {rows.map((f) => row(f, () => setOpen(false)))}
-        </ScrollView>
-      </Sheet>
-    </Panel>
-  );
-}
-
-function FacetRatings({ kind, title, hint, facets, baseline, taxonomy, boxWidth }: {
-  kind: 'tag' | 'person' | 'company'; title: string; hint: string; facets: FacetStat[]; baseline: number; taxonomy: Taxonomy | null; boxWidth: number;
-}) {
-  const { tasteIndex } = useScores();
-  const [query, setQuery] = useState('');
+function FacetList({ rec, baseline, taxonomy, completion }: { rec: Recommend; baseline: number; taxonomy: Taxonomy | null; completion: Completion }) {
+  const router = useRouter();
+  const [kind, setKind] = useState<Kind>('tag');
+  const [group, setGroup] = useState<string | null>(null);
   const [minCount, setMinCount] = useState(DEFAULT_MIN_COUNT);
-  const [order, setOrder] = useState<Order>(DEFAULT_ORDER);
-  const noun = kind === 'company' ? 'studios' : kind === 'person' ? 'people' : 'tags';
-  const ofKind = useMemo(() => facets.filter((f) => f.kind === kind), [facets, kind]);
-  const q = query.trim().toLowerCase();
-  const found = useMemo(() => (q
-    ? ofKind.filter((f) => f.label.toLowerCase().includes(q)).sort((a, b) => b.count - a.count || b.ba - a.ba).slice(0, 50)
-    : []), [ofKind, q]);
-  const eligible = useMemo(() => {
-    const list: { id: string; label: string; facets: FacetStat[] }[] = kind === 'tag'
-      // The live category list, in its own order. An ignored category (noise, platforms) is left out, as the score leaves it out.
-      ? [...(taxonomy?.categories ?? new Map<string, { label: string; weight: number; ignored: boolean }>()).entries()]
-          .filter(([, c]) => !c.ignored && c.weight !== 0)
-          .map(([id, c]) => ({ id, label: c.label, facets: ofKind.filter((f) => (f.category ?? 'other') === id) }))
-      : (kind === 'person' ? PERSON_ROLES : COMPANY_ROLES).map(([id, label]) => ({ id, label, facets: ofKind.filter((f) => f.role === id) }));
-    return list.map((g) => ({ ...g, facets: g.facets.filter((f) => f.count >= minCount) })).filter((g) => g.facets.length);
-  }, [ofKind, kind, taxonomy, minCount]);
-  // Only what can be shown is weighed: the boxes at this minimum, or the search's matches.
-  const targets = useMemo(() => (q ? found : eligible.flatMap((g) => g.facets)), [q, found, eligible]);
-  const impacts = useFacetImpacts(targets, tasteIndex, taxonomy);
-  const groups = useMemo(() => eligible.map((g) => ({ ...g, sorted: sortFacets(g.facets, order, impacts) })), [eligible, order, impacts]);
-  const total = eligible.reduce((n, g) => n + g.facets.length, 0);
+  const [sort, setSort] = useState<Sort>({ key: 'rating', down: true });
+  const [open, setOpen] = useState(false);
+  const recs: FacetRecs | null = rec.recs;
+
+  // On at least this many of your titles: rated ones, or picked ones for something you seek out.
+  const ofKind = useMemo(() => (recs?.list ?? []).filter((f) => f.kind === kind && (f.n >= minCount || (f.pull > 0 && f.picked >= minCount))), [recs, kind, minCount]);
+  const groupLabel = useCallback((id: string) => (kind === 'tag' ? taxonomy?.categories.get(id)?.label ?? id : ROLE_LABEL[id] ?? id), [kind, taxonomy]);
+  // The chips: a tag's categories in the taxonomy's own order, a person's or a studio's roles. Only those with a row.
+  const groups = useMemo(() => {
+    if (kind === 'ip') return [];
+    const have = new Set(ofKind.map(groupOf));
+    const order = kind === 'tag' ? [...(taxonomy?.categories.keys() ?? [])] : ROLE_ORDER[kind];
+    return [...order.filter((g) => have.has(g)), ...[...have].filter((g) => g && !order.includes(g))];
+  }, [kind, ofKind, taxonomy]);
+  const on = group && groups.includes(group) ? group : null;
+  const rows = useMemo(() => {
+    const list = on ? ofKind.filter((f) => groupOf(f) === on) : [...ofKind];
+    const value = (f: FacetRec): number | null => {
+      if (sort.key === 'rating') return f.avg;
+      if (sort.key === 'rec') return f.score;
+      const c = completion(f);
+      return c ? (c.all ? c.mine / c.all : 0) : null;
+    };
+    // What has no value in the sorted column goes last, whichever way the order runs.
+    return list.sort((a, b) => {
+      const x = value(a);
+      const y = value(b);
+      if (x == null || y == null) return x == null && y == null ? b.n - a.n : x == null ? 1 : -1;
+      return (sort.down ? y - x : x - y) || b.n - a.n || (a.label < b.label ? -1 : 1);
+    });
+  }, [ofKind, on, sort, completion]);
+
+  const tab = TABS.find((t) => t.kind === kind) as (typeof TABS)[number];
+  const pickSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, down: !s.down } : { key, down: true }));
+  const row = (f: FacetRec, i: number, then?: () => void) => (
+    <FacetRow key={f.id} f={f} sub={groupLabel(groupOf(f))} baseline={baseline} completion={completion} striped={i % 2 === 1} onPress={() => { then?.(); router.push(facetHref(f) as never); }} />
+  );
+  const note = (text: string, busy = false) => (
+    <View style={styles.note}>
+      {busy ? <ActivityIndicator color={color.accent} /> : null}
+      <Text style={[type.caption, { flexShrink: 1 }]}>{text}</Text>
+    </View>
+  );
 
   return (
     <View style={styles.section}>
-      <Eyebrow>{title}</Eyebrow>
-      <Text style={[type.caption, { marginTop: 4, marginBottom: 12 }]}>
-        {hint} Each rating counts against your average for its medium, so a medium you rate high doesn't crowd the top.
-      </Text>
-      {/* The grid screens' search and sort line (SubBar), so the controls read the same everywhere. */}
-      <SearchBar value={query} onChange={setQuery} placeholder={`Search ${noun}…`} />
-      <View style={styles.metaRow}>
-        <Text style={[type.micro, { color: color.accent, letterSpacing: 0.8 }]}>{q ? `Matches · ${found.length}` : `${noun} · ${total}`}</Text>
-        {!q ? (
-          <View style={styles.metaRight}>
-            <MinCountMenu value={minCount} onChange={setMinCount} />
-            <SortMenu value={order} options={ORDERS} onChange={setOrder} />
-          </View>
-        ) : null}
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {TABS.map((t, i) => (
+          <Pressable
+            key={t.kind} onPress={() => { setKind(t.kind); setGroup(null); }} accessibilityRole="tab" accessibilityState={{ selected: t.kind === kind }}
+            style={({ pressed }) => [styles.tab, i > 0 && { borderLeftWidth: 1, borderLeftColor: color.border }, t.kind === kind && { backgroundColor: color.accentSubtle }, pressed && { opacity: 0.7 }]}>
+            <Text numberOfLines={1} style={[styles.tabText, t.kind === kind && { color: color.accent }]}>{t.label}</Text>
+          </Pressable>
+        ))}
       </View>
-      {q ? (
-        found.length
-          ? <Panel style={styles.column}>{found.map((f) => <StatBar key={impactId(f)} f={f} baseline={baseline} impact={impactCell(f, impacts)} />)}</Panel>
-          : <Text style={[type.bodySm, { textAlign: 'center', paddingVertical: 24 }]}>No matches for “{query}”.</Text>
-      ) : !groups.length ? (
-        <Text style={[type.bodySm, { textAlign: 'center', paddingVertical: 24 }]}>None of your {noun} is on {minCount} or more rated titles yet.</Text>
-      ) : !impacts ? (
-        // No taste profile on the device yet (a fresh start reads your library first). Said with a spinner,
-        // never a faint "…" per cell: Nils could not tell whether the page had loaded (2026-11-05).
-        <View style={styles.weighing}>
-          <ActivityIndicator color={color.accent} />
-          <Text style={type.caption}>Reading your taste profile…</Text>
+
+      {groups.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ marginTop: 12 }}>
+          {[null, ...groups].map((g) => {
+            const sel = g === on;
+            return (
+              <Pressable key={g ?? 'all'} onPress={() => setGroup(g)} accessibilityRole="button" accessibilityState={{ selected: sel }} style={({ pressed }) => [styles.chip, sel && styles.chipOn, pressed && { opacity: 0.7 }]}>
+                <Text style={[styles.chipText, sel && { color: color.textOnAccent }]}>{g === null ? 'All' : groupLabel(g)}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
+      <View style={styles.metaRow}>
+        <Text numberOfLines={1} style={[type.eyebrow, { color: color.accent, flexShrink: 1 }]}>
+          {`${tab.label} · ${on ? groupLabel(on) : 'All'} · ${rows.length}${rec.updating ? ' · updating…' : ''}`}
+        </Text>
+        <MinCount value={minCount} onChange={setMinCount} />
+      </View>
+
+      {rec.status === 'cold' ? note('Rate three titles and this list fills in.')
+        : rec.status !== 'ready' || !recs ? note(rec.status === 'working' ? 'Working out your recommendations…' : 'Reading your taste profile…', true)
+        : !rows.length ? note(`None of your ${tab.label.toLowerCase()} is on ${minCount} or more of your titles yet.`)
+        : (
+          <>
+            <ColumnHeads sort={sort} onSort={pickSort} />
+            {rows.slice(0, PER_LIST).map((f, i) => row(f, i))}
+            {rows.length > PER_LIST ? (
+              <Pressable onPress={() => setOpen(true)} accessibilityRole="button" hitSlop={8} style={({ pressed }) => [styles.pill, styles.showAll, pressed && { opacity: 0.6 }]}>
+                <Text style={type.meta}>Show all {rows.length}</Text>
+              </Pressable>
+            ) : null}
+            {!recs.pullKnown ? (
+              <Text style={[type.caption, { marginTop: 12 }]}>
+                How often you pick things is not measured on this device yet, so every seal goes by your ratings alone. It fills in on its own.
+              </Text>
+            ) : null}
+          </>
+        )}
+
+      <Sheet open={open} onClose={() => setOpen(false)} title={`${tab.label}${on ? `, ${groupLabel(on)}` : ''}`}>
+        <View style={styles.sheetHead}>
+          <Text style={type.title}>{tab.label}</Text>
+          <Text style={type.caption}>{on ? `${groupLabel(on)} · ` : ''}{rows.length}</Text>
         </View>
-      ) : (
-        // A rail of categories, not a grid (Nils, 2026-11-07: the grid took too much space).
-        <RailFrame title={title} headless>
-          {groups.map((g) => (
-            <View key={g.id} style={{ width: boxWidth }}>
-              <FacetBox label={g.label} rows={g.sorted} baseline={baseline} impacts={impacts} tint={tintOf({ kind } as FacetStat)} />
-            </View>
-          ))}
-        </RailFrame>
-      )}
+        <View style={{ paddingHorizontal: 14 }}><ColumnHeads sort={sort} onSort={pickSort} /></View>
+        {/* A row opens its page, so the sheet closes first or it would cover that page. Windowed: a library has a thousand tags. */}
+        <FlatList
+          data={rows} keyExtractor={(f) => f.id} style={{ maxHeight: 520 }} contentContainerStyle={styles.sheetBody}
+          initialNumToRender={14} windowSize={7}
+          renderItem={({ item, index }) => row(item, index, () => setOpen(false))}
+        />
+      </Sheet>
     </View>
   );
 }
@@ -339,14 +387,14 @@ export default function InsightsScreen() {
   const db = useSQLiteContext();
   const auth = useAuth();
   const sync = useCatalogSync();
-  const { width } = useWindowDimensions();
+  const { taxonomy } = useScores();
+  const rec = useRecommend();
   const [rated, setRated] = useState<Rated[] | null>(null);
-  const [libraryTotal, setLibraryTotal] = useState(0);
+  const [heldByType, setHeldByType] = useState<Map<string, number>>(new Map());
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const [medium, setMedium] = useState<string | null>(null);
   const [bucket, setBucket] = useState<number | null>(null);
   const [decade, setDecade] = useState<number | null>(null);
-  // A bar on one medium's chart: the other charts' picks clear, as the two above clear each other.
-  const [typeBucket, setTypeBucket] = useState<{ type: string; bucket: number } | null>(null);
-  const { taxonomy } = useScores();
 
   const signedIn = auth.status === 'signedIn';
   useEffect(() => {
@@ -355,37 +403,63 @@ export default function InsightsScreen() {
     (async () => {
       const rows = await db.getAllAsync<{
         id: string; type: MediaType; title: string; slug: string | null; poster_url: string | null;
-        release_date: string | null; community_score: number | null; community_votes: number; facets: string; rating: number;
+        release_date: string | null; community_score: number | null; community_votes: number; rating: number;
       }>(
-        `SELECT c.id, c.type, c.title, c.slug, c.poster_url, c.release_date, c.community_score, c.community_votes, c.facets,
+        `SELECT c.id, c.type, c.title, c.slug, c.poster_url, c.release_date, c.community_score, c.community_votes,
                 AVG(s.rating) AS rating
            FROM item_state s JOIN catalog c ON c.id = s.media_item_id
           WHERE s.relation = 'library' AND s.rating > 0
           GROUP BY c.id`,
       );
-      const total = await db.getFirstAsync<{ n: number }>(
-        `SELECT COUNT(DISTINCT s.media_item_id) n FROM item_state s JOIN catalog c ON c.id = s.media_item_id WHERE s.relation = 'library'`,
+      const byType = await db.getAllAsync<{ type: string; n: number }>(
+        `SELECT c.type, COUNT(DISTINCT s.media_item_id) n FROM item_state s JOIN catalog c ON c.id = s.media_item_id WHERE s.relation = 'library' GROUP BY c.type`,
       );
+      const picks = await pickStates(db);
       if (!live) return;
-      setLibraryTotal(total?.n ?? 0);
-      setRated(rows.map((r) => {
-        let facets: StoredFacet[] = [];
-        try { facets = JSON.parse(r.facets) as StoredFacet[]; } catch { /* a title with no readable facets still counts as rated */ }
-        return {
-          key: r.id, id: r.id, type: r.type, title: r.title, slug: r.slug, posterUrl: r.poster_url, releaseDate: r.release_date,
-          communityScore: r.community_score, communityVotes: r.community_votes, rating: r.rating, facets,
-        };
-      }));
+      setHeldByType(new Map(byType.map((r) => [r.type, r.n])));
+      setHeld(new Set([...picks].filter(([, p]) => p.held).map(([id]) => id)));
+      setRated(rows.map((r) => ({
+        key: r.id, id: r.id, type: r.type, title: r.title, slug: r.slug, posterUrl: r.poster_url, releaseDate: r.release_date,
+        communityScore: r.community_score, communityVotes: r.community_votes, rating: r.rating,
+      })));
     })();
     return () => { live = false; };
   }, [db, signedIn, auth.rowsRevision, sync.revision]);
 
+  // Which titles carry a facet, for a row's completion: the index the title pages' rails keep (lib/related.ts).
+  // A pass over the whole catalog copy, so only while this screen is in front.
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
+  const [index, setIndex] = useState<FacetIndex | null>(null);
+  const wantsIndex = focused && signedIn && !!rated?.length;
+  useEffect(() => {
+    let live = true;
+    if (!wantsIndex || !taxonomy) return;
+    facetIndex(db, sync.revision, taxonomy)
+      .then((built) => { if (live) setIndex(built); })
+      .catch((e: unknown) => console.warn('fandex_insights_index_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e)));
+    return () => { live = false; };
+  }, [db, wantsIndex, taxonomy, sync.revision]);
+  const completion = useMemo<Completion>(() => {
+    const done = new Map<string, { mine: number; all: number }>();
+    return (f) => {
+      if (!index) return null;
+      let c = done.get(f.id);
+      if (!c) { c = completionOf(f, index, held); done.set(f.id, c); }
+      return c;
+    };
+  }, [index, held]);
+
   const data = useMemo(() => {
     if (!rated?.length) return null;
     const baseline = rated.reduce((a, r) => a + r.rating, 0) / rated.length;
-    const hist = (list: Rated[]) => Array.from({ length: 10 }, (_, i) => ({ bucket: i + 1, count: list.filter((r) => Math.min(10, Math.max(1, Math.round(r.rating))) === i + 1).length }));
-    const byType: Record<string, Rated[]> = Object.fromEntries(MEDIA_TYPES.map((t) => [t, [] as Rated[]]));
-    for (const r of rated) byType[r.type]?.push(r);
+    const ratedByType = new Map<string, number>();
+    for (const r of rated) ratedByType.set(r.type, (ratedByType.get(r.type) ?? 0) + 1);
+    const media: MediumShare[] = MEDIA_TYPES.filter((t) => heldByType.get(t) || ratedByType.get(t))
+      .map((t) => ({ type: t, rated: ratedByType.get(t) ?? 0, held: Math.max(heldByType.get(t) ?? 0, ratedByType.get(t) ?? 0) }));
 
     const decades = new Map<number, { n: number; sum: number }>();
     for (const r of rated) {
@@ -396,69 +470,20 @@ export default function InsightsScreen() {
       cur.n++; cur.sum += r.rating;
       decades.set(d, cur);
     }
-
-    // A row's average is the one the score learns from (buildProfile): each rating moved by the gap
-    // between its medium's average and your overall one, and a keyword- or genre-tier tag weighed as
-    // the score weighs it. The plain average put "inspiring" at 8.2 beside a Taste of -0.1: five of
-    // its six titles were books, which Nils rates 8.3 against 6.6 overall (Nils, 2026-11-07).
-    const typeSums = new Map<string, { sum: number; n: number }>();
-    for (const r of rated) {
-      const t = typeSums.get(r.type) ?? { sum: 0, n: 0 };
-      t.sum += r.rating; t.n++;
-      typeSums.set(r.type, t);
-    }
-    const adjusted = (r: Rated) => {
-      const t = typeSums.get(r.type);
-      return t ? r.rating - t.sum / t.n + baseline : r.rating;
-    };
-
-    // A bundled tag is one row under its canonical key and chosen name, a title carrying two of
-    // its spellings counted once: what the score learns from (lib/fandexScore.ts, applyTagAliases),
-    // so a row's count and average match its impact. Until 0.3.37 each spelling was its own row.
-    const stats = new Map<string, { f: StoredFacet; n: number; sum: number; weight: number }>();
-    for (const r of rated) {
-      const rating = adjusted(r);
-      const seen = new Set<string>();
-      for (const raw of r.facets) {
-        if (raw.kind !== 'tag' && raw.kind !== 'person' && raw.kind !== 'company') continue;
-        const f = foldTag(raw, taxonomy);
-        const id = `${f.kind}|${f.role ?? ''}|${f.key}`;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        const cur = stats.get(id) ?? { f, n: 0, sum: 0, weight: 0 };
-        // The canonical spelling names the row unless a name was chosen, as on the item page.
-        if (f === raw && f.kind === 'tag') cur.f = { ...cur.f, label: raw.label };
-        const w = taxonomy ? occurrenceWeight(f as ScoreFacet, taxonomy) : 1;
-        cur.n++; cur.sum += rating * w; cur.weight += w;
-        stats.set(id, cur);
-      }
-    }
-    const facets: FacetStat[] = [...stats.values()].filter((s) => s.weight > 0).map(({ f, n, sum, weight }) => ({
-      kind: f.kind, role: f.role, key: f.key, label: f.label, count: n, avg: Math.min(10, Math.max(0, sum / weight)),
-      category: f.kind === 'tag' ? (taxonomy?.tagCategoryOverrides.get(f.key) ?? f.category ?? 'other') : undefined,
-      ba: (PRIOR_STRENGTH * baseline + sum) / (PRIOR_STRENGTH + weight),
-    }));
-
     return {
-      baseline, histogram: hist(rated),
-      byType: Object.entries(byType).filter(([, l]) => l.length).map(([t, l]) => ({ type: t, count: l.length, histogram: hist(l) })),
+      baseline, media, library: media.reduce((n, m) => n + m.held, 0),
       decades: [...decades.entries()].sort(([a], [b]) => a - b).map(([d, v]) => ({ decade: d, count: v.n, avg: v.sum / v.n })),
-      sections: [
-        { title: 'Tag ratings', hint: 'How you rate every genre, theme and keyword in your rated library.', kind: 'tag' },
-        { title: 'People ratings', hint: 'How you rate the directors, writers, creators and cast behind what you have watched.', kind: 'person' },
-        { title: 'Studio ratings', hint: 'Developers, publishers, film studios and TV networks, ranked by how you rate their work.', kind: 'company' },
-      ],
-      facets,
     };
-  }, [rated, taxonomy]);
+  }, [rated, heldByType]);
 
+  // The histogram is of one medium while one is picked, else of everything you rated.
+  const inMedium = useMemo(() => (rated ?? []).filter((r) => !medium || r.type === medium), [rated, medium]);
+  const histogram = useMemo(() => Array.from({ length: 10 }, (_, i) => ({ bucket: i + 1, count: inMedium.filter((r) => bucketOf(r.rating) === i + 1).length })), [inMedium]);
   const picked = useMemo(() => {
-    if (!rated) return [];
-    if (bucket != null) return rated.filter((r) => Math.min(10, Math.max(1, Math.round(r.rating))) === bucket).sort((a, b) => b.rating - a.rating);
-    if (decade != null) return rated.filter((r) => Math.floor(Number(r.releaseDate?.slice(0, 4)) / 10) * 10 === decade).sort((a, b) => b.rating - a.rating);
-    if (typeBucket) return rated.filter((r) => r.type === typeBucket.type && Math.min(10, Math.max(1, Math.round(r.rating))) === typeBucket.bucket).sort((a, b) => b.rating - a.rating);
+    if (bucket != null) return inMedium.filter((r) => bucketOf(r.rating) === bucket).sort((a, b) => b.rating - a.rating);
+    if (decade != null) return (rated ?? []).filter((r) => Math.floor(Number(r.releaseDate?.slice(0, 4)) / 10) * 10 === decade).sort((a, b) => b.rating - a.rating);
     return [];
-  }, [rated, bucket, decade, typeBucket]);
+  }, [rated, inMedium, bucket, decade]);
 
   const head = (
     <View style={{ marginBottom: 24 }}>
@@ -500,58 +525,44 @@ export default function InsightsScreen() {
     );
   }
 
-  const grid = (n: number) => ({ width: `${100 / n}%` as const });
+  const mediumNoun = (medium ? TYPE_PLURAL[medium] ?? medium : 'titles').toLowerCase();
   return (
     <Screen wide>
       <ScrollView contentContainerStyle={styles.main}>
         {head}
 
         <View style={styles.section}>
-          <PanelHeader eyebrow="Overview" stat={`${libraryTotal} in library`} hint={`Scored against your ${data.baseline.toFixed(1)}/10 average.`} />
-          <OverviewStrip cells={[
-            { key: 'r', value: String(rated.length), label: 'rated' },
-            { key: 'a', value: data.baseline.toFixed(1), label: 'average' },
-            ...data.byType.map((t) => ({ key: t.type, value: String(t.count), label: TYPE_PLURAL[t.type] ?? t.type, icon: t.type })),
-          ]} />
-        </View>
-
-        {/* What you pick, before what you rate: "I love steampunk" is this, and no rating chart says it (Nils, 2026-11-26). */}
-        <SeekOutSection boxWidth={Math.min(RAIL_BOX_W, width - 80)} />
-
-        <View style={styles.section}>
-          <Panel style={{ padding: 16 }}>
-            <PanelHeader eyebrow="How you rate" stat={`avg ${data.baseline.toFixed(1)} · ${rated.length} rated`} hint="How many of your ratings fall at each score. Tap a bar to list those titles." />
-            <Histogram data={data.histogram} tint={color.accent} height={160} selected={bucket} onPick={(b) => { setDecade(null); setTypeBucket(null); setBucket((cur) => (cur === b ? null : b)); }} />
-          </Panel>
-          {bucket != null && picked.length ? <Picked label={`${picked.length} rated ${bucket}`} items={picked} onClear={() => setBucket(null)} /> : null}
-        </View>
-
-        <View style={styles.section}>
-          <PanelHeader eyebrow="Distribution by type" hint="Your score distribution per medium. Do you rate games like you rate films? Tap a bar to list those titles." />
-          <View style={styles.wrap}>
-            {data.byType.map((t) => (
-              <View key={t.type} style={[styles.cell, grid(width >= breakpoint.sm ? 3 : 1)]}>
-                <Panel style={{ padding: 12 }}>
-                  <View style={styles.typeHead}>
-                    <TypeIcon type={t.type} size={14} tint={color.media[t.type]} />
-                    <Text style={type.label}>{TYPE_PLURAL[t.type] ?? t.type}</Text>
-                  </View>
-                  <Histogram
-                    data={t.histogram} tint={color.media[t.type]} height={110}
-                    selected={typeBucket?.type === t.type ? typeBucket.bucket : null}
-                    onPick={(b) => {
-                      setBucket(null); setDecade(null);
-                      setTypeBucket((cur) => (cur?.type === t.type && cur.bucket === b ? null : { type: t.type, bucket: b }));
-                    }}
-                  />
-                </Panel>
-              </View>
-            ))}
+          <PanelHeader eyebrow="Overview" stat={`${data.library} in library`} />
+          <View style={styles.overview}>
+            <LibraryRing media={data.media} rated={rated.length} />
+            <View style={styles.legend}>
+              {data.media.map((m) => (
+                <View key={m.type} style={styles.legendRow} accessible accessibilityLabel={`${TYPE_PLURAL[m.type] ?? m.type}: ${m.rated} rated of ${m.held}`}>
+                  <TypeIcon type={m.type} size={16} tint={color.media[m.type] ?? color.textSecondary} />
+                  <Text style={styles.legendValue}>{m.rated}</Text>
+                  {m.held > m.rated ? <Text style={type.meta}>of {m.held}</Text> : null}
+                </View>
+              ))}
+            </View>
           </View>
-          {typeBucket && picked.length
-            ? <Picked label={`${picked.length} ${(TYPE_PLURAL[typeBucket.type] ?? typeBucket.type).toLowerCase()} rated ${typeBucket.bucket}`} items={picked} onClear={() => setTypeBucket(null)} />
-            : null}
+          <Text style={[type.caption, { marginTop: 10 }]}>Solid: what you rated. Striped: in your library, not rated yet. Your average is {data.baseline.toFixed(1)}.</Text>
+
+          <View style={{ marginTop: 20 }}>
+            <MediaRow types={data.media.filter((m) => m.rated).map((m) => m.type)} value={medium} onChange={(t) => { setMedium(t); setBucket(null); }} />
+          </View>
+          <View style={{ marginTop: 16 }}>
+            <Histogram data={histogram} height={150} selected={bucket} onPick={(b) => { setDecade(null); setBucket((cur) => (cur === b ? null : b)); }} />
+          </View>
+          {bucket != null && picked.length
+            ? <Picked label={`${picked.length} ${mediumNoun} rated ★${bucket}`} items={picked} onClear={() => setBucket(null)} />
+            : <Text style={[type.caption, { marginTop: 10 }]}>How many of your ratings fall at each score. Tap a bar to list those titles.</Text>}
         </View>
+
+        <View style={styles.rule} />
+
+        <FacetList rec={rec} baseline={data.baseline} taxonomy={taxonomy} completion={completion} />
+
+        <View style={styles.rule} />
 
         <View style={styles.section}>
           <PanelHeader eyebrow="Taste by era" hint="Average rating you gave by release decade. Tap a bar to list those titles." />
@@ -559,7 +570,7 @@ export default function InsightsScreen() {
             {/* A rail of fixed-width decades: squeezed into the panel's width, "1900s" broke over two lines (Nils, Miro board). */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.bars, styles.eraRail]}>
               {data.decades.map((d) => (
-                <Pressable key={d.decade} onPress={() => { setBucket(null); setTypeBucket(null); setDecade((cur) => (cur === d.decade ? null : d.decade)); }} accessibilityRole="button" accessibilityLabel={`${d.decade}s, average ${d.avg.toFixed(1)} over ${d.count}`} style={styles.eraCol}>
+                <Pressable key={d.decade} onPress={() => { setBucket(null); setDecade((cur) => (cur === d.decade ? null : d.decade)); }} accessibilityRole="button" accessibilityLabel={`${d.decade}s, average ${d.avg.toFixed(1)} over ${d.count}`} style={styles.eraCol}>
                   <Text style={styles.barCount}>{d.avg.toFixed(1)}</Text>
                   <View style={{ width: '100%', height: `${(d.avg / 10) * 70}%`, backgroundColor: d.avg >= data.baseline ? color.accent : color.neutral600, opacity: decade != null && decade !== d.decade ? 0.3 : 0.85, borderTopLeftRadius: 4, borderTopRightRadius: 4 }} />
                   <Text numberOfLines={1} style={styles.barLabel}>{d.decade}s</Text>
@@ -571,72 +582,64 @@ export default function InsightsScreen() {
           </Panel>
           {decade != null && picked.length ? <Picked label={`${picked.length} from the ${decade}s`} items={picked} onClear={() => setDecade(null)} /> : null}
         </View>
-
-        {/* No "You vs the crowd" since 2026-11-05 (Nils, Miro board: "remove this entire section"). */}
-        {data.sections.map((s) => (
-          <FacetRatings
-            key={s.kind} kind={s.kind as 'tag' | 'person' | 'company'} title={s.title} hint={s.hint}
-            facets={data.facets} baseline={data.baseline} taxonomy={taxonomy} boxWidth={Math.min(RAIL_BOX_W, width - 80)}
-          />
-        ))}
-        {/* No "Most watched" since 2026-11-05 (Nils): a box's "Most picked" sort says the same. */}
       </ScrollView>
     </Screen>
-  );
-}
-
-/** The titles behind a tapped bar. */
-function Picked({ label, items, onClear }: { label: string; items: CardItem[]; onClear: () => void }) {
-  return (
-    <Panel style={{ marginTop: 12, padding: 12 }}>
-      <View style={[styles.headRow, { marginBottom: 4 }]}>
-        <Text style={type.bodySm}>{label}</Text>
-        <Pressable onPress={onClear} accessibilityRole="button" hitSlop={14}><Text style={type.bodySm}>Clear ✕</Text></Pressable>
-      </View>
-      <CardRail title="" items={items.slice(0, 40)} />
-    </Panel>
   );
 }
 
 const styles = StyleSheet.create({
   // max-w-6xl, px-6, py-6
   main: { width: '100%', maxWidth: 1152, alignSelf: 'center', paddingHorizontal: 24, paddingVertical: 24 },
-  section: { marginBottom: 40 },
-  // SubBar's count-and-sort line, and kit's SortMenu trigger and menu rows.
-  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 30, marginTop: 8, marginBottom: 12 },
-  metaRight: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  menuTrigger: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  menuItem: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
-  weighing: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 24 },
-  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8, paddingHorizontal: 4 },
-  more: { alignSelf: 'flex-start', paddingTop: 6, paddingHorizontal: 4 },
-  sheetHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingHorizontal: 18, paddingTop: 10 },
-  sheetBody: { padding: 14 },
+  section: { marginBottom: 28 },
+  rule: { height: 1, backgroundColor: color.border, marginBottom: 28 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  // A wrapping grid with a 12 px gutter: each cell pads half of it.
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', margin: -6 },
-  cell: { padding: 6 },
-  overviewCell: { flex: 1, minWidth: 52, paddingHorizontal: 6, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
-  overviewValue: { fontFamily: font.sansBold, fontSize: 15, lineHeight: 19, color: color.textPrimary, fontVariant: ['tabular-nums'] },
-  overviewIcon: { height: 14, marginTop: 2, justifyContent: 'center' },
+  note: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 24 },
+  pill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.full, borderWidth: 1, borderColor: color.borderStrong },
+  menuItem: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
+
+  overview: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28 },
+  ringNumber: { fontFamily: font.serif, fontSize: 26, lineHeight: 29, color: color.textPrimary, fontVariant: ['tabular-nums'] },
+  ringWord: { fontFamily: font.mono, fontSize: 10, lineHeight: 13, color: color.textSecondary },
+  legend: { gap: 8 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  legendValue: { fontFamily: font.sansBold, fontSize: 15, lineHeight: 19, color: color.textPrimary, fontVariant: ['tabular-nums'] },
+
+  mediaRow: { flexDirection: 'row', borderRadius: radius.lg, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceElevated, overflow: 'hidden' },
+  mediaCell: { flex: 1, height: 36, alignItems: 'center', justifyContent: 'center' },
+
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   barCol: { flex: 1, minWidth: 0, height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
   eraRail: { height: 160, minWidth: '100%' },
   eraCol: { width: 44, height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
   barCount: { fontFamily: font.mono, fontSize: 10, lineHeight: 12, color: color.textSecondary, marginBottom: 2 },
   barLabel: { fontFamily: font.mono, fontSize: 10, lineHeight: 12, color: color.textSecondary, marginTop: 4 },
-  typeHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  dot: { width: 8, height: 8, borderRadius: radius.full },
-  // Grows to the rail's tallest box, so a category with three rows does not end short of its neighbours.
-  column: { flexGrow: 1, padding: 12, borderRadius: radius.xl },
-  statBar: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 30, paddingHorizontal: 4 },
-  track: { width: 56, height: 6, borderRadius: 3, backgroundColor: color.surfaceInset, overflow: 'hidden' },
-  statBarValue: { width: 26, textAlign: 'right', fontFamily: font.sansBold, fontSize: 12, lineHeight: 15, fontVariant: ['tabular-nums'] },
-  // Fixed widths from here right, or a "×120" pushes its row's bar left of a "×3".
-  statBarCount: { width: 34, textAlign: 'right', fontFamily: font.mono, fontSize: 10, lineHeight: 12, color: color.textSecondary },
-  impact: {
-    width: 40, textAlign: 'center', fontFamily: font.sansBold, fontSize: 11, lineHeight: 16, fontVariant: ['tabular-nums'],
-    borderRadius: radius.full, overflow: 'hidden',
+
+  tabs: { flexDirection: 'row', borderRadius: radius.lg, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceElevated, overflow: 'hidden' },
+  tab: { flex: 1, minWidth: 0, height: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  tabText: { fontFamily: font.sans, fontSize: 12, lineHeight: 15, color: color.textSecondary },
+  chips: { gap: 8, paddingRight: 8 },
+  chip: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.full, borderWidth: 1, borderColor: color.borderStrong },
+  chipOn: { backgroundColor: color.accent, borderColor: color.accent },
+  chipText: { fontFamily: font.sans, fontSize: 12, lineHeight: 15, color: color.textPrimary },
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 30, marginTop: 14, marginBottom: 6 },
+  minCount: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+
+  // Everything right of the name is a fixed width, so every row's numbers stand in one column.
+  heads: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, minHeight: 24 },
+  // 7.5 with no tracking: "RECOMMENDATION ▼" has to fit its column on a phone.
+  colHead: { fontFamily: font.mono, fontSize: 7.5, lineHeight: 10, textTransform: 'uppercase', color: color.textSecondary, textAlign: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 8, paddingVertical: 5, borderRadius: radius.sm },
+  rowName: { flex: 1, minWidth: 0 },
+  rowLabel: { fontFamily: font.sans, fontSize: 14, lineHeight: 18, color: color.textPrimary, fontVariant: ['tabular-nums'] },
+  rowSub: { fontFamily: font.mono, fontSize: 9, lineHeight: 12, color: color.textMuted },
+  colCompletion: { width: 56, alignItems: 'center' },
+  colRating: { width: 50, alignItems: 'center' },
+  colRec: { width: 80, alignItems: 'center' },
+  rating: {
+    minWidth: 48, textAlign: 'center', fontFamily: font.sans, fontSize: 12, lineHeight: 16, color: color.textPrimary, fontVariant: ['tabular-nums'],
+    paddingHorizontal: 6, paddingVertical: 3, borderRadius: radius.full, overflow: 'hidden',
   },
-  impactHead: { width: 40, textAlign: 'center', fontFamily: font.mono, fontSize: 8, lineHeight: 10, letterSpacing: 0.48, textTransform: 'uppercase', color: color.textSecondary },
+  showAll: { alignSelf: 'flex-start', marginTop: 12 },
+  sheetHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 6 },
+  sheetBody: { paddingHorizontal: 14, paddingBottom: 14 },
 });

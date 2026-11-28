@@ -14,11 +14,11 @@ import type { MediumCalibration } from '~/lib/scoreCalibration';
  * are shown BESIDE THE SCORE: a title's page, the Why sheet, a facet page's
  * pill. Off since 2026-11-05: there it read as part of the score (Brad Pitt's
  * page showed a pull row, Helena Bonham Carter's said cast carries no weight).
- * Since 2026-11-26 the same model is shown where picking is the question:
- * Insights' "What you seek out", the Recommendations page, and one line on a
- * facet's own page ("Picks 4×", in words and never as points; Nils asked for
- * the page to say what its Insights row says). All of that is lib/seekOut.ts
- * and its own switch, `SEEK_OUT_LIVE`. The dev screens show pull regardless.
+ * Since 2026-11-26 the same model is shown where picking is the question: the
+ * Recommendations page, and since 2026-11-29 the recommendation seal on
+ * Insights and on a facet's own page, whose sentence says it in words and
+ * never as points (lib/recommend.ts). All of that is lib/seekOut.ts and its
+ * own switch, `SEEK_OUT_LIVE`. The dev screens show pull regardless.
  */
 export const PULL_SHOWN = false;
 
@@ -47,12 +47,6 @@ export function centreSentence(center: number, type?: string, leftOut?: boolean)
 function timesWord(x: number): string {
   return x >= 1.95 ? `${Math.round(x)} times` : `${(Math.round(x * 10) / 10).toFixed(1)} times`;
 }
-
-/** "4×", "1.6×": `timesWord` for a row with no room for the sentence (Insights' "What you seek out"). */
-export const timesShort = (x: number): string => (x >= 1.95 ? `${Math.round(x)}×` : `${(Math.round(x * 10) / 10).toFixed(1)}×`);
-
-/** "23× more often than average": a thing you seek out, on its Insights row and on its own page (lib/seekOut.ts). */
-export const seekLine = (times: number): string => `${timesShort(times)} more often than average`;
 
 /**
  * Pull, beside the number and not in it: "You pick films like this 3 times

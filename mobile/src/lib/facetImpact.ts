@@ -7,7 +7,6 @@
 // one row per role you have rated them in.
 
 import { tagKey } from '@/lib/facets';
-import { ROLE_LABEL } from './creditLine';
 import { PULL_SHOWN } from './scoreReasons';
 import { facetImpact, facetId, facetPull, MIN_RATED_FOR_FANDEX_SCORE, type FacetPull, type Profile, type ScoreFacet, type Taxonomy } from './fandexScore';
 
@@ -119,76 +118,4 @@ export function pageImpacts(kind: ImpactKind, key: string, profile: Profile, tax
   // Two stored spellings of one tag can speak the same: the one you rated more is the tag.
   if (kind === 'tag' || kind === 'ip') return rows.sort((a, b) => b.ratedCount - a.ratedCount).slice(0, 1);
   return rows.sort((a, b) => Math.abs(b.points ?? 0) - Math.abs(a.points ?? 0));
-}
-
-/**
- * Every facet's taste points at once, for a page that shows hundreds (Insights).
- * `pageImpacts` scans the whole profile per facet, and a thousand rows of that
- * kept Insights filling in for seconds with nothing on screen saying so (Nils,
- * 2026-11-05). This is the same taste numbers from one pass: a tag or franchise
- * under its canonical spelling, the most-rated spelling winning as there; a
- * person or company per role. Pull is left out: Insights shows taste only.
- */
-export interface TasteIndex {
-  /** Points by `kind|role|spoken key` (no role for a tag or a franchise). */
-  points: Map<string, number>;
-  /** A bundled tag's or franchise's spoken spelling to its canonical one's. */
-  aliases: Map<string, string>;
-}
-
-const indexKey = (kind: string, role: string | undefined, spoken: string) => `${kind}|${kind === 'tag' || kind === 'ip' ? '' : role ?? ''}|${spoken}`;
-
-export function tasteImpactIndex(profile: Profile, tax: Taxonomy): TasteIndex {
-  const aliases = new Map<string, string>();
-  for (const [alias, canonical] of tax.tagAliases) aliases.set(`tag|${spokenKey(alias)}`, spokenKey(canonical));
-  for (const [alias, canonical] of tax.ipAliases) aliases.set(`ip|${spokenKey(alias)}`, spokenKey(canonical));
-  const points = new Map<string, number>();
-  if (profile.ratedItemCount < MIN_RATED_FOR_FANDEX_SCORE) return { points, aliases };
-  const ratedOf = new Map<string, number>();
-  for (const m of profile.meta.values()) {
-    const p = facetImpact(facetId(m), profile, tax);
-    if (p == null) continue;
-    const k = indexKey(m.kind, m.role, spokenKey(m.key));
-    // Two stored spellings of one tag can speak the same: the one you rated more is the tag (as pageImpacts).
-    if ((ratedOf.get(k) ?? -1) >= m.n) continue;
-    ratedOf.set(k, m.n);
-    points.set(k, p);
-  }
-  return { points, aliases };
-}
-
-/** One facet's taste points from the index, or null when the score does not weigh it. */
-export function tasteImpactOf(index: TasteIndex, kind: ImpactKind, role: string | undefined, key: string): number | null {
-  const spoken = spokenKey(key);
-  const canonical = kind === 'tag' || kind === 'ip' ? index.aliases.get(`${kind}|${spoken}`) ?? spoken : spoken;
-  return index.points.get(indexKey(kind, role, canonical)) ?? null;
-}
-
-/**
- * Why a page shows no impact row, in words, so an empty space never reads as
- * a broken feature (AGENTS.md: a component that renders null must know why).
- * Null when there IS a row to show, or when nobody is signed in.
- */
-export function impactAbsence(kind: ImpactKind, key: string, profile: Profile | null, tax: Taxonomy | null, name: string): string | null {
-  if (!profile || !tax) return null;
-  if (profile.ratedItemCount < MIN_RATED_FOR_FANDEX_SCORE) return `Rate ${MIN_RATED_FOR_FANDEX_SCORE} titles and this page will say what ${name} does to your Fandex Score.`;
-  if (pageImpacts(kind, key, profile, tax).length) return null;
-  // Rated titles carry it, but its class weighs nothing: say that, never "none of your titles carries it"
-  // over a page that counts the ones you rated (Western under a zero-weight Genre, Nils, 2026-11-01).
-  const target = profileKey(kind, key, tax);
-  const zero = [...profile.unweighted.values()].filter((u) => u.kind === kind && spokenKey(u.key) === target);
-  if (zero.length) {
-    const tail = `so ${name} does not move it, however you rate those titles.`;
-    if (kind === 'tag') {
-      const category = zero[0].category ?? 'other';
-      const label = tax.categories.get(category)?.label ?? category;
-      return `Tags filed under ${label} carry no weight in your Fandex Score, ${tail}`;
-    }
-    if (kind === 'ip') return `Franchises carry no weight in your Fandex Score, ${tail}`;
-    const roles = [...new Set(zero.map((u) => ROLE_LABEL[u.role ?? ''] ?? u.role ?? kind))];
-    const credits = roles.length > 1 ? `${roles.slice(0, -1).join(', ')} and ${roles[roles.length - 1]}` : roles[0];
-    return `${credits} credits carry no weight in your Fandex Score, ${tail}`;
-  }
-  const what = kind === 'tag' ? 'this tag' : kind === 'ip' ? 'this franchise' : 'them';
-  return `Not in your Fandex Score yet: none of the ${profile.ratedItemCount} titles you rated carries ${what}.`;
 }

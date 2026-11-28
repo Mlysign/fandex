@@ -250,8 +250,11 @@ export interface Profile {
    * Facets your rated titles carry that the score gives no weight (a tag in an
    * ignored or zero-weight category, a role weighted 0), so a facet page can
    * say why it shows no taste row instead of "none of your titles carries it".
+   * The sums are what an average of yours is made of, as in `FacetMeta`: the
+   * recommendation label reads them for the impact a zero-weight class would
+   * have (lib/recommend.ts).
    */
-  unweighted: Map<string, { kind: string; role?: string; key: string; category?: string; n: number }>;
+  unweighted: Map<string, { kind: string; role?: string; key: string; label: string; category?: string; n: number; weightedSum: number; weightedCount: number }>;
   /** Your mean rating, 0-10. */
   baseline: number;
   ratedItemCount: number;
@@ -434,7 +437,7 @@ export function buildProfile(
     const { weight: classWeight, category } = classWeightOf({ kind: f.kind as ScoreFacet['kind'], role: f.role, key: f.key, label: f.label, category: f.category }, tax);
     // An ignored category (platform and noise tags) is left out entirely.
     if (!classWeight) {
-      unweighted.set(id, { kind: f.kind, role: f.role, key: f.key, category, n: f.count });
+      unweighted.set(id, { kind: f.kind, role: f.role, key: f.key, label: f.label, category, n: f.count, weightedSum: f.weightedSum, weightedCount: f.weightedCount });
       continue;
     }
     const BA = (C * baseline + f.weightedSum) / (C + f.weightedCount);

@@ -23,15 +23,19 @@ export function facetEyebrow(kind: FacetKind, roles: string[]): string {
   return roles.length ? roles.map((r) => ROLE_LABEL[r] ?? r).join(' · ') : KIND_LABEL[kind];
 }
 
-export function FacetHeader({ back, eyebrow, name, avatar, life, bio, tiles, extra, count, sort, status }: {
+export function FacetHeader({ back, aside, eyebrow, name, avatar, life, bio, tiles, extra, count, sort, status }: {
   back: ReactNode;
+  /** Level with the back button, at the right: how much of it you have been through and what you gave it (the app, signed in). */
+  aside?: ReactNode;
   eyebrow: string;
   name: string;
   avatar?: ReactNode;
+  /** Under the name: a person's dates, a tag's other spellings. */
   life?: string;
   bio?: ReactNode;
-  tiles: { label: string; value: string }[];
-  /** Under the numbers: the Fandex impact lines in the app. */
+  /** The strip of numbers. Left out where `aside` and `extra` say the same (the app, signed in, since 2026-11-29). */
+  tiles?: { label: string; value: string }[];
+  /** Under the numbers: the recommendation seal in the app. */
   extra?: ReactNode;
   /** The "titles · N" line. */
   count: string;
@@ -41,7 +45,7 @@ export function FacetHeader({ back, eyebrow, name, avatar, life, bio, tiles, ext
 }) {
   return (
     <View style={styles.header}>
-      {back}
+      {aside ? <View style={styles.top}>{back}{aside}</View> : back}
       {/* Space under it, or the photo's top touches the role line (Nils, Miro board, 2026-11-05). */}
       <Text style={[type.eyebrow, { color: color.accent, marginBottom: 12 }]}>{eyebrow}</Text>
       <View style={styles.who}>
@@ -52,7 +56,7 @@ export function FacetHeader({ back, eyebrow, name, avatar, life, bio, tiles, ext
         </View>
       </View>
       {bio}
-      <View style={{ marginTop: 16 }}><StatStrip cells={tiles} /></View>
+      {tiles?.length ? <View style={{ marginTop: 16 }}><StatStrip cells={tiles} /></View> : null}
       {extra}
       <View style={styles.sortRow}>
         <Text style={[type.micro, { color: color.accent, letterSpacing: 0.8 }]}>{count}</Text>
@@ -71,6 +75,7 @@ export const backButtonStyle = {
 
 const styles = StyleSheet.create({
   header: { paddingBottom: 16 },
+  top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
   who: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   sortRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, minHeight: 30 },
 });

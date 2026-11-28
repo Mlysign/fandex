@@ -23,18 +23,20 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ArrowLeft } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import { ipDisplayLabel } from '@/lib/facets';
 import { slugToKey } from '@/lib/facetUrl';
 import type { MediaType } from '@/types';
 import { CardRail, PosterGrid, RailHeader } from '~/components/cards';
 import { countActive, FilterSheet, FiltersButton, noFilters, useFiltered } from '~/components/Filters';
 import { Avatar, EmptyState, SortMenu } from '~/components/kit';
-import { backButtonStyle, FacetHeader, facetEyebrow, KIND_LABEL, ROLE_LABEL, type FacetKind } from '~/components/FacetHeader';
+import { backButtonStyle, FacetHeader, facetEyebrow, type FacetKind } from '~/components/FacetHeader';
+import { REC_TONE, RecMedallion, RecWhySheet, sealNumber } from '~/components/RecSeal';
 import { Screen, StateBlock } from '~/components/ui';
 import { useAuth } from '~/lib/AuthProvider';
 import { cardFromCatalog, useCardStates, type CardItem } from '~/lib/cards';
 import { creditLine } from '~/lib/creditLine';
-import { pageCardFacets, spokenKey, type ImpactKind, type PageImpact } from '~/lib/facetImpact';
+import { pageCardFacets, spokenKey, type ImpactKind } from '~/lib/facetImpact';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { catalogHas, type CatalogRow } from '~/lib/db';
 import { useOfferedTypes } from '~/lib/features';
@@ -49,9 +51,10 @@ import { PROVIDER_LINKS_COLUMN, titleIndex } from '~/lib/titleIdentity';
 import { PhotoGallery } from '~/components/PhotoGallery';
 import { count } from '~/lib/plural';
 import { setFollow } from '~/lib/itemActions';
+import { REC_NAME, recFor, recSentence } from '~/lib/recommend';
+import { useRecommend } from '~/lib/RecommendProvider';
 import { useRowScores, useScores } from '~/lib/ScoreProvider';
-import { PULL_SHOWN, pullSentence, signed, timesShort } from '~/lib/scoreReasons';
-import { useSeekOut } from '~/lib/SeekOutProvider';
+import { PULL_SHOWN } from '~/lib/scoreReasons';
 import { TYPE_ICONS } from '~/lib/typeIcons';
 import { color, font, radius, type, TYPE_PLURAL } from '~/theme';
 
@@ -65,29 +68,33 @@ interface StoredFacet { kind: string; key: string; label: string; role?: string;
 /** The profile's kind for a page's kind: a studio page reads `company` entries, a franchise page `ip`. */
 const IMPACT_KIND: Record<FacetKind, ImpactKind> = { tag: 'tag', person: 'person', studio: 'company', franchise: 'ip' };
 
-const IMPACT_TONE = {
-  up: { backgroundColor: color.successSubtle, color: color.success },
-  down: { backgroundColor: color.dangerSubtle, color: color.danger },
-  neutral: { backgroundColor: color.surfaceElevated, color: color.textSecondary },
-} as const;
+/** The two circles beside the back button (Nils's mockup, "Facet Page Mockups", Version A). */
+const CIRCLE = 56;
 
-/** The taste half, in a sentence. A person or a studio is scored per role, so theirs names the role. */
-function impactLine(kind: FacetKind, im: PageImpact): string {
-  const who = kind === 'tag' ? 'titles with this tag'
-    : kind === 'franchise' ? 'titles in this franchise'
-    : im.role === 'cast' ? 'titles with them in the cast'
-    : `titles with them as ${(ROLE_LABEL[im.role ?? ''] ?? KIND_LABEL[kind]).toLowerCase()}`;
-  const how = im.direction === 'up' ? 'you rate above your average'
-    : im.direction === 'down' ? 'you rate below your average'
-    : 'you rate about your average';
-  return `${who} ${how} · ${im.ratedCount} rated`;
+/** How much of it you have been through: a ring filled to the share, the share inside. */
+function CompletionRing({ mine, all }: { mine: number; all: number }) {
+  const R = 24;
+  const C = 2 * Math.PI * R;
+  const share = all ? Math.min(1, mine / all) : 0;
+  return (
+    <View style={styles.circle} accessible accessibilityLabel={`In your library: ${mine} of ${all} titles`}>
+      <Svg width={CIRCLE} height={CIRCLE} viewBox="0 0 56 56" style={StyleSheet.absoluteFill}>
+        <Circle cx="28" cy="28" r={R} fill="none" stroke="rgba(237,231,220,0.08)" strokeWidth={5} />
+        {share > 0 ? <Circle cx="28" cy="28" r={R} fill="none" stroke={color.accent} strokeWidth={5} strokeLinecap="round" strokeDasharray={`${C * share} ${C}`} transform="rotate(-90 28 28)" /> : null}
+      </Svg>
+      <Text style={styles.circleValue}>{Math.round(share * 100)}%</Text>
+    </View>
+  );
 }
 
-/** The pull half, in the Why sheet's words: "You pick anime 5 times more often than average (88 of your films)". */
-function pullLine(kind: FacetKind, im: PageImpact, name: string): string | null {
-  const p = im.pull;
-  if (!p || !PULL_SHOWN) return null;
-  return pullSentence({ kind: kind === 'tag' ? 'tag' : kind === 'franchise' ? 'ip' : 'person', times: p.times, titles: p.titles, media: p.media, followed: p.followed }, name);
+/** What you gave it: your average, or a hyphen with nothing rated. */
+function YouCircle({ avg, rated }: { avg: number | null; rated: number }) {
+  return (
+    <View style={[styles.circle, styles.you]} accessible accessibilityLabel={avg != null ? `Your average ${avg.toFixed(1)} over ${rated} rated` : 'You have not rated any of these'}>
+      <Text style={styles.youWord}>YOU</Text>
+      <Text style={styles.circleValue}>{avg != null ? avg.toFixed(1) : '-'}</Text>
+    </View>
+  );
 }
 
 /** What each provider half brings, for the line that says one failed. */
@@ -125,15 +132,16 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
   const db = useSQLiteContext();
   const auth = useAuth();
   const sync = useCatalogSync();
-  const { center, score, impactsFor, impactAbsenceFor, taxonomy, follows } = useScores();
+  const { center, score, impactsFor, taxonomy, follows } = useScores();
   // The address says "christopher-nolan"; the catalog's key is "christopher nolan".
   // A franchise's or a tag's address may spell a bundled name: its page is the one it is bundled into.
   const spoken = slugToKey(params.key ?? '');
   const tagPage = useMemo(() => (kind === 'tag' ? tagPageKeys(spoken, taxonomy) : null), [kind, spoken, taxonomy]);
   const key = kind === 'franchise' && taxonomy ? (taxonomy.ipAliases.get(spoken) ?? spoken) : (tagPage?.key ?? spoken);  const impacts = useMemo(() => impactsFor(IMPACT_KIND[kind], key), [impactsFor, kind, key]);
-  // Whether this is something you seek out, as its Insights row says it (lib/seekOut.ts). Being on this page is what asks.
-  const seek = useSeekOut();
-  const sought = useMemo(() => seek.facets.find((f) => f.id === `${IMPACT_KIND[kind]}|${key}`) ?? null, [seek.facets, kind, key]);
+  // The recommendation label, as its Insights row shows it (lib/recommend.ts). Being on this page is what asks for the pull fit behind it.
+  const recommend = useRecommend();
+  const rec = useMemo(() => (recommend.recs ? recFor(recommend.recs, IMPACT_KIND[kind], key) : null), [recommend.recs, kind, key]);
+  const [whyOpen, setWhyOpen] = useState(false);
   const [sort, setSort] = useState<Sort>('popularity');
   const [bioOpen, setBioOpen] = useState(false);
   /** The photo the gallery is open on, or null while it is shut. */
@@ -356,18 +364,28 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
   // title you rated whose stored facets dropped the tag (eight keywords are kept,
   // TMDB filed "planet" eleventh on Star Wars), and counting it made the page say
   // 9 rated where Taste said 4 (2026-11-02).
+  // Signed out, and on the website's static page: how many titles and what the crowd gives them.
   const tiles = useMemo(() => {
     const all = cards ?? [];
     const crowd = all.filter((c) => c.communityScore != null);
-    const mine = (found?.cards ?? []).map((c) => stateOf(c.id).rating).filter((r): r is number => r != null && r > 0);
     const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
     return [
       { label: 'titles', value: String(all.length) },
       { label: 'crowd average', value: crowd.length ? (avg(crowd.map((c) => c.communityScore as number)) / 10).toFixed(1) : '-' },
-      // Two centred lines on purpose: "your average · 12 rated" wrapped mid-phrase on a phone (Nils, Miro board, 2026-11-05).
-      ...(auth.status === 'signedIn' ? [{ label: mine.length ? `your average\n${mine.length} rated` : 'your average', value: mine.length ? avg(mine).toFixed(1) : '-' }] : []),
     ];
-  }, [cards, found, stateOf, auth.status]);
+  }, [cards]);
+  // Signed in: how much of it is in your library, and what you gave it. Both over the device's own
+  // titles (above), which is also what an Insights row counts. Your average is the one the label goes
+  // by (each rating moved by its medium's average, lib/recommend.ts), so the circle and the seal beside
+  // it never disagree; the plain mean stands in where the label has no entry for this page.
+  const yours = useMemo(() => {
+    const own = found?.cards ?? [];
+    const ratings = own.map((c) => stateOf(c.id).rating).filter((r): r is number => r != null && r > 0);
+    return {
+      held: own.filter((c) => stateOf(c.id).inLibrary).length, all: own.length, rated: rec?.n ?? ratings.length,
+      avg: rec?.avg ?? (ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null),
+    };
+  }, [found, stateOf, rec]);
 
   // No "you score X 1.4 lower than the crowd" line any more (Nils, Miro board, 2026-11-05):
   // it compared the crowd on YOUR titles, the tiles compare it on all of them,
@@ -400,7 +418,15 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
   const person = more?.person ?? null;
   const name = found.label || person?.name || key.replace(/-/g, ' ');
   const life = person ? [person.birthday ? `Born ${longDate(person.birthday) ?? person.birthday}` : null, person.deathday ? `died ${longDate(person.deathday) ?? person.deathday}` : null, person.placeOfBirth].filter(Boolean).join(' · ') : '';
-  const absence = impacts.length ? null : impactAbsenceFor(IMPACT_KIND[kind], key, name);
+  const signedIn = auth.status === 'signedIn';
+  // A tag's place in the taxonomy rides on the line over its name: "Tag · Mood / Tone".
+  const eyebrow = tagCategory ? `${facetEyebrow(kind, found.roles)} · ${tagCategory}` : facetEyebrow(kind, found.roles);
+  // Why the seal is empty, when it is: the pull fit or the profile is still on its way, or too little is known.
+  const noRec = recommend.status === 'cold' ? `Rate three titles and this page will say how strongly Fandex recommends ${name}.`
+    : recommend.status === 'working' ? 'Working out how often you pick things like this.'
+    : recommend.status === 'off' ? 'Reading your taste profile.'
+    : yours.rated || yours.held ? 'Too few of your titles carry this to say how strongly Fandex recommends it.'
+    : 'None of your titles carries this yet, so there is nothing to go by.';
   const followMode = followIds.every((id) => follows.get(id) === 'follow') ? 'follow' : followIds.every((id) => follows.get(id) === 'avoid') ? 'avoid' : null;
   const narrowed = kept.size > 0 || countActive(filters) > 0;
   const typesHere = offered.filter((t) => scored.some((c) => c.type === t));
@@ -411,7 +437,13 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
           <ArrowLeft size={16} color={color.textSecondary} />
         </Pressable>
       )}
-      eyebrow={facetEyebrow(kind, found.roles)}
+      aside={signedIn ? (
+        <View style={styles.circles}>
+          {yours.all ? <CompletionRing mine={yours.held} all={yours.all} /> : null}
+          <YouCircle avg={yours.avg} rated={yours.rated} />
+        </View>
+      ) : undefined}
+      eyebrow={eyebrow}
       name={name}
       avatar={person?.profileUrl ? (
         // The portrait opens every photo TMDB holds of them (Nils, 2026-10-17).
@@ -423,49 +455,30 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
           </Pressable>
         ) : <Avatar src={person.profileUrl} name={name} size={84} />
       ) : null}
-      life={life}
+      life={life || (akas.length ? `Also known as: ${akas.join(', ')}` : undefined)}
       bio={person?.biography ? (
         <Pressable onPress={() => setBioOpen((v) => !v)} accessibilityRole="button" accessibilityLabel={bioOpen ? 'Show less of the biography' : 'Show the whole biography'}>
           <Text numberOfLines={bioOpen ? undefined : 4} style={[type.bodySm, styles.bio]}>{person.biography}</Text>
         </Pressable>
       ) : null}
-      tiles={tiles}
+      tiles={signedIn ? undefined : tiles}
       extra={(
         <>
-          {tagCategory || akas.length ? (
-            <View style={styles.tagMeta}>
-              {tagCategory ? <Text style={[type.caption, styles.categoryChip]}>{tagCategory}</Text> : null}
-              {akas.length ? <Text style={[type.caption, { flexShrink: 1 }]}>Also known as: {akas.join(', ')}</Text> : null}
-            </View>
-          ) : null}
-          {impacts.map((im) => {
-            const pull = pullLine(kind, im, name);
-            return (
-              <View key={im.role ?? 'tag'} style={{ gap: 6 }}>
-                {im.points !== null ? (
-                  <View style={styles.impact}>
-                    <Text style={[styles.impactPill, IMPACT_TONE[im.direction]]}>Taste {signed(im.points)}</Text>
-                    <Text style={[type.bodySm, { flex: 1, minWidth: 0 }]}>{impactLine(kind, im)}</Text>
-                  </View>
-                ) : null}
-                {pull && im.pull ? (
-                  <View style={styles.impact}>
-                    <Text style={[styles.impactPill, IMPACT_TONE[im.pull.points >= 0.5 ? 'up' : im.pull.points <= -0.5 ? 'down' : 'neutral']]}>Pull {signed(im.pull.points)}</Text>
-                    <Text style={[type.bodySm, { flex: 1, minWidth: 0 }]}>{pull}</Text>
-                  </View>
-                ) : null}
+          {/* One seal for what you rate and what you pick (Nils, 2026-11-28). The number in it is the score
+              impact; how often you pick it is said in words beside it, never as points. With no label to
+              show, the seal is drawn empty and the line beside it says why. */}
+          {signedIn ? (
+            <View style={styles.rec}>
+              <Text style={[type.eyebrow, { color: color.accent, opacity: 0.75 }]}>Impact &amp; recommendation</Text>
+              <View style={styles.recRow}>
+                <RecMedallion level={rec ? rec.level : null} value={rec ? sealNumber(rec.imp) : undefined} onWhy={rec ? () => setWhyOpen(true) : undefined} />
+                <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                  <Text style={[styles.recName, rec && { color: REC_TONE[rec.level] }]}>{rec ? REC_NAME[rec.level] : recommend.status === 'ready' || recommend.status === 'cold' ? 'No recommendation yet' : 'Working it out…'}</Text>
+                  <Text style={styles.recLine}>{rec ? recSentence(rec) : noRec}</Text>
+                </View>
               </View>
-            );
-          })}
-          {/* What you pick, in words and never as points: beside "Taste +4.2" a "Pull +3.1" read as a second part of the score (2026-11-05). */}
-          {sought ? (
-            <View style={styles.impact}>
-              <Text style={[styles.impactPill, IMPACT_TONE.neutral]}>Picks {timesShort(sought.times)}</Text>
-              <Text style={[type.bodySm, { flex: 1, minWidth: 0 }]}>{pullSentence(sought)} · not part of your score</Text>
             </View>
           ) : null}
-          {/* No impact row has a reason, and the reason is said (AGENTS.md: a component that renders null must know why). */}
-          {absence ? <Text style={[type.caption, { color: color.textSecondary, marginTop: 12 }]}>{absence}</Text> : null}
           {/* A follow moves pull and nothing else, so it leaves the page with pull (PULL_SHOWN, scoreReasons.ts). */}
           {PULL_SHOWN && auth.status === 'signedIn' && followIds.length ? (
             // Follow: this counts as the most you could seek out, on every title that carries it. Not interested: the least. Neither touches how you rate it.
@@ -544,6 +557,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
         items={typed} onEditPlatforms={() => { setSheet(false); router.push('/settings' as never); }}
       />
       {photoAt != null && person?.photos.length ? <PhotoGallery photos={person.photos} name={name} start={photoAt} onClose={() => setPhotoAt(null)} /> : null}
+      <RecWhySheet open={whyOpen} onClose={() => setWhyOpen(false)} rec={rec} recs={recommend.recs} name={name} />
     </Screen>
   );
 }
@@ -557,21 +571,20 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceOverlay, borderWidth: 1, borderColor: color.borderStrong,
   },
   photoCountText: { fontFamily: font.mono, fontSize: 10, color: color.textPrimary },
-  impact: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
-  tagMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 12 },
-  categoryChip: {
-    paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full, overflow: 'hidden',
-    backgroundColor: `${color.facet.tag}21`, color: color.textPrimary,
-  },
+  circles: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  circle: { width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, alignItems: 'center', justifyContent: 'center' },
+  you: { borderWidth: 1.5, borderColor: color.accent },
+  youWord: { fontFamily: font.mono, fontSize: 7, lineHeight: 9, letterSpacing: 0.9, color: color.accent },
+  circleValue: { fontFamily: font.sansBold, fontSize: 14, lineHeight: 17, color: color.accent, fontVariant: ['tabular-nums'] },
+  rec: { marginTop: 20, gap: 10 },
+  recRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  recName: { fontFamily: font.serif, fontSize: 20, lineHeight: 23, color: color.textSecondary },
+  recLine: { fontFamily: font.sans, fontSize: 12, lineHeight: 17, color: color.textSecondary },
   status: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 },
   followRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 12 },
   followBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: color.border },
   followOn: { backgroundColor: color.accent, borderColor: color.accent },
   avoidOn: { backgroundColor: color.scoreLow, borderColor: color.scoreLow },
-  impactPill: {
-    fontFamily: font.sansBold, fontSize: 14, lineHeight: 20, fontVariant: ['tabular-nums'],
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.full, overflow: 'hidden',
-  },
   controls: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, flexShrink: 1 },
   typeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   typeChip: { width: 30, height: 30, borderRadius: radius.full, borderWidth: 1, borderColor: color.borderStrong, alignItems: 'center', justifyContent: 'center' },

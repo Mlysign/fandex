@@ -337,7 +337,19 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
 - **Episode tracking does not need Trakt** (Nils, same day). A device without Trakt saves a tick to Fandex alone (source `local`) and works out what is next from TMDB's `/tv/{id}`; the next Trakt sync on a device that has Trakt sends those ticks there. TMDB keeps no record of watched episodes, so there is nothing to sync with TMDB.
 - **Home's rails follow the same season rule** (same day). Upcoming always carries the new seasons you are waiting for over the next three months, up to 7 of its 15, the popular titles filling the rest. Recommended counts one as still to come, scored from the show's full facets, and carries it only on a strong match, though the show is in your library. Popular right now labels a trending show "Season n" while its new season is out or due; it cannot make a show trend.
 
-### Added 2026-11-28, the recommendation label (Nils's balance, not built yet)
+### Added 2026-11-29, the label is built for facets (0.3.68, docs/fandex-score.md §3.7.2)
+
+- **Insights is Nils's Version B and a facet's page his Version A** (Miro, "Insights mockups" and "Facet Page Mockups"): one facet list on four tabs with Completion, Rating and Recommendation, and on a facet's page two circles (completion, your average), no number tiles, and the medallion with its sentence. Signed out, and on the website's static page, a facet's page keeps its tiles.
+- **The seal is draft D, at icon size D5** (his picks, 2026-11-28): rim lettering on the medallion; at icon size a beaded outline for HIGH and VERY HIGH, tails left and right on VERY HIGH only, a plain ring for AVERAGE, a dashed ring for LOW. Its colour is the level's.
+- **A row's seal and a page's medallion hold the score impact.** Where the score gives a class no weight (cast, writers), the number is the impact it would have at a weight of 1, as on the drafts he picked from, and the Why sheet says so in words. Mine to flag: this puts a number on cast, which the score itself leaves out.
+- **The cut-offs are placed per person, by share** (mine, his to overrule): the balance was set that way on the sheet, and fixed numbers would be one library's. His own numbers stand in under 20 counted rows.
+- **One row per person or studio** (the sheet's rule), where the old rating sections had one per role.
+- **Completion counts your library against the titles Fandex holds**, on the row and on the page, over the device's own titles in both places.
+- **Your average on a row and in the page's circle is the one the score learns from** (each rating moved by its medium's average), so the number and the seal beside it never point opposite ways. Nils's call of 2026-11-07 for Insights, now on the page too.
+- **"Taste by era" stays**, though his mockup does not draw it: nothing said to remove it. His to say.
+- **Not built: a title's label on a card or a title's page.** The maths is in (`recommendTitle`, checked against the sheet). Open with it: where the cut-offs over untouched titles are placed without a second pass over the catalog copy, and whether a card's seal keeps the score's band colours.
+
+### Added 2026-11-28, the recommendation label (Nils's balance; built for facets 2026-11-29)
 
 Nils tuned it on a balancing sheet with his own library and keeps it. The full settings are `chosen-balance-2026-11-28.json` in `fandex-score-lab/recommendation-table/` beside the repo, with the sheet and its maths. It is built once his Insights mockup is done.
 
@@ -345,7 +357,7 @@ Nils tuned it on a balancing sheet with his own library and keeps it. The full s
 - **A facet's label comes from its score impact plus a bonus for pull.** Anything sought gets +1, and up to +1 more by where its pull stands among the sought facets of its kind. Pull is the model's, or the plain ratio where the model gives none (1.5× or more on 5 titles). A facet the score gives no weight (cast) uses the impact it would have at weight 1. A clearly negative impact never reads above AVERAGE.
 - **A title's label adds up its facets' labels.** LOW −1, AVERAGE 0, HIGH +1, VERY HIGH +2, times billing or tag tier. Strongest first, each next one × 0.7; reasons against count in full. A facet's impact counts from 5 rated titles.
 - **The cut-offs are shares: 15% low, 55% average, 20% high, 10% very high.** Facets over the rows counted, titles over the titles not touched.
-- **Open:** whether the app places the cut-offs per person by share or ships fixed numbers, and where the label is shown (his mockup).
+- ~~Open: per person by share or fixed numbers, and where the label is shown.~~ Answered 2026-11-29, above.
 
 ### Added 2026-11-26, what you seek out (docs/fandex-score.md §3.7.1)
 
@@ -355,7 +367,7 @@ Nils tuned it on a balancing sheet with his own library and keeps it. The full s
 - **Home's Recommended rail leads to `/recommendations` with See all** (Nils). The page is rails: the best matches, then "Because you seek out X".
 - **On those rails the facet picks and the score gates.** A title the score puts below your usual is never recommended (2026-10-17 stands), whatever you seek out. The kinds take turns, or franchises fill the page.
 - **The pull fit belongs to the screens that show it, never to the score's profile.** Fitted on demand, kept on the device, and no score waits for it.
-- **Open, with Nils on his own mockup since 2026-11-28:** "What you seek out" and the three rating sections become one facet section, a row holding completion, rating and the recommendation label (above), and the facet page follows it. Nothing of that is built until it is drawn.
+- ~~Open, with Nils on his own mockup since 2026-11-28~~ **Built 2026-11-29 (0.3.68) from his mockups:** "What you seek out" and the three rating sections are one facet list, a row holding completion, rating and the recommendation seal, and the facet page follows it (below).
 - **Open, Nils's to decide after seeing the page:** Recommendations in the bottom bar in Search's place, with search as an icon at the top right that opens a window (TASKS.md).
 
 ### Added 2026-11-05, the UI review

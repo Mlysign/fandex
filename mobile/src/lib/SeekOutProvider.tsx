@@ -1,5 +1,6 @@
-// What you seek out, kept for the two places that show it: Insights' section
-// and the Recommendations page (lib/seekOut.ts says what it is).
+// What you seek out, kept for the places that show it: the Recommendations
+// page's rails, and the recommendation label on Insights and on a facet's page
+// (lib/seekOut.ts says what it is; lib/RecommendProvider.tsx makes the label).
 //
 // It is the pull model (lib/pullModel.ts), fitted here and nowhere near the
 // score. Until 0.3.48 the fit was part of the score's profile, and every score
@@ -32,7 +33,7 @@ import {
   baselineIdentity, baselinePresent, baselineTitles, consumedTitles, keepPullFit, pickWeights, PULL_FIT_MAX_AGE_MS, pullFitKey,
   pullSignature, storedBaseline, storedPullFitRow, useScores,
 } from '~/lib/ScoreProvider';
-import { parseSeekList, SEEK_LIST_VERSION, SEEK_OUT_LIVE, seekFacets, type SeekFacet, type SeekList } from '~/lib/seekOut';
+import { parseSeekList, pickRatios, SEEK_LIST_VERSION, SEEK_OUT_LIVE, seekFacets, type PickRatio, type SeekFacet, type SeekList } from '~/lib/seekOut';
 import { runSliced, SliceCancelled } from '~/lib/timeSlice';
 
 /**
@@ -49,6 +50,8 @@ export interface SeekOut {
   status: SeekStatus;
   /** What you seek out, strongest first. */
   facets: SeekFacet[];
+  /** Every facet you pick clearly more often than average, weighed by the model or not: what the recommendation label reads (lib/recommend.ts). */
+  ratios: PickRatio[];
   /** How many of your titles the model compared, and with how many ordinary ones. */
   picks: number;
   baseline: number;
@@ -61,7 +64,7 @@ interface Value extends SeekOut {
   want: () => () => void;
 }
 
-const blank = (status: SeekStatus): SeekOut => ({ status, facets: [], picks: 0, baseline: 0, updating: false });
+const blank = (status: SeekStatus): SeekOut => ({ status, facets: [], ratios: [], picks: 0, baseline: 0, updating: false });
 const OFF = blank('off');
 const IDLE = blank('idle');
 
@@ -136,11 +139,11 @@ function listOf(model: PullModel, named: Map<string, ScoreFacet>, tax: Taxonomy)
   let picks = 0;
   let baseline = 0;
   for (const m of model.media.values()) { picks += m.picks; baseline += m.baseline; }
-  const facets = seekFacets(model, named, (f) => tax.tagCategoryOverrides.get(f.key) ?? f.category ?? 'other');
-  return { v: SEEK_LIST_VERSION, facets, picks: Math.round(picks), baseline };
+  const categoryOf = (f: ScoreFacet) => tax.tagCategoryOverrides.get(f.key) ?? f.category ?? 'other';
+  return { v: SEEK_LIST_VERSION, facets: seekFacets(model, named, categoryOf), ratios: pickRatios(model, named, categoryOf), picks: Math.round(picks), baseline };
 }
 
-const shown = (list: SeekList, updating: boolean): SeekOut => ({ status: 'ready', facets: list.facets, picks: list.picks, baseline: list.baseline, updating });
+const shown = (list: SeekList, updating: boolean): SeekOut => ({ status: 'ready', facets: list.facets, ratios: list.ratios, picks: list.picks, baseline: list.baseline, updating });
 
 async function workOut(
   db: ReturnType<typeof useSQLiteContext>, tax: Taxonomy, alive: () => boolean,
@@ -202,6 +205,13 @@ async function workOut(
   setSeek(shown(list, false));
   log(stored ? 'refitted' : 'fitted', list, model);
   if (key) void keepPullFit(db, key, model, list);
+}
+
+/** The list as it stands, without asking for it: for a provider that derives from it (lib/RecommendProvider.tsx). */
+export function useSeekOutState(): SeekOut {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useSeekOutState must be used inside <SeekOutProvider>');
+  return v;
 }
 
 /**

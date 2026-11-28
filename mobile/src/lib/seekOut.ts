@@ -6,8 +6,10 @@
 // 2026-11-26: "I love steampunk and nothing on Fandex reflects this"). What
 // you CHOOSE is the pull model's question (lib/pullModel.ts,
 // docs/fandex-score.md §3.7). This file reads that model for two places that
-// are about picking and stand apart from the score: Insights' "What you seek
-// out" and the Recommendations page's "Because you seek out …" rails.
+// are about picking and stand apart from the score: the Recommendations page's
+// "Because you seek out …" rails, and the recommendation label on Insights and
+// on a facet's page (lib/recommend.ts), which reads `pickRatios` below.
+// Insights' own "What you seek out" section became that label on 2026-11-29.
 //
 // The rule a pull row always had holds here: a facet shows only when the model
 // weighs it AND the plain count agrees on its direction, so a tag that only
@@ -17,6 +19,7 @@
 // list is lib/SeekOutProvider.tsx.
 
 import { dayISO } from '@/lib/dailyRotation';
+import { keyToSlug } from '@/lib/facetUrl';
 import type { ScoreBand, ScoreFacet } from '~/lib/fandexScore';
 import { balanceByType, MAX_WISHLISTED, RAIL_SIZE } from '~/lib/homeFeed';
 import { timesAverage, type PullModel } from '~/lib/pullModel';
@@ -89,12 +92,52 @@ export function seekFacets(
 }
 
 /**
- * The list as the device keeps it between starts, so the two screens open on
- * it without reading a single title. Raise the version with any change to
- * what `seekFacets` lists or a `SeekFacet` holds.
+ * One facet your picks carry clearly more often than the baseline says they
+ * would, whether or not the model gives it a weight of its own. The
+ * recommendation label (lib/recommend.ts) counts the plain ratio where the
+ * model gives none: of several facets that travel together the model weighs
+ * one (Studio Ghibli, not Hayao Miyazaki at 17 times), which suits a list of
+ * habits and is too harsh for a label on a person's own page (Nils, 2026-11-28).
+ *
+ * A row is `[facet id, name, times, titles, weighed by the model, a tag's category]`:
+ * kept as a list of small arrays, since a library has a few thousand of them.
  */
-export const SEEK_LIST_VERSION = 1;
-export interface SeekList { v: number; facets: SeekFacet[]; picks: number; baseline: number }
+export type PickRatio = [id: string, label: string, times: number, titles: number, sought: 0 | 1, category?: string];
+
+/**
+ * Every facet on `MIN_SEEK_TITLES` of your picks or more that they carry at
+ * `MIN_SEEK_TIMES` the average or more. Times to one decimal, which is what
+ * the label was balanced on (docs/decisions.md, 2026-11-28), so 1.46 counts
+ * as 1.5 here while the model's own list (`seekFacets`) goes by the unrounded
+ * number. A person's or a studio's role is listed at any ratio: the label
+ * speaks for the role you picked them in most, and has to know which that is.
+ */
+export function pickRatios(
+  model: PullModel, named: ReadonlyMap<string, ScoreFacet>,
+  categoryOf: (f: ScoreFacet) => string | undefined = (f) => f.category,
+): PickRatio[] {
+  const out: PickRatio[] = [];
+  for (const [facetId, f] of named) {
+    const plain = timesAverage(model, facetId);
+    if (!plain || plain.titles < MIN_SEEK_TITLES) continue;
+    const times = Math.round(plain.times * 10) / 10;
+    if (times < MIN_SEEK_TIMES && f.kind !== 'person' && f.kind !== 'company') continue;
+    const sought = (model.beta.get(facetId) ?? 0) > 0 && plain.times >= MIN_SEEK_TIMES ? 1 : 0;
+    const row: PickRatio = [facetId, f.label, times, plain.titles, sought];
+    const category = f.kind === 'tag' ? categoryOf(f) : undefined;
+    if (category) row.push(category);
+    out.push(row);
+  }
+  return out;
+}
+
+/**
+ * The list as the device keeps it between starts, so the screens open on it
+ * without reading a single title. Raise the version with any change to what
+ * `seekFacets` or `pickRatios` list, or what a row of either holds.
+ */
+export const SEEK_LIST_VERSION = 2;
+export interface SeekList { v: number; facets: SeekFacet[]; ratios: PickRatio[]; picks: number; baseline: number }
 
 const KINDS = new Set(['tag', 'person', 'company', 'ip']);
 
@@ -102,39 +145,18 @@ const KINDS = new Set(['tag', 'person', 'company', 'ip']);
 export function parseSeekList(v: unknown): SeekList | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Partial<SeekList>;
-  if (o.v !== SEEK_LIST_VERSION || typeof o.picks !== 'number' || typeof o.baseline !== 'number' || !Array.isArray(o.facets)) return null;
+  if (o.v !== SEEK_LIST_VERSION || typeof o.picks !== 'number' || typeof o.baseline !== 'number' || !Array.isArray(o.facets) || !Array.isArray(o.ratios)) return null;
   const whole = (f: Partial<SeekFacet> | null) => !!f && typeof f.id === 'string' && KINDS.has(f.kind as string) && typeof f.key === 'string' && typeof f.label === 'string' && typeof f.mainId === 'string'
     && Array.isArray(f.facetIds) && f.facetIds.every((x) => typeof x === 'string') && Array.isArray(f.media)
     && typeof f.weight === 'number' && typeof f.times === 'number' && typeof f.titles === 'number';
-  return o.facets.every(whole) ? { v: o.v, facets: o.facets, picks: o.picks, baseline: o.baseline } : null;
+  const ratio = (r: unknown) => Array.isArray(r) && typeof r[0] === 'string' && typeof r[1] === 'string' && typeof r[2] === 'number' && typeof r[3] === 'number'
+    && (r[4] === 0 || r[4] === 1) && (r[5] === undefined || typeof r[5] === 'string');
+  return o.facets.every(whole) && o.ratios.every(ratio) ? { v: o.v, facets: o.facets, ratios: o.ratios, picks: o.picks, baseline: o.baseline } : null;
 }
 
-/** The list's other orders: how far above average, and on how many of your titles. */
-export type SeekOrder = 'weight' | 'times' | 'titles';
-
-export function sortSeek(list: SeekFacet[], order: SeekOrder): SeekFacet[] {
-  if (order === 'weight') return list;
-  const value = (f: SeekFacet) => (order === 'times' ? f.times : f.titles);
-  return [...list].sort((a, b) => value(b) - value(a) || b.weight - a.weight);
-}
-
-/** One of your picks, as a list of your own titles needs it: in your library or only wishlisted, and what you gave it. */
-export interface PickState { held: boolean; rating: number | null }
-
-/**
- * Your own titles carrying a thing you seek out, for the rail a tapped row
- * opens: what you rated first, highest first, then the rest of your library,
- * then what you only wishlisted. In any role the entry is weighed in.
- */
-export function yourTitles(facet: Pick<SeekFacet, 'facetIds'>, carriers: (facetId: string) => readonly string[], picks: ReadonlyMap<string, PickState>): string[] {
-  const ids = new Set<string>();
-  for (const facetId of facet.facetIds) for (const id of carriers(facetId)) if (picks.has(id)) ids.add(id);
-  const rank = (id: string) => {
-    const p = picks.get(id) as PickState;
-    return !p.held ? 2 : p.rating == null ? 1 : 0;
-  };
-  return [...ids].sort((a, b) => rank(a) - rank(b) || (picks.get(b)?.rating ?? 0) - (picks.get(a)?.rating ?? 0) || (a < b ? -1 : 1));
-}
+/** Where a thing you seek out has its page. */
+export const seekHref = (f: Pick<SeekFacet, 'kind' | 'key'>): string =>
+  `/${f.kind === 'company' ? 'studio' : f.kind === 'ip' ? 'franchise' : f.kind}/${keyToSlug(f.key)}`;
 
 // ── The rails ────────────────────────────────────────────────────────────────
 

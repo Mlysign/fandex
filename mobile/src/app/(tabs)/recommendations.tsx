@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { CardRail } from '~/components/cards';
 import { Button, EmptyState, Eyebrow } from '~/components/kit';
-import { seekHref } from '~/components/SeekOut';
+import { seekHref } from '~/lib/seekOut';
 import { SignIn } from '~/components/SignIn';
 import { SubBar } from '~/components/SubBar';
 import { Screen } from '~/components/ui';

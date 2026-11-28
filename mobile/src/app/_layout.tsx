@@ -16,6 +16,7 @@ import { DATABASE_NAME, migrate } from '~/lib/db';
 import '~/lib/google';
 import { dropPlaceholder } from '~/lib/prerender';
 import { CandidatePoolProvider } from '~/lib/CandidatePoolProvider';
+import { RecommendProvider } from '~/lib/RecommendProvider';
 import { ScoreProvider } from '~/lib/ScoreProvider';
 import { SeekOutProvider } from '~/lib/SeekOutProvider';
 import { TypeFilterProvider } from '~/lib/typeFilter';
@@ -147,6 +148,8 @@ export default function RootLayout() {
       <ScoreProvider>
       {/* What you seek out, and the titles a recommendation may be: both built only once a screen asks. */}
       <SeekOutProvider>
+      {/* The recommendation label of every facet, made of the two above when a screen first reads it. */}
+      <RecommendProvider>
       <CandidatePoolProvider>
       <TypeFilterProvider>
       <ToastProvider>
@@ -174,6 +177,7 @@ export default function RootLayout() {
       </ToastProvider>
       </TypeFilterProvider>
       </CandidatePoolProvider>
+      </RecommendProvider>
       </SeekOutProvider>
       </ScoreProvider>
       </CatalogSyncProvider>
