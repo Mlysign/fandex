@@ -17,6 +17,13 @@ waste this file was created to stop.
 
 ---
 
+## Decided 2026-11-29: "Where to buy" on a book's page
+
+- **Every book's page has Amazon, Kindle and Audible rows**, whether or not the book is on a list (Nils). That is his call over "a buy link only helps before a purchase" below, which was about affiliate income, not about whether the rows are useful.
+- **The links are PLAIN: no tag, no redirect.** He asked for affiliate links if they can be had; they cannot yet (the Amazon account's 180-day clock, and the first tagged link makes Fandex commercial), so "Do NOT apply to the Amazon affiliate programme" stands. When that changes, the tag goes into `shopLink` (`src/lib/buyLinks.ts`) and every row owes the "Affiliate" marker (`docs/design/where-to-buy-mockup.html`, frame C).
+- **Three shops are enough for now.** A book split in two volumes in a language opens on the first.
+- **The edition follows the country's language, then English.** A book states no original language, so there is no "original" step. Amazon opens the edition's own page when Hardcover names a print ISBN in that language, else a search; Kindle and Audible are always a search (a direct Audible link worked 2 of 6 times).
+
 ## Decided 2026-11-29: the launch plan, by Nils's clicks on the plan page
 
 His picks are in `docs/release-plan/comments.js` (`picks`, `order`); this is what they say.

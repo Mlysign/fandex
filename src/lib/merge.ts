@@ -189,6 +189,7 @@ export function mergeLinks(mediaLinks: MediaLink[], type: MediaType, region: str
     authors: bookSources.find((b) => b.authors?.length)?.authors ?? [],
     pageCount: bookSources.find((b) => b.pageCount != null)?.pageCount ?? null,
     isbn: bookSources.find((b) => b.isbn)?.isbn ?? null,
+    editionIsbns: bookSources.find((b) => b.editionIsbns)?.editionIsbns ?? null,
   } : null;
   const boardgame = norm.get("bgg");
 
@@ -297,7 +298,7 @@ export function mergeLinks(mediaLinks: MediaLink[], type: MediaType, region: str
     playtimeHours,
     timeToBeat,
     dlc,
-    ...(book ? { authors: book.authors ?? [], pageCount: book.pageCount ?? null, isbn: book.isbn ?? null } : {}),
+    ...(book ? { authors: book.authors ?? [], pageCount: book.pageCount ?? null, isbn: book.isbn ?? null, ...(book.editionIsbns ? { editionIsbns: book.editionIsbns } : {}) } : {}),
     ...(boardgame ? {
       designers: boardgame.designers ?? [], players: boardgame.players ?? null,
       playTimeMinutes: boardgame.playTimeMinutes ?? null, minAge: boardgame.minAge ?? null, weight: boardgame.weight ?? null,

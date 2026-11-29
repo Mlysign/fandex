@@ -18,6 +18,7 @@
 import { ArrowLeft, ArrowRight, Globe, Share2 } from 'lucide-react-native';
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { buyLinks } from '@/lib/buyLinks';
 import { companyKey, ipDisplayLabel, ipKey, personKey } from '@/lib/facets';
 import { keyToSlug } from '@/lib/facetUrl';
 import { plainDescription } from '@/lib/plainText';
@@ -551,6 +552,8 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
     m.steamReviewLabel ? `${m.steamReviewLabel} on Steam` : null,
   ].filter((p): p is string => !!p);
   const watchable = item.type === 'movie' || item.type === 'show';
+  // In the shop and the language of the country the page was asked for.
+  const buy = item.type === 'book' ? buyLinks(m, item.region) : null;
   const groups = tagGroups(m.tags, m.keywords ?? [], taxonomy);
   const gameModes = m.gameModes ?? [];
   const dlc = m.dlc ?? [];
@@ -745,6 +748,30 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
                   : 'Not available on any streaming service in your region right now.'}
               </T>
             )}
+          </View>
+        ) : null}
+
+        {/* A book's shops, on every book whether or not it is on a list (Nils, 2026-11-29).
+            Plain links: no tag, so no "Affiliate" marker (src/lib/buyLinks.ts). */}
+        {buy ? (
+          <View>
+            <SectionHeading>Where to buy</SectionHeading>
+            {buy.links.map((l) => (
+              <ExtLink key={l.shop} href={l.href} label={`${l.name}: ${buy.title}, ${l.format}`} style={styles.providerRow}>
+                <View style={styles.providerLogo}>
+                  <T variant="meta">{l.name.slice(0, 3).toUpperCase()}</T>
+                </View>
+                <View style={styles.providerBody}>
+                  <T variant="title" numberOfLines={1}>{l.name}</T>
+                  <T variant="meta" numberOfLines={1}>{[buy.title, buy.languageName, l.format].filter(Boolean).join(' · ')}</T>
+                </View>
+              </ExtLink>
+            ))}
+            {buy.missingLanguageName && buy.languageName ? (
+              <T variant="meta" style={styles.attribution}>
+                {`No ${buy.missingLanguageName} edition found. These are the ${buy.languageName} ones.`}
+              </T>
+            ) : null}
           </View>
         ) : null}
 

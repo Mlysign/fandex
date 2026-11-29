@@ -68,6 +68,11 @@ export interface HardcoverBook {
    * none names one. Absent on a record that was not asked for them, or stored before 2026-11-21.
    */
   titles?: Record<string, string>;
+  /**
+   * A print edition's ISBN-10 per language (ISO 639-1), what "Where to buy" opens at Amazon
+   * (hardcover.ts, `printIsbnsByLanguage`). {} when none; absent on a record stored before 2026-11-29.
+   */
+  printIsbns?: Record<string, string>;
 }
 
 /** The asset path of a Hardcover image address, or null for any other address. */

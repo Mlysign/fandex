@@ -28,7 +28,8 @@
 // Imported by the Worker: no Node APIs, no `@/lib/db`.
 
 import { httpFetch, BROWSE_BUDGET_MS } from "@/lib/http";
-import { editionsInLanguages, editionTitlesByLanguage, ENGLISH_ONLY, isPieceOfBook, type BookCard } from "@/lib/sources/bookPure";
+import { isbn10 } from "@/lib/buyLinks";
+import { bookLanguageCode, editionsInLanguages, editionTitlesByLanguage, ENGLISH_ONLY, isPieceOfBook, type BookCard } from "@/lib/sources/bookPure";
 import { iso1FromMarc } from "@/lib/titles";
 import {
   DEFAULT_COVER_ORIGIN, dropUmbrellaSeries, isbnList, isWholeHardcoverBook, parseHardcoverBook, pickAuthorSeries, pickHardcoverBook, pickSeriesMembers, searchDocuments,
@@ -127,6 +128,33 @@ async function graphql(query: string, variables: Record<string, unknown>, budget
  */
 const TITLE_FIELDS = `title_editions: editions(distinct_on: language_id, limit: 60) { title isbn_13 language { language } }`;
 
+/**
+ * The newest PRINT edition per language that has an ISBN-10 (2026-11-29): what
+ * "Where to buy" opens at Amazon, whose product id for a book is its ISBN-10
+ * (src/lib/buyLinks.ts). Probed that day on The Way of Kings, The Dwarves and
+ * Project Hail Mary: `distinct_on` with the language first in `order_by` is
+ * accepted. Hardcover's format id is wrong often enough (a "Kindle Edition" and
+ * an "Audiobook" filed as print, whose ISBN Amazon answers 404 for), so the
+ * free-text format is asked too and read in `printIsbnsByLanguage`.
+ */
+const BUY_FIELDS = `buy_editions: editions(where: {reading_format_id: {_eq: 1}, isbn_10: {_is_null: false}}, distinct_on: language_id, order_by: [{language_id: asc}, {release_date: desc_nulls_last}], limit: 60) { isbn_10 edition_format language { language } }`;
+
+/** A format that is not a printed book, whatever Hardcover's format id says. */
+const NOT_PRINT = /kindle|e-?book|epub|audio|\bcd\b|mp3|digital/i;
+
+/** A print edition's ISBN-10 per language (ISO 639-1) off `buy_editions`: one per language, a language no account reads left out. */
+export function printIsbnsByLanguage(rows: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of Array.isArray(rows) ? (rows as any[]) : []) {
+    const lang = iso1FromMarc(bookLanguageCode(e?.language?.language ?? e?.language));
+    const isbn = isbn10(e?.isbn_10);
+    if (!lang || !isbn || lang in out) continue;
+    if (typeof e?.edition_format === "string" && NOT_PRINT.test(e.edition_format)) continue;
+    out[lang] = isbn;
+  }
+  return out;
+}
+
 /** The fields a record is built from (hardcoverPure.ts). No rating, no count of readers: see the header. */
 const BOOK_FIELDS = `
   id title subtitle slug description release_date release_year pages editions_count compilation is_partial_book canonical_id book_status_id
@@ -137,6 +165,15 @@ const BOOK_FIELDS = `
   book_series { position series { id name } }
   editions(limit: 12) { isbn_13 isbn_10 }
   ${TITLE_FIELDS}`;
+
+/**
+ * What ONE book is asked for: its fields and a print ISBN per language. Not in
+ * BOOK_FIELDS, which every list asks for sixty books at a time: a list shows no
+ * shop link, and a second per-language pick of each book's editions is work
+ * Hardcover would do for nothing.
+ */
+const DETAIL_FIELDS = `${BOOK_FIELDS}
+  ${BUY_FIELDS}`;
 
 /**
  * What a LIST reads besides a book's fields: each edition's title and
@@ -176,7 +213,8 @@ export function parseBook(raw: any, origin: string = hardcoverCoverOrigin()): Ha
     if (lang) titles[lang] = title;
   }
   const isbns = isbnList([...b.isbns, ...(raw.title_editions as any[]).map((e) => e?.isbn_13)]);
-  return { ...b, isbns, titles };
+  // {} when no print edition names a language: asked, and there is none (hardcoverWalk.ts reads the key).
+  return { ...b, isbns, titles, ...(Array.isArray(raw?.buy_editions) ? { printIsbns: printIsbnsByLanguage(raw.buy_editions) } : {}) };
 }
 
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -254,7 +292,7 @@ export async function getHardcoverBook(id: string | number): Promise<HardcoverBo
   const n = Number(id);
   if (!Number.isInteger(n) || n <= 0) return null;
   const one = async (bookId: number): Promise<any | null> => {
-    const data = await graphql(`query ($id: Int!) { books(where: {id: {_eq: $id}}, limit: 1) { ${BOOK_FIELDS} } }`, { id: bookId });
+    const data = await graphql(`query ($id: Int!) { books(where: {id: {_eq: $id}}, limit: 1) { ${DETAIL_FIELDS} } }`, { id: bookId });
     return data?.books?.[0] ?? null;
   };
   let raw = await one(n);
@@ -290,7 +328,7 @@ export async function findHardcoverBook(
     let data: any = null;
     try {
       data = await graphql(
-        `query ($isbns: [String!]!) { editions(where: {isbn_13: {_in: $isbns}}, limit: 10) { book { ${BOOK_FIELDS} } } }`,
+        `query ($isbns: [String!]!) { editions(where: {isbn_13: {_in: $isbns}}, limit: 10) { book { ${DETAIL_FIELDS} } } }`,
         { isbns },
       );
     } catch (e) {

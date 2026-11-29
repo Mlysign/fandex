@@ -193,6 +193,8 @@ export interface EnrichedItem {
   authors?: string[];
   pageCount?: number | null;
   isbn?: string | null;
+  /** A print edition's ISBN-10 per language (ISO 639-1), from Hardcover: what "Where to buy" opens (src/lib/buyLinks.ts). */
+  editionIsbns?: Record<string, string>;
   // Board games (BGG, 2026-10-17)
   designers?: string[];
   players?: { min: number | null; max: number | null } | null;

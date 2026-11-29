@@ -14,6 +14,8 @@ Everything here is imported by the Worker, the app or the website build, so a ch
 - **A provider's RETENTION cap is separate from its tier.** TMDB caps caching at six months, an age cap the Worker's cron enforces by re-fetching ageing links. IGDB's question is open and nothing is enforced on purpose: don't pick a number. → `PLATFORMS.md`
 - **Hardcover facts only** (`sources/hardcoverPure.ts`): no rating, review, list or reader count may survive parsing. The rest of the rule is in `worker/CLAUDE.md`.
 
+- **A book's shop links are plain and made in one place** (`buyLinks.ts`, `shopLink`): no tag, no redirect, no Fandex address in between. Amazon's product id is a PRINT edition's ISBN-10 and nothing else (an audio or Kindle ISBN is a 404); Audible and Kindle are a search. → `docs/decisions.md` (2026-11-29), `docs/monetization-legal.md`
+
 ## Projection and keys
 
 - **Before a `PROJECTION_VERSION` bump** (`sources/project.ts`), check whether lazy self-heal already covers the change. A bump makes the Worker's cron re-derive the whole pool. → [[lazy-heal-vs-mass-reprojection]]

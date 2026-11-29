@@ -41,6 +41,8 @@ export interface SourceNormalized {
   authors?: string[];
   pageCount?: number | null;
   isbn?: string | null;
+  /** A print edition's ISBN-10 per language (ISO 639-1), for "Where to buy" (buyLinks.ts). */
+  editionIsbns?: Record<string, string>;
   designers?: string[];
   players?: { min: number | null; max: number | null } | null;
   playTimeMinutes?: number | null;
@@ -664,6 +666,11 @@ function normalizeHardcover(d: any): SourceNormalized {
   out.authors = list(d.authors).slice(0, 6);
   out.pageCount = typeof d.pages === "number" ? d.pages : null;
   out.isbn = list(d.isbns)[0] ?? null;
+  // Absent on a record stored before 2026-11-29, until the walk asks it again (worker/src/hardcoverWalk.ts).
+  if (d.printIsbns && typeof d.printIsbns === "object" && !Array.isArray(d.printIsbns)) {
+    const isbns = Object.fromEntries(Object.entries(d.printIsbns).filter((e): e is [string, string] => typeof e[1] === "string"));
+    if (Object.keys(isbns).length) out.editionIsbns = isbns;
+  }
   out.communityRatings = [];
   out.storeLinks = typeof d.slug === "string" && d.slug
     ? [{ name: "Hardcover", url: `https://hardcover.app/books/${d.slug}`, source: "hardcover" }]

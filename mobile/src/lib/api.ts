@@ -145,6 +145,8 @@ export interface MergedItem {
   authors?: string[];
   pageCount?: number | null;
   isbn?: string | null;
+  /** A print edition's ISBN-10 per language, for "Where to buy" (src/lib/buyLinks.ts). Absent until Hardcover was asked for it. */
+  editionIsbns?: Record<string, string>;
   designers?: string[];
   players?: { min: number | null; max: number | null } | null;
   playTimeMinutes?: number | null;

@@ -495,7 +495,9 @@ Each of these is a way the Worker differs from the site, and each has a test.
   every-minute trigger, after the seasons walk. First, Hardcover links whose record has no
   `titles` (a title per language off the editions, 2026-11-21; before that this half filled in
   `moods`) are asked again and their titles, moods and ISBNs merged in (parks a day once none are
-  left, `hardcover_titles_idle`). Then Open Library books with no Hardcover link, by `source_id` after
+  left, `hardcover_editions_idle`). Since 2026-11-29 the same half also asks every link without
+  `printIsbns` (a print edition's ISBN-10 per language, what "Where to buy" opens at Amazon), so
+  each stored Hardcover book is asked once more, one request each. Then Open Library books with no Hardcover link, by `source_id` after
   `hardcover_walk_cursor`: one `editions(where: {isbn_13: {_in}})` request by the work's ISBNs,
   else one search for title plus first author, and a hit counts only with the same folded title
   and a shared author surname (`isSameHardcoverBook`). A hit on no other item is attached with

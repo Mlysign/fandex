@@ -170,6 +170,31 @@ describe("the Hardcover walk", () => {
     expect((await db.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(0);
   });
 
+  it("asks a link stored with titles once more for its print ISBNs, and a failure never empties the titles (2026-11-29)", async () => {
+    const held = { id: 11, title: "Dune Messiah", tags: [], authors: ["Frank Herbert"], isbns: [], cover: null, slug: "dune-messiah", titles: { de: "Der Herr des Wüstenplaneten" } };
+    const put = (id: string) => upsertMediaItem(db, { source: "hardcover", sourceId: id, type: "book", title: `Dune Messiah ${id}`, releaseDate: "1969-10-15", rawData: { ...held, id: Number(id) } });
+    await put("11");
+    await put("12");
+    expect((await db.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(2);
+    const fresh = {
+      ...MESSIAH,
+      title_editions: [{ title: "Der Herr des Wüstenplaneten", isbn_13: "9783453317185", language: { language: "German" } }],
+      buy_editions: [
+        { isbn_10: "3453317181", edition_format: "Paperback", language: { language: "German" } },
+        { isbn_10: "0441172695", edition_format: null, language: { language: "English" } },
+      ],
+    };
+    // Book 12 is gone at Hardcover: it keeps its titles and leaves the walk.
+    hardcover({ books: (id) => (id === 11 ? [fresh] : []) });
+
+    expect((await runHardcoverWalkStep(env)).titles).toBe(2);
+    expect((await rawOf("hardcover", "11")).printIsbns).toEqual({ de: "3453317181", en: "0441172695" });
+    expect(await rawOf("hardcover", "12")).toMatchObject({ titles: { de: "Der Herr des Wüstenplaneten" }, printIsbns: {} });
+    const doc = await merged((await itemOf("hardcover", "11"))!);
+    expect(doc.editionIsbns).toEqual({ de: "3453317181", en: "0441172695" });
+    expect((await db.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(0);
+  });
+
   it("reads the Open Library links from its cursor by the primary key, and probes for a Hardcover link by the item index", async () => {
     const plan = (await db.prepare(`EXPLAIN QUERY PLAN ${HARDCOVER_WALK_DUE_SQL}`).bind("", 1, 3).all<{ detail: string }>()).results.map((r) => r.detail);
     expect(plan.some((d) => /SEARCH l USING (PRIMARY KEY|INDEX sqlite_autoindex_media_links)/.test(d)), plan.join(" | ")).toBe(true);

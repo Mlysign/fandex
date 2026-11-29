@@ -16,6 +16,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.78',
+    date: '2026-11-29',
+    lines: ["A book's page now has Where to buy: Amazon, Kindle and Audible, in your country's shop and in your language when there is an edition in it."],
+  },
+  {
     version: '0.3.77',
     date: '2026-11-29',
     lines: [

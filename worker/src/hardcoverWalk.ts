@@ -47,7 +47,8 @@ export const HARDCOVER_RECHECK_DAYS = 180;
 
 const CURSOR_KEY = "hardcover_walk_cursor";
 const IDLE_KEY = "hardcover_walk_idle";
-const TITLES_IDLE_KEY = "hardcover_titles_idle";
+// Renamed 2026-11-29 with the print ISBNs: the old key was parked for a day, and the walk had 853 links to ask again.
+const TITLES_IDLE_KEY = "hardcover_editions_idle";
 const IDLE_SECONDS = 86_400;
 
 /**
@@ -72,10 +73,14 @@ export const HARDCOVER_WALK_DUE_SQL =
  * Hardcover links whose record predates a book's titles per language
  * (2026-11-21; moods before that, 2026-11-02). A record asked for its editions
  * carries `titles`, {} when none names a language, so each link is asked once.
+ * Since 2026-11-29 also the links without a print ISBN per language
+ * (`printIsbns`, what "Where to buy" opens at Amazon), the same way: {} when
+ * there is none. A book stored that day or before is asked once more.
  */
 export const HARDCOVER_TITLES_DUE_SQL =
-  `SELECT source_id, title, release_date FROM media_links
-    WHERE source = 'hardcover' AND media_type = 'book' AND raw_data NOT LIKE '%"titles":%'
+  `SELECT source_id, title, release_date, raw_data LIKE '%"titles":%' AS has_titles FROM media_links
+    WHERE source = 'hardcover' AND media_type = 'book'
+      AND (raw_data NOT LIKE '%"titles":%' OR raw_data NOT LIKE '%"printIsbns":%')
     ORDER BY source_id LIMIT ?`;
 
 export interface HardcoverWalkResult {
@@ -114,20 +119,26 @@ export async function runHardcoverWalkStep(env: Env, batch = HARDCOVER_WALK_PER_
 
   // ── 1. Hardcover links stored before a book's titles per language were taken ──
   if (!(await kvGet(env.DB, TITLES_IDLE_KEY))) {
-    const due = await all<{ source_id: string; title: string; release_date: string | null }>(env.DB, HARDCOVER_TITLES_DUE_SQL, [left]);
+    const due = await all<{ source_id: string; title: string; release_date: string | null; has_titles: number }>(env.DB, HARDCOVER_TITLES_DUE_SQL, [left]);
     if (!due.length) await kvSet(env.DB, TITLES_IDLE_KEY, "1", IDLE_SECONDS);
     for (const link of due) {
       if (!(await mayAsk())) { out.budget = true; return out; }
-      let fresh: { moods?: string[]; titles: Record<string, string>; isbns?: string[] };
+      // What leaves a link out of the walk with nothing learned. ⚠️ Never `titles: {}` over
+      // titles the record holds: this is merged over it, and a record here for its print
+      // ISBNs alone already carries its titles.
+      const nothing = { ...(link.has_titles ? {} : { titles: {} }), printIsbns: {} };
+      let fresh: { moods?: string[]; titles?: Record<string, string>; isbns?: string[]; printIsbns: Record<string, string> };
       try {
         const book = await getHardcoverBook(link.source_id);
-        // A book Hardcover deleted keeps what it had, with no titles, and leaves the walk.
-        fresh = book ? { moods: book.moods, titles: book.titles ?? {}, isbns: book.isbns } : { titles: {} };
+        // A book Hardcover deleted keeps what it had, and leaves the walk.
+        fresh = book
+          ? { moods: book.moods, titles: book.titles ?? {}, isbns: book.isbns, printIsbns: book.printIsbns ?? {} }
+          : nothing;
       } catch (e) {
         if (e instanceof ProviderUnavailableError) return out;
         out.failed++;
         console.warn("hardcover_titles_failed", { id: link.source_id, error: e instanceof Error ? e.message : String(e) });
-        fresh = { titles: {} };
+        fresh = nothing;
       }
       // Merged over the stored record (mergeRawData): the titles, and the moods and ISBNs as they are now.
       await upsertMediaItem(env.DB, {

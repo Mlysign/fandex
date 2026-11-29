@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Where to buy: mockup (2026-11-29)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Space+Grotesk:wght@400;600&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+  /* Tokens copied from mobile/src/theme.ts. Rows copy ItemPage's providerRow, providerLogo, providerBody. */
+  :root {
+    --surface: #100E0C; --elevated: #181512; --border: rgba(237,231,220,0.09);
+    --text: #EDE7DC; --text2: #9A8F80; --muted: #6F665A; --accent: #C8A24B;
+    --sans: 'Space Grotesk', system-ui, sans-serif; --mono: 'Space Mono', ui-monospace, monospace; --serif: 'DM Serif Display', Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #050403; color: var(--text); font-family: var(--sans); }
+  h1 { font: 400 26px/1.1 var(--serif); margin: 0 0 6px; }
+  .intro { color: var(--text2); font-size: 13px; line-height: 1.6; max-width: 760px; margin: 0 0 28px; }
+  .frames { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  .frame { width: 360px; }
+  .frame > h2 { font: 600 13px/1.3 var(--sans); margin: 0 0 4px; }
+  .frame > p { font-size: 12px; line-height: 1.55; color: var(--text2); margin: 0 0 12px; min-height: 56px; }
+  .phone { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px 16px 22px; }
+  .ghost { opacity: .35; }
+  .heading { font: 400 21px/23px var(--serif); margin: 0 0 12px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
+  .logo { width: 36px; height: 36px; border-radius: 7px; background: var(--elevated); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font: 400 10px/1 var(--mono); color: var(--text2); flex: none; }
+  .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .title { font: 600 15px/17px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { font: 400 10px/14px var(--mono); color: var(--text2); }
+  .out { color: var(--muted); font-size: 14px; }
+  .tag { font: 400 8px/10px var(--mono); letter-spacing: .48px; text-transform: uppercase; color: var(--text2); border: 1px solid var(--border); border-radius: 4px; padding: 3px 5px; flex: none; }
+  .note { font: 400 10px/14px var(--mono); color: var(--text2); margin-top: 8px; }
+  .gap { height: 44px; }
+  .q { max-width: 760px; margin-top: 36px; font-size: 13px; line-height: 1.6; color: var(--text2); }
+  .q b { color: var(--text); }
+</style>
+</head>
+<body>
+<h1>Where to buy, on a book's page</h1>
+<p class="intro">A mockup, nothing is built. The rows are the "Where to watch" rows from a film's page, same sizes and type. The square holds the shop's logo in the real thing (the letters are a stand-in). The links in frames A and B are real and open the shop.</p>
+
+<div class="frames">
+
+  <div class="frame">
+    <h2>A. Your language has an edition</h2>
+    <p>Country Germany, so German first. The Way of Kings. The row names the edition it found, so you know what the tap opens.</p>
+    <div class="phone">
+      <div class="ghost"><div class="heading">Cast &amp; crew</div><div class="gap"></div></div>
+      <div class="heading">Where to buy</div>
+      <a class="row" href="https://www.amazon.de/dp/3453317106" target="_blank" rel="noopener">
+        <div class="logo">AMZ</div>
+        <div class="body"><div class="title">Amazon</div><div class="meta">Der Weg der Könige · German · Paperback</div></div>
+        <div class="out">↗</div>
+      </a>
+      <a class="row" href="https://www.audible.de/search?keywords=Der+Weg+der+K%C3%B6nige+Brandon+Sanderson" target="_blank" rel="noopener">
+        <div class="logo">AUD</div>
+        <div class="body"><div class="title">Audible</div><div class="meta">Der Weg der Könige · German · Audiobook</div></div>
+        <div class="out">↗</div>
+      </a>
+    </div>
+  </div>
+
+  <div class="frame">
+    <h2>B. No edition in your language</h2>
+    <p>Falls back to the original language, then English. The row says which language you get, so an English page on amazon.de is no surprise.</p>
+    <div class="phone">
+      <div class="ghost"><div class="heading">Cast &amp; crew</div><div class="gap"></div></div>
+      <div class="heading">Where to buy</div>
+      <a class="row" href="https://www.amazon.de/dp/0765326353" target="_blank" rel="noopener">
+        <div class="logo">AMZ</div>
+        <div class="body"><div class="title">Amazon</div><div class="meta">The Way of Kings · English · Hardcover</div></div>
+        <div class="out">↗</div>
+      </a>
+      <a class="row" href="https://www.audible.de/search?keywords=The+Way+of+Kings+Brandon+Sanderson" target="_blank" rel="noopener">
+        <div class="logo">AUD</div>
+        <div class="body"><div class="title">Audible</div><div class="meta">The Way of Kings · English · Audiobook</div></div>
+        <div class="out">↗</div>
+      </a>
+      <div class="note">No German edition found. These are the English ones.</div>
+    </div>
+  </div>
+
+  <div class="frame">
+    <h2>C. Later, as affiliate links</h2>
+    <p>Same rows. Each one carries the marker the legal note asks for, and the section gets one line under it. Not before the legal gate is passed.</p>
+    <div class="phone">
+      <div class="ghost"><div class="heading">Cast &amp; crew</div><div class="gap"></div></div>
+      <div class="heading">Where to buy</div>
+      <div class="row">
+        <div class="logo">AMZ</div>
+        <div class="body"><div class="title">Amazon</div><div class="meta">Der Weg der Könige · German · Paperback</div></div>
+        <div class="tag">Affiliate</div>
+      </div>
+      <div class="row">
+        <div class="logo">AUD</div>
+        <div class="body"><div class="title">Audible</div><div class="meta">Der Weg der Könige · German · Audiobook</div></div>
+        <div class="tag">Affiliate</div>
+      </div>
+      <div class="note">Fandex may earn a commission when you buy through these links.</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="q">
+  <p><b>What the rows cannot promise.</b> The Amazon row opens the exact edition when Fandex knows an ISBN for it, else a search. The Audible row is always a search for title and author on your country's Audible, because direct Audible links broke in 4 of 6 tries. The first result was the right audiobook in 4 of 4 searches.</p>
+  <p><b>Split volumes.</b> The German Way of Kings is two books (Der Weg der Könige, Der Pfad der Winde). The row opens the first. The second is not shown.</p>
+</div>
+</body>
+</html>
