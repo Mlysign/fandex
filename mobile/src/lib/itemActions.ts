@@ -19,6 +19,7 @@
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { api, type ItemStateKey, type ItemStateUpsert, type MediaType, type StateWrite } from '~/lib/api';
+import { getMeta, setMeta, TRAKT_PLAYS_SENT_KEY } from '~/lib/db';
 import { applyLocalWrite } from '~/lib/stateSync';
 import { loadTraktTokens, traktAccessToken, traktMissed, traktPost } from '~/lib/trakt';
 
@@ -79,6 +80,41 @@ export function statusFor(type: MediaType): string {
 export function ratingLogsPlay(type: MediaType, rows: HeldRow[], tickedEpisodes: number): boolean {
   if (rows.some((r) => r.source === 'trakt' && r.relation === 'library')) return false;
   return !(type === 'show' && tickedEpisodes > 0);
+}
+
+/**
+ * How long a sent play is remembered. Fandex refuses saves until its daily
+ * limits reset at the latest, so two days covers any outage; after that the
+ * note is dropped, so a title taken off Trakt elsewhere can be logged again.
+ */
+export const PLAY_SENT_TTL_S = 2 * 24 * 60 * 60;
+
+/** Title id to the second its play went to Trakt. */
+export type PlaysSent = Record<string, number>;
+
+/** The notes still young enough to count. Pure. */
+export function livePlaysSent(raw: string | null, now: number): PlaysSent {
+  let parsed: unknown = null;
+  try { parsed = raw ? JSON.parse(raw) : null; } catch { parsed = null; }
+  const out: PlaysSent = {};
+  if (parsed && typeof parsed === 'object') {
+    for (const [id, at] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof at === 'number' && now - at < PLAY_SENT_TTL_S) out[id] = at;
+    }
+  }
+  return out;
+}
+
+async function playsSent(db: SQLiteDatabase, now: number): Promise<PlaysSent> {
+  return livePlaysSent(await getMeta(db, TRAKT_PLAYS_SENT_KEY), now);
+}
+
+/** Drop a title's note. Reads first: nearly always there is nothing to write. */
+async function forgetPlaySent(db: SQLiteDatabase, id: string, now: number): Promise<void> {
+  const sent = await playsSent(db, now);
+  if (!(id in sent)) return;
+  delete sent[id];
+  await setMeta(db, TRAKT_PLAYS_SENT_KEY, JSON.stringify(sent));
 }
 
 /** The rows a rating change writes. Pure, so the averaging rule has a test. */
@@ -144,6 +180,7 @@ export async function rateItem(db: SQLiteDatabase, target: ActionTarget, rating:
   const rows = await heldRows(db, target.id);
   const trakt = await traktFor(target);
   const key = traktKey(target.type);
+  const now = Math.floor(Date.now() / 1000);
 
   // Whether Trakt really holds the rating: it answers 201 with the title under
   // `not_found` when it cannot match the id, and a "trakt" row for that would
@@ -159,15 +196,23 @@ export async function rateItem(db: SQLiteDatabase, target: ActionTarget, rating:
       const ticked = target.type === 'show'
         ? (await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM episode_state WHERE media_item_id = ?', [target.id]))?.n ?? 0
         : 0;
-      if (onTraktNow && ratingLogsPlay(target.type, rows, ticked)) {
+      // The device's rows cannot say a play was sent when the save after it
+      // failed: nothing is kept then, and a retry decided the same way and
+      // sent a second play. So the send itself is written down, before the
+      // Worker is asked, and forgotten once the save is through.
+      const sent = await playsSent(db, now);
+      if (onTraktNow && ratingLogsPlay(target.type, rows, ticked) && !(target.id in sent)) {
         await traktPost('/sync/history', trakt.token, { [key]: [{ ids: trakt.ids }] });
+        await setMeta(db, TRAKT_PLAYS_SENT_KEY, JSON.stringify({ ...sent, [target.id]: now }));
       }
       if (rows.some((r) => r.source === 'trakt' && r.relation === 'wishlist')) {
         await traktPost('/sync/watchlist/remove', trakt.token, { [key]: [{ ids: trakt.ids }] });
       }
     }
   }
-  await commit(db, ratingWrite({ target, rows, rating, home: onTraktNow ? 'trakt' : 'local', now: Math.floor(Date.now() / 1000) }));
+  await commit(db, ratingWrite({ target, rows, rating, home: onTraktNow ? 'trakt' : 'local', now }));
+  // Saved: the device's own rows answer the question from here on.
+  if (trakt) await forgetPlaySent(db, target.id, now);
 }
 
 /** Put a title on the wishlist, or take it off. */
@@ -213,6 +258,8 @@ export async function removeFromLibrary(db: SQLiteDatabase, target: ActionTarget
     await traktPost('/sync/ratings/remove', trakt.token, { [key]: [{ ids: trakt.ids }] });
     await traktPost('/sync/history/remove', trakt.token, { [key]: [{ ids: trakt.ids }] });
   }
+  // Its play is gone from Trakt, so a later rating may log one again.
+  if (trakt) await forgetPlaySent(db, target.id, Math.floor(Date.now() / 1000));
   await commit(db, {
     items: {
       delete: rows.filter((r) => r.relation === 'library' && isOurs(r.source))

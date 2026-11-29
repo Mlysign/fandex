@@ -253,6 +253,13 @@ export const OWN_GAINS_KEY = 'own_gains';
  */
 export const ownGainsAccountKey = (userId: string) => `own_gains:${userId}`;
 
+/**
+ * Titles whose play this device sent to Trakt while the save to Fandex after it
+ * failed (itemActions.ts `rateItem`): a retry reads it and does not send the
+ * play again. The account's, so a sign-out forgets it (stateSync.ts `clearState`).
+ */
+export const TRAKT_PLAYS_SENT_KEY = 'trakt_plays_sent';
+
 export async function getMeta(db: SQLiteDatabase, key: string): Promise<string | null> {
   const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', [key]);
   return row?.value ?? null;
