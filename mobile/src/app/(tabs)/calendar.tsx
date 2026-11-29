@@ -367,6 +367,7 @@ export default function CalendarScreen() {
   return (
     <Screen wide>
       <SubBar
+        searchButton
         filters={
           <>
             <ScopeFilter active={scopes} onToggle={toggleScope} signedIn={signedIn} onSignIn={() => router.push('/profile')} />

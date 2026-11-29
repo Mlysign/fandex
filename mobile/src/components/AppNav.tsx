@@ -1,4 +1,4 @@
-// The app's navigation: Home, Search, Calendar, Wishlist, You. A bar along the
+// The app's navigation: Home, Discovery, Calendar, Wishlist, You (Search's slot is Discovery's since 0.3.71; Search is a button). A bar along the
 // bottom on a phone, a bar across the top from 768 px. Port of the site's
 // src/components/AppNav.tsx, slot for slot.
 //
@@ -6,7 +6,7 @@
 // the website's build can render it into a static page (mobile/web/render.tsx)
 // where every slot is a plain link.
 
-import { Bookmark, CalendarDays, House, Search, User } from 'lucide-react-native';
+import { Bookmark, CalendarDays, Compass, House, Search, User } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Logo } from '~/components/Logo';
@@ -15,7 +15,8 @@ import { color, font, navHeight, radius, type } from '~/theme';
 
 const ITEMS = [
   { key: 'home', href: '/', label: 'Home', Icon: House, match: (p: string) => p === '/' },
-  { key: 'search', href: '/discover', label: 'Search', Icon: Search, match: (p: string) => p.startsWith('/discover') },
+  // Discovery took Search's slot (Nils, 2026-11-29). Its address is /recommendations; /discover is Search's, a button on the pages since.
+  { key: 'discovery', href: '/recommendations', label: 'Discovery', Icon: Compass, match: (p: string) => p.startsWith('/recommendations') },
   { key: 'calendar', href: '/calendar', label: 'Calendar', Icon: CalendarDays, match: (p: string) => p.startsWith('/calendar') },
   { key: 'library', href: '/wishlist', label: 'Wishlist', Icon: Bookmark, match: (p: string) => p.startsWith('/library') || p.startsWith('/wishlist') },
 ] as const;

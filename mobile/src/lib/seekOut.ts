@@ -175,7 +175,10 @@ export const MAX_RAILS_PER_KIND = 5;
  */
 const KIND_TURNS: SeekFacet['kind'][] = ['tag', 'person', 'company', 'ip'];
 
-export interface SeekRail<T> { facet: SeekFacet; items: T[] }
+/** What a rail needs of the facet it is made from: what to call it apart, its kind (the kinds take turns) and the facet ids a title must carry one of. */
+export interface RailFacet { id: string; kind: SeekFacet['kind']; facetIds: string[] }
+
+export interface SeekRail<T, F extends RailFacet = SeekFacet> { facet: F; items: T[] }
 
 /**
  * The page's rails: for each thing you seek out, the titles carrying it that
@@ -189,8 +192,8 @@ export interface SeekRail<T> { facet: SeekFacet; items: T[] }
  * (`balanceByType`), so a tag that is mostly games does not make a rail that
  * is all games. A title sits in the first rail that claims it and in no other.
  */
-export function seekRails<T extends { id: string | null; type: string }>(input: {
-  facets: SeekFacet[];
+export function seekRails<T extends { id: string | null; type: string }, F extends RailFacet = SeekFacet>(input: {
+  facets: F[];
   /** The titles carrying a facet id, by catalog id (the facet index, lib/related.ts). */
   carriers: (facetId: string) => readonly string[];
   /** A catalog id's card, when it may be recommended: not in your library, not a DLC or pack. */
@@ -201,11 +204,11 @@ export function seekRails<T extends { id: string | null; type: string }>(input: 
   /** The media types on screen. Every type when absent. */
   types?: readonly string[];
   day?: string;
-}): SeekRail<T>[] {
+}): SeekRail<T, F>[] {
   const day = input.day ?? dayISO();
   const taken = new Set<string>();
   /** The rail a facet makes of what no earlier rail took, or null when that is too little to be one. */
-  const railOf = (facet: SeekFacet): T[] | null => {
+  const railOf = (facet: F): T[] | null => {
     const seen = new Set<string>();
     const ranked: { card: T; score: number }[] = [];
     for (const facetId of facet.facetIds) {
@@ -228,15 +231,15 @@ export function seekRails<T extends { id: string | null; type: string }>(input: 
   };
 
   // Each kind's facets in the order given, strongest first.
-  const waiting = new Map<string, SeekFacet[]>(KIND_TURNS.map((k) => [k, input.facets.filter((f) => f.kind === k)]));
+  const waiting = new Map<string, F[]>(KIND_TURNS.map((k) => [k, input.facets.filter((f) => f.kind === k)]));
   const perKind = new Map<string, number>();
-  const rails: SeekRail<T>[] = [];
+  const rails: SeekRail<T, F>[] = [];
   for (let added = true; added && rails.length < MAX_SEEK_RAILS;) {
     added = false;
     for (const kind of KIND_TURNS) {
       if (rails.length >= MAX_SEEK_RAILS) break;
       if ((perKind.get(kind) ?? 0) >= MAX_RAILS_PER_KIND) continue;
-      const queue = waiting.get(kind) as SeekFacet[];
+      const queue = waiting.get(kind) as F[];
       // This kind's turn: its next facet that makes a rail. One that does not is passed over for good.
       for (let facet = queue.shift(); facet; facet = queue.shift()) {
         const items = railOf(facet);

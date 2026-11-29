@@ -29,7 +29,8 @@ import { slugToKey } from '@/lib/facetUrl';
 import type { MediaType } from '@/types';
 import { CardRail, PosterGrid, RailHeader } from '~/components/cards';
 import { countActive, FilterSheet, FiltersButton, noFilters, useFiltered } from '~/components/Filters';
-import { Avatar, EmptyState, SortMenu } from '~/components/kit';
+import { Avatar, EmptyState, Sheet, SortMenu } from '~/components/kit';
+import { haptics } from '~/lib/feel';
 import { backButtonStyle, FacetHeader, facetEyebrow, type FacetKind } from '~/components/FacetHeader';
 import { REC_TONE, RecMedallion, RecWhySheet, sealNumber } from '~/components/RecSeal';
 import { Screen, StateBlock } from '~/components/ui';
@@ -52,7 +53,7 @@ import { PhotoGallery } from '~/components/PhotoGallery';
 import { count } from '~/lib/plural';
 import { setFollow } from '~/lib/itemActions';
 import { REC_NAME, recFor, recSentence } from '~/lib/recommend';
-import { useRecommend } from '~/lib/RecommendProvider';
+import { byRecommendation, useRecommend, useRowRecs } from '~/lib/RecommendProvider';
 import { useRowScores, useScores } from '~/lib/ScoreProvider';
 import { PULL_SHOWN } from '~/lib/scoreReasons';
 import { TYPE_ICONS } from '~/lib/typeIcons';
@@ -60,8 +61,8 @@ import { color, font, radius, type, TYPE_PLURAL } from '~/theme';
 
 export type { FacetKind } from '~/components/FacetHeader';
 
-type Sort = 'popularity' | 'releaseDate' | 'rating' | 'fandexScore';
-const SORTS: [Sort, string][] = [['fandexScore', 'Fandex Score'], ['popularity', 'Popularity'], ['releaseDate', 'Release date'], ['rating', 'Rating']];
+type Sort = 'popularity' | 'releaseDate' | 'rating' | 'fandexScore' | 'recommendation';
+const SORTS: [Sort, string][] = [['fandexScore', 'Fandex Score'], ['recommendation', 'Recommendation'], ['popularity', 'Popularity'], ['releaseDate', 'Release date'], ['rating', 'Rating']];
 
 interface StoredFacet { kind: string; key: string; label: string; role?: string; category?: string; series?: string[] }
 
@@ -94,6 +95,54 @@ function YouCircle({ avg, rated }: { avg: number | null; rated: number }) {
       <Text style={styles.youWord}>YOU</Text>
       <Text style={styles.circleValue}>{avg != null ? avg.toFixed(1) : '-'}</Text>
     </View>
+  );
+}
+
+/** "with this tag", "with Christopher Nolan": how a sentence names what carries the page. */
+const WHAT_IT_IS: Record<FacetKind, (name: string) => string> = {
+  tag: (n) => `tagged ${n}`, person: (n) => `with ${n}`, studio: (n) => `from ${n}`, franchise: (n) => `in ${n}`,
+};
+
+/**
+ * What the two circles count, in words (Nils, 2026-11-29): the titles in your
+ * library and on your wishlist, how many you rated, how many Fandex holds, and
+ * what the two numbers are made of.
+ */
+function CountsSheet({ open, onClose, name, what, yours, usual, listed }: {
+  open: boolean; onClose: () => void; name: string; what: (name: string) => string;
+  /** How many titles the page lists, the providers' included. */
+  listed: number;
+  yours: { held: number; wished: number; all: number; rated: number; avg: number | null }; usual: number | null;
+}) {
+  const share = yours.all ? Math.round((100 * yours.held) / yours.all) : 0;
+  const titles = (n: number) => count(n, 'title');
+  const against = yours.avg == null || usual == null ? ''
+    : yours.avg - usual >= 0.3 ? `, which is above your usual of ${usual.toFixed(1)}`
+    : yours.avg - usual <= -0.3 ? `, which is below your usual of ${usual.toFixed(1)}`
+    : `, about your usual of ${usual.toFixed(1)}`;
+  const line = (head: string, value: string, body: string) => (
+    <View style={styles.countRow}>
+      <View style={styles.countHead}>
+        <Text style={styles.countTitle}>{head}</Text>
+        <Text style={styles.countValue}>{value}</Text>
+      </View>
+      <Text style={styles.recLine}>{body}</Text>
+    </View>
+  );
+  return (
+    <Sheet open={open} onClose={onClose} title={name}>
+      <View style={styles.countsBody}>
+        {line('Completion', `${share}%`,
+          yours.all
+            ? `Fandex's catalog has ${titles(yours.all)} ${what(name)}, and ${yours.held === 0 ? 'none of them is' : `${yours.held} of them ${yours.held === 1 ? 'is' : 'are'}`} in your library${yours.wished ? `, with ${yours.wished} more on your wishlist` : ''}. That is ${share}% of them.${listed > yours.all ? ' The list below also shows titles from other sources that are not in the catalog yet.' : ''}`
+            : `Fandex holds no titles ${what(name)} on this device yet.`)}
+        {line('Your average', yours.avg != null ? yours.avg.toFixed(1) : '-',
+          yours.avg != null
+            ? `You rated ${titles(yours.rated)} ${what(name)}, ${yours.avg.toFixed(1)} on average${against}.`
+            : `You have not rated a title ${what(name)} yet.`)}
+        <Text style={styles.countsNote}>Your average counts each rating against what you usually give its kind of title, so a show and a game weigh the same.</Text>
+      </View>
+    </Sheet>
   );
 }
 
@@ -142,6 +191,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
   const recommend = useRecommend();
   const rec = useMemo(() => (recommend.recs ? recFor(recommend.recs, IMPACT_KIND[kind], key) : null), [recommend.recs, kind, key]);
   const [whyOpen, setWhyOpen] = useState(false);
+  const [countsOpen, setCountsOpen] = useState(false);
   const [sort, setSort] = useState<Sort>('popularity');
   const [bioOpen, setBioOpen] = useState(false);
   /** The photo the gallery is open on, or null while it is shut. */
@@ -314,6 +364,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
   const ids = useMemo(() => (cards ?? []).map((c) => c.id), [cards]);
   const stateOf = useCardStates(ids);
   const scores = useRowScores(useMemo(() => ids.filter((i): i is string => !!i), [ids]));
+  const recScores = useRowRecs(useMemo(() => (sort === 'recommendation' ? ids.filter((i): i is string => !!i) : []), [sort, ids]));
 
   // Every card with the score it can have: the catalog copy's for a title the
   // device holds, Fandex's stored facets for one it holds outside the copy, and
@@ -337,9 +388,10 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
       case 'popularity': return byPopularity(list, crowdOf, true);
       case 'rating': return byRating(list, crowdOf);
       case 'fandexScore': return list.sort((a, b) => fandexOf(b) - fandexOf(a));
+      case 'recommendation': return byRecommendation(list, (c) => (c.id ? recScores.get(c.id) : undefined), fandexOf);
       case 'releaseDate': return list.sort((a, b) => ((b.releaseDate ?? '') < (a.releaseDate ?? '') ? -1 : 1));
     }
-  }, [filtered, sort, scores]);
+  }, [filtered, sort, scores, recScores]);
 
   // A franchise page: a carousel per provider series, the rest in the grid (lib/franchiseSeries.ts).
   // From the narrowed list, so the type row and the filters reach the carousels too.
@@ -383,6 +435,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
     const ratings = own.map((c) => stateOf(c.id).rating).filter((r): r is number => r != null && r > 0);
     return {
       held: own.filter((c) => stateOf(c.id).inLibrary).length, all: own.length, rated: rec?.n ?? ratings.length,
+      wished: own.filter((c) => !stateOf(c.id).inLibrary && stateOf(c.id).wishlisted).length,
       avg: rec?.avg ?? (ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null),
     };
   }, [found, stateOf, rec]);
@@ -438,10 +491,13 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
         </Pressable>
       )}
       aside={signedIn ? (
-        <View style={styles.circles}>
+        // Both circles are one button: what they count, in words (Nils, 2026-11-29).
+        <Pressable
+          onPress={() => { haptics.tap(); setCountsOpen(true); }} accessibilityRole="button" accessibilityLabel="What these two numbers mean" hitSlop={6}
+          style={({ pressed }) => [styles.circles, pressed && { opacity: 0.7 }]}>
           {yours.all ? <CompletionRing mine={yours.held} all={yours.all} /> : null}
           <YouCircle avg={yours.avg} rated={yours.rated} />
-        </View>
+        </Pressable>
       ) : undefined}
       eyebrow={eyebrow}
       name={name}
@@ -470,13 +526,17 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
           {signedIn ? (
             <View style={styles.rec}>
               <Text style={[type.eyebrow, { color: color.accent, opacity: 0.75 }]}>Impact &amp; recommendation</Text>
-              <View style={styles.recRow}>
-                <RecMedallion level={rec ? rec.level : null} value={rec ? sealNumber(rec.imp) : undefined} onWhy={rec ? () => setWhyOpen(true) : undefined} />
+              {/* The seal and its words are one button across the page's width (Nils, 2026-11-29). */}
+              <Pressable
+                disabled={!rec} onPress={() => { haptics.tap(); setWhyOpen(true); }} accessibilityRole="button"
+                accessibilityLabel={rec ? `${REC_NAME[rec.level]}. ${recSentence(rec)} Show why` : noRec}
+                style={({ pressed }) => [styles.recRow, pressed && { opacity: 0.7 }]}>
+                <RecMedallion level={rec ? rec.level : null} value={rec ? sealNumber(rec.imp) : undefined} hint={!!rec} />
                 <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                   <Text style={[styles.recName, rec && { color: REC_TONE[rec.level] }]}>{rec ? REC_NAME[rec.level] : recommend.status === 'ready' || recommend.status === 'cold' ? 'No recommendation yet' : 'Working it out…'}</Text>
                   <Text style={styles.recLine}>{rec ? recSentence(rec) : noRec}</Text>
                 </View>
-              </View>
+              </Pressable>
             </View>
           ) : null}
           {/* A follow moves pull and nothing else, so it leaves the page with pull (PULL_SHOWN, scoreReasons.ts). */}
@@ -527,7 +587,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
         <View style={styles.controls}>
           {typesHere.length > 1 ? <TypeRow offered={typesHere} kept={kept} onToggle={(t) => setKept((s) => { const n = new Set(s); if (n.has(t)) n.delete(t); else n.add(t); return n; })} /> : null}
           <FiltersButton active={countActive(filters)} onPress={() => setSheet(true)} />
-          <SortMenu value={sort} options={center == null ? SORTS.filter(([k]) => k !== 'fandexScore') : SORTS} onChange={setSort} />
+          <SortMenu value={sort} options={center == null ? SORTS.filter(([k]) => k !== 'fandexScore' && k !== 'recommendation') : SORTS} onChange={setSort} />
         </View>
       )}
     />
@@ -558,6 +618,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
       />
       {photoAt != null && person?.photos.length ? <PhotoGallery photos={person.photos} name={name} start={photoAt} onClose={() => setPhotoAt(null)} /> : null}
       <RecWhySheet open={whyOpen} onClose={() => setWhyOpen(false)} rec={rec} recs={recommend.recs} name={name} />
+      <CountsSheet open={countsOpen} onClose={() => setCountsOpen(false)} name={name} what={WHAT_IT_IS[kind]} yours={yours} usual={center != null ? center / 10 : null} listed={(cards ?? []).length} />
     </Screen>
   );
 }
@@ -581,6 +642,12 @@ const styles = StyleSheet.create({
   recName: { fontFamily: font.serif, fontSize: 20, lineHeight: 23, color: color.textSecondary },
   recLine: { fontFamily: font.sans, fontSize: 12, lineHeight: 17, color: color.textSecondary },
   status: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 },
+  countsBody: { padding: 16, gap: 16 },
+  countRow: { gap: 4, paddingTop: 14, borderTopWidth: 1, borderTopColor: color.border },
+  countHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
+  countTitle: { fontFamily: font.sansBold, fontSize: 13, lineHeight: 17, color: color.textPrimary },
+  countValue: { fontFamily: font.serif, fontSize: 20, lineHeight: 23, color: color.accent, fontVariant: ['tabular-nums'] },
+  countsNote: { fontFamily: font.sans, fontSize: 11, lineHeight: 16, color: color.textMuted },
   followRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 12 },
   followBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: color.border },
   followOn: { backgroundColor: color.accent, borderColor: color.accent },

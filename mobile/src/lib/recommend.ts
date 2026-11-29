@@ -29,6 +29,7 @@
 //
 // Pure: no database, no React. `lib/RecommendProvider.tsx` keeps the result.
 
+import { seedFor } from '@/lib/dailyRotation';
 import { spokenKey } from './facetImpact';
 import { facetId, facetImpact, MIN_RATED_FOR_FANDEX_SCORE, occurrenceWeight, resolveFacets, type Profile, type ScoreFacet, type Taxonomy } from './fandexScore';
 import type { PickRatio } from './seekOut';
@@ -400,6 +401,30 @@ export function recommendTitle(facets: ScoreFacet[], itemId: string | null, recs
   k = 1;
   for (const r of cons) { r.added = r.points * k * T.against; sum += r.added; k *= T.eachFurther; }
   return { score: round2(sum), for: pros, against: cons, neutral: reasons.filter((r) => r.points === 0) };
+}
+
+// ── Discovery ────────────────────────────────────────────────────────────────
+
+/** A facet as the Discovery page's rails take it: the entry, and every facet id a title may carry it under. */
+export type DiscoveryFacet = FacetRec & { facetIds: string[] };
+
+/**
+ * What the Discovery page builds its rails from (Nils, 2026-11-29): the
+ * entries Fandex very highly recommends, in a new order each day, so the page
+ * cycles through them. The high ones follow, shuffled the same way, for the
+ * rails the very high ones cannot fill (too few of them, or too little left to
+ * recommend). A person's or a studio's entry takes every role the catalog
+ * files them under, so a director's rail holds what they wrote too.
+ */
+export function discoveryFacets(recs: FacetRecs, day: string): DiscoveryFacet[] {
+  const shuffled = (level: RecLevel) => {
+    const of = recs.list.filter((e) => e.level === level);
+    // One seed per entry and day: the order changes daily, and an entry joining the list moves no other.
+    const keyed = of.map((e) => ({ e, k: seedFor('discovery', day, e.id) }));
+    keyed.sort((a, b) => a.k - b.k);
+    return keyed.map(({ e }) => ({ ...e, facetIds: recFacetIds(e) }));
+  };
+  return [...shuffled(3), ...shuffled(2)];
 }
 
 // ── In words ─────────────────────────────────────────────────────────────────

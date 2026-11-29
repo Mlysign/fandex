@@ -16,6 +16,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.71',
+    date: '2026-11-29',
+    lines: [
+      'Discovery takes Search\'s place in the bottom bar. Its rails are the things Fandex recommends most for you, and they change every day. Search is the round button at the top right.',
+      'Lists can be sorted by recommendation. On Insights the rating bars wear each type\'s colour, and a search finds any tag, person, studio or franchise.',
+      'On a tag\'s or a person\'s page, tap the seal or the two circles at the top for a short explanation.',
+    ],
+  },
+  {
     version: '0.3.70',
     date: '2026-11-29',
     lines: ['The seal on a card sits closer to the poster\'s right corner.'],

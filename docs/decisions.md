@@ -349,6 +349,14 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
 - **"Taste by era" stays**, though his mockup does not draw it: nothing said to remove it. His to say.
 - ~~Not built: a title's label on a card or a title's page.~~ Built the same day as 0.3.69, on his "Yes, titles too": the section below.
 
+### Added 2026-11-29, Discovery and the plain-words sheets (0.3.71, Nils's notes of that day)
+
+- **Discovery replaces Search in the bottom bar.** It is the Recommendations page renamed; its address stays `/recommendations` because `/discover` is Search's. Search is a round button at the right of the header bar on Home, the calendar and Discovery, on a phone; a wide window keeps the top bar's search box.
+- **Discovery's rails are the facets Fandex very highly recommends, in a new order each day** ("Because you like X"). Mine: high ones fill in where the very high ones run out, so the page is never three rails long.
+- **A Recommendation sort** on Wishlist and Library, Search and a facet's page: the title's recommendation score, ties by the Fandex Score.
+- **Insights' rating bars wear the medium's colour**, stacked by medium with every type on. A search over every facet sits above the tabs; while it holds text it ignores the tab, the chips and the minimum count.
+- **A facet page's whole seal block is the button for its Why sheet**, and the sheet speaks in sentences with one number left (the seal's). **The two circles open a sheet** with the counts in words: in the catalog, in your library, on your wishlist, rated, your average against your usual.
+
 ### Added 2026-11-29, titles get the seal too (0.3.69, Nils: "Yes, titles too")
 
 - **A card's Fandex Score sits in the D5 seal, 36 px across the poster's lower edge** (his picks of 2026-11-28), in place of the pill in the card's meta row. The number is the score, whole, as before. Every seal's centre is on one line, 29 px from the card's right edge (his D4 spot, "on the edge on the right side", 0.3.70), so a plain seal's edge is 11 px in and VERY HIGH's tails end at the card's side.

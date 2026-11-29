@@ -93,7 +93,7 @@ export default function HomeScreen() {
 
   return (
     <Screen wide>
-      <SubBar />
+      <SubBar searchButton />
       <ScrollView contentContainerStyle={[styles.main, roomy && { paddingVertical: 32, gap: 32 }]}>
         {/* The page as it first draws just appears; only a section that comes or goes later fades. */}
         <LayoutAnimationConfig skipEntering>

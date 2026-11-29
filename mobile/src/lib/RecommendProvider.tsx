@@ -29,7 +29,7 @@ import type { CardMatch } from '~/lib/cards';
 import { getMeta, REC_TITLE_CUTS_KEY, setMeta } from '~/lib/db';
 import { MIN_RATED_FOR_FANDEX_SCORE, type ScoreFacet } from '~/lib/fandexScore';
 import { levelOf, placeCuts, REC_BALANCE, recommendFacets, recommendTitle, type FacetRecs, type RecCuts, type RecLevel, type TitleRec } from '~/lib/recommend';
-import { useScores, type RowScore } from '~/lib/ScoreProvider';
+import { readFacetRows, useScores, type RowScore } from '~/lib/ScoreProvider';
 import { useSeekOut, useSeekOutState } from '~/lib/SeekOutProvider';
 
 /**
@@ -214,6 +214,39 @@ export function useRowMatches(ids: string[]): Map<string, CardMatch> {
     }
     return out;
   }, [found, cuts]);
+}
+
+const NO_RECS: ReadonlyMap<string, number> = new Map();
+
+/**
+ * Each title's recommendation score, for a list sorted by recommendation
+ * (Nils, 2026-11-29). Read only for the ids given: a list passes none until
+ * that sort is picked. Empty while the labels are not known.
+ */
+export function useRowRecs(ids: string[]): ReadonlyMap<string, number> {
+  const db = useSQLiteContext();
+  const { rate } = useTitleRecs();
+  const [found, setFound] = useState<ReadonlyMap<string, number>>(NO_RECS);
+  const key = ids.join(',');
+  useEffect(() => {
+    let live = true;
+    if (!rate || !key) { setFound(NO_RECS); return; }
+    const out = new Map<string, number>();
+    void readFacetRows(db, key.split(','), (row) => { out.set(row.id, rate(row.facets, row.id).score); }, () => live)
+      .then(() => { if (live) setFound(out); }, () => {});
+    return () => { live = false; };
+  }, [db, key, rate]);
+  return found;
+}
+
+/**
+ * Best recommended first, then the better Fandex Score among titles that
+ * recommend alike; a title with neither goes last.
+ */
+export function byRecommendation<T>(list: T[], recOf: (x: T) => number | undefined, scoreOf: (x: T) => number | undefined): T[] {
+  const r = (x: T) => recOf(x) ?? -Infinity;
+  const s = (x: T) => scoreOf(x) ?? -1;
+  return list.sort((a, b) => (r(b) - r(a)) || (s(b) - s(a)));
 }
 
 /** A title's step from its facets, or null while the labels are not known. */

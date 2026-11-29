@@ -35,6 +35,7 @@ import { catalogSearchNames } from '~/lib/localTitles';
 import { useHiddenIds, withoutHidden } from '~/lib/hidden';
 import { drawPicks } from '~/lib/picks';
 import { byPopularity, byRating } from '~/lib/sortCards';
+import { byRecommendation, useRowRecs } from '~/lib/RecommendProvider';
 import { useRowScores, useScores } from '~/lib/ScoreProvider';
 import { titleIndex } from '~/lib/titleIdentity';
 import { searchTmdb, tmdbLanguage, tmdbUpcoming, type ProviderCard } from '~/lib/tmdb';
@@ -47,8 +48,8 @@ import { color, radius, type } from '~/theme';
 // src/components/discovery/types.ts, SORTS, and Picks (lib/picks.ts), the one
 // the grid opens on with nothing typed. A search has no use for it: typing
 // sorts by Popularity until another sort is chosen.
-type Sort = 'picks' | 'releaseDate' | 'popularity' | 'rating' | 'fandexScore';
-const SORTS: [Sort, string][] = [['fandexScore', 'Fandex Score'], ['picks', 'Picks'], ['releaseDate', 'Release date'], ['popularity', 'Popularity'], ['rating', 'Rating']];
+type Sort = 'picks' | 'releaseDate' | 'popularity' | 'rating' | 'fandexScore' | 'recommendation';
+const SORTS: [Sort, string][] = [['fandexScore', 'Fandex Score'], ['recommendation', 'Recommendation'], ['picks', 'Picks'], ['releaseDate', 'Release date'], ['popularity', 'Popularity'], ['rating', 'Rating']];
 /** Away from Search this long, and Picks deals a new hand on the way back. Back from a title is quicker than this. */
 const PICKS_AWAY_MS = 10 * 60 * 1000;
 const newSeed = () => Math.floor(Math.random() * 2 ** 32);
@@ -302,7 +303,10 @@ export default function DiscoverScreen() {
   const stateOf = useCardStates(useMemo(() => (listed ? typed.map((c) => c.id) : []), [listed, typed]));
   const visible = useFiltered(typed, filters, stateOf);
   const allScores = useRowScores(useMemo(
-    () => (sortNow === 'fandexScore' ? visible.map((c) => c.id).filter((id): id is string => !!id) : []), [sortNow, visible],
+    () => (sortNow === 'fandexScore' || sortNow === 'recommendation' ? visible.map((c) => c.id).filter((id): id is string => !!id) : []), [sortNow, visible],
+  ));
+  const allRecs = useRowRecs(useMemo(
+    () => (sortNow === 'recommendation' ? visible.map((c) => c.id).filter((id): id is string => !!id) : []), [sortNow, visible],
   ));
 
   const sorted = useMemo(() => {
@@ -323,9 +327,10 @@ export default function DiscoverScreen() {
       case 'popularity': return norm ? addonsLast(byPopularity(list, crowdOf, false)) : byPopularity(list, crowdOf, true);
       case 'rating': return byRating(list, crowdOf);
       case 'fandexScore': return list.sort((a, b) => ((b.id ? allScores.get(b.id)?.score : null) ?? -1) - ((a.id ? allScores.get(a.id)?.score : null) ?? -1));
+      case 'recommendation': return byRecommendation(list, (c) => (c.id ? allRecs.get(c.id) : undefined), (c) => (c.id ? allScores.get(c.id)?.score : undefined));
       case 'releaseDate': return list.sort((a, b) => ((b.releaseDate ?? '') < (a.releaseDate ?? '') ? -1 : 1));
     }
-  }, [visible, sortNow, allScores, norm, picks, picksPending, seed]);
+  }, [visible, sortNow, allScores, allRecs, norm, picks, picksPending, seed]);
 
   // A new question starts at the top of its own answer.
   const shownKey = types.shown.join(',');
@@ -372,7 +377,7 @@ export default function DiscoverScreen() {
       <SubBar
         search={{ value: query, onChange: setQuery, placeholder: 'Search games, movies, shows, books…' }}
         count={pool ? { noun: 'titles', n: sorted.length } : null}
-        sort={{ value: sortNow, options: SORTS.filter(([k]) => (k !== 'fandexScore' || center != null) && (k !== 'picks' || !norm)), onChange: setSort }}
+        sort={{ value: sortNow, options: SORTS.filter(([k]) => ((k !== 'fandexScore' && k !== 'recommendation') || center != null) && (k !== 'picks' || !norm)), onChange: setSort }}
         trailing={<FiltersButton active={countActive(filters)} onPress={() => setSheet(true)} />}
       />
       <PosterGrid

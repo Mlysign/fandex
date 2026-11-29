@@ -25,7 +25,7 @@ import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { Sheet } from '~/components/kit';
 import { PRESS, usePressScale } from '~/components/pressFeel';
-import { REC_BALANCE, REC_NAME, REC_WORD, type FacetRec, type FacetRecs, type RecLevel } from '~/lib/recommend';
+import { REC_NAME, REC_WORD, type FacetRec, type FacetRecs, type RecLevel } from '~/lib/recommend';
 import { signed } from '~/lib/scoreReasons';
 import { color, font } from '~/theme';
 
@@ -80,7 +80,7 @@ const SPARK = 'M0,-3.6 L1,-1 L3.6,0 L1,1 L0,3.6 L-1,1 L-3.6,0 L-1,-1Z';
 /** The medallion's size on a facet's page. */
 export const MEDALLION_SIZE = 108;
 
-export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLION_SIZE, onWhy, says, backed }: {
+export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLION_SIZE, onWhy, says, backed, hint }: {
   /** Null: no label to show (still being worked out, or nothing to go by). The seal is drawn empty. */
   level: RecLevel | null;
   /** What the middle holds: "+1.2" on a facet's page, "69" (the Fandex Score) on a title's. Absent while there is no label. */
@@ -94,6 +94,8 @@ export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLIO
   onWhy?: () => void;
   /** For a screen reader, in place of the default sentence. */
   says?: string;
+  /** Wear the ? without being the button: a wider block around the seal is the button (a facet's page). */
+  hint?: boolean;
 }) {
   const press = usePressScale(PRESS.person);
   const tone = level == null ? color.textMuted : REC_TONE[level];
@@ -130,11 +132,11 @@ export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLIO
           </>
         ) : null}
       </Svg>
-      {onWhy ? <View style={styles.q}><Text style={styles.qText}>?</Text></View> : null}
+      {onWhy || hint ? <View style={styles.q}><Text style={styles.qText}>?</Text></View> : null}
     </Animated.View>
   );
 
-  if (!onWhy) return <View accessible accessibilityLabel={label}>{face}</View>;
+  if (!onWhy) return <View accessible={!hint} accessibilityLabel={label}>{face}</View>;
   return (
     <Pressable onPress={() => { press.pop(); onWhy(); }} onPressIn={press.onPressIn} onPressOut={press.onPressOut} hitSlop={6} accessibilityRole="button" accessibilityLabel={label}>
       {face}
@@ -194,22 +196,51 @@ export function RecIcon({ level, text, size = 34, says }: { level: RecLevel | nu
 
 // ── Why this label ───────────────────────────────────────────────────────────
 
-const KIND_WORD: Record<FacetRec['kind'], string> = { tag: 'tags', person: 'people', company: 'studios', ip: 'franchises' };
 const ROLE_WORD: Record<string, string> = { cast: 'Cast', writer: 'Writer', director: 'Director', creator: 'Creator', developer: 'Developer', publisher: 'Publisher', studio: 'Studio', network: 'Network', author: 'Author' };
 
-/** How a facet's label came about: its impact, its pull, the two added, and where the cut-offs sit. */
+/** How you rate it, in words: the same steps `recSentence` uses. */
+const rateWords = (rec: FacetRec): string => {
+  if (rec.impact == null && rec.wouldBe == null) return 'You have not rated anything with it yet.';
+  const i = rec.imp;
+  return i >= 1 ? 'You rate it well above your usual.'
+    : i >= 0.3 ? 'You rate it a little above your usual.'
+    : i > -0.3 ? 'You rate it about your usual.'
+    : i > -1 ? 'You rate it a little below your usual.'
+    : 'You rate it well below your usual.';
+};
+
+/** How often you pick it, in words. */
+const pickWords = (rec: FacetRec, known: boolean): string => {
+  if (!known) return 'How often you pick it is still being measured on this device.';
+  if (!rec.pull) return 'You pick it about as often as most people do.';
+  return rec.pull >= 4 ? 'You pick it far more often than most people do.' : 'You pick it more often than most people do.';
+};
+
+const SO_WORD: Record<RecLevel, string> = { 3: 'very highly recommended', 2: 'highly recommended', 1: 'an average recommendation', 0: 'a low recommendation' };
+
+/** What the level means, in one sentence: where it sits among everything Fandex knows about your taste. */
+const LEVEL_MEANS: Record<RecLevel, string> = {
+  3: 'That puts it among the top tenth of what Fandex knows about your taste.',
+  2: 'That puts it in your top third, just short of the very top.',
+  1: 'That is the middle ground, where most things sit.',
+  0: 'That puts it among the bottom sixth of what Fandex knows about your taste.',
+};
+
+/**
+ * How a facet's label came about, as one person would say it to another
+ * (Nils, 2026-11-29: "less numbers and more qualitative"): how you rate it,
+ * how often you pick it, and what that adds up to. One number stays, the one
+ * in the seal, with a sentence on what it is.
+ */
 export function RecWhySheet({ open, onClose, rec, recs, name }: { open: boolean; onClose: () => void; rec: FacetRec | null; recs: FacetRecs | null; name: string }) {
   if (!rec || !recs) return null;
-  const [low, high, veryHigh] = recs.cuts;
   const stood = rec.impact == null && rec.wouldBe != null;
-  const classWord = rec.kind === 'tag' ? 'Tags of this kind' : rec.kind === 'ip' ? 'Franchises' : `${ROLE_WORD[rec.ratedRole ?? ''] ?? 'These'} credits`;
-  const shares = REC_BALANCE.shares.map((s) => `${Math.round(s * 100)}%`);
-  const row = (head: string, value: string, body: string) => (
+  const classWord = rec.kind === 'tag' ? 'tags of this kind' : rec.kind === 'ip' ? 'franchises' : `${(ROLE_WORD[rec.ratedRole ?? ''] ?? 'these').toLowerCase()} credits`;
+  const adds = rec.impact == null && rec.wouldBe == null ? null
+    : `The ${sealNumber(rec.imp)} in the seal is how much it moves the Fandex Score of a title that has it.${stood ? ` The score leaves ${classWord} out, so this is what it would add if it counted them.` : ''}`;
+  const row = (head: string, body: string) => (
     <View style={styles.row}>
-      <View style={styles.rowHead}>
-        <Text style={styles.rowTitle}>{head}</Text>
-        <Text style={styles.rowValue}>{value}</Text>
-      </View>
+      <Text style={styles.rowTitle}>{head}</Text>
       <Text style={styles.body}>{body}</Text>
     </View>
   );
@@ -224,26 +255,13 @@ export function RecWhySheet({ open, onClose, rec, recs, name }: { open: boolean;
           </View>
         </View>
 
-        {row('How you rate it', sealNumber(rec.imp),
-          rec.impact != null
-            ? `What it adds to the Fandex Score of a title that carries it, from the ${rec.n} you rated${rec.avg != null ? ` at ${rec.avg.toFixed(1)} on average` : ''}.`
-            : stood
-              ? `${classWord} carry no weight in your Fandex Score. This is what the ${rec.n} you rated${rec.avg != null ? ` at ${rec.avg.toFixed(1)} on average` : ''} would add if they did.`
-              : 'You have not rated a title that carries it yet, so this counts as nothing either way.')}
+        {row('How you rate it', adds ? `${rateWords(rec)} ${adds}` : rateWords(rec))}
+        {row('How often you pick it', pickWords(rec, recs.pullKnown))}
+        {row('So', rec.capped
+          ? 'You pick it often, but you rate it too low for Fandex to recommend it.'
+          : `${rec.pull && rec.level >= 2 ? 'Both together make' : 'That makes'} it ${SO_WORD[rec.level]}. ${LEVEL_MEANS[rec.level]}`)}
 
-        {row('How often you pick it', rec.pull ? `+${rec.bonus.toFixed(1)}` : '0',
-          !recs.pullKnown
-            ? 'Not measured on this device yet: the ordinary titles your picks are compared with are still arriving.'
-            : rec.pull
-              ? `${rec.pull >= 1.95 ? Math.round(rec.pull) : rec.pull.toFixed(1)} times more often than average${rec.picked ? `, on ${rec.picked} of your titles` : ''}. That is worth 1, and up to 1 more for where it stands among the ${KIND_WORD[rec.kind]} you pick${rec.rank != null ? ` (it is ahead of ${Math.round(rec.rank * 100)}% of them)` : ''}.`
-              : 'You do not pick it clearly more often than average, so nothing is added.')}
-
-        {row('Together', sealNumber(rec.score),
-          `Very high starts at ${sealNumber(veryHigh)}, high at ${sealNumber(high)}, and low is anything under ${sealNumber(low)}. ${recs.placed
-            ? `Those lines sit where ${shares[3]} of what you know reads very high, ${shares[2]} high, ${shares[1]} average and ${shares[0]} low.`
-            : 'Those are fixed lines for now. With more rated titles they move to fit your own library.'}${rec.capped ? ' Something you rate this far below your average never reads above average, however often you pick it.' : ''}`)}
-
-        <Text style={styles.note}>This says how strongly Fandex recommends it. It is not a guess at your rating, which is what the Fandex Score is for.</Text>
+        <Text style={styles.note}>This says how strongly Fandex recommends it. The Fandex Score is a different thing: a guess at what you would rate a title.</Text>
       </ScrollView>
     </Sheet>
   );
@@ -260,9 +278,7 @@ const styles = StyleSheet.create({
   lead: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   leadName: { fontFamily: font.serif, fontSize: 20, lineHeight: 23 },
   row: { gap: 4, paddingTop: 14, borderTopWidth: 1, borderTopColor: color.border },
-  rowHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
   rowTitle: { fontFamily: font.sansBold, fontSize: 13, lineHeight: 17, color: color.textPrimary },
-  rowValue: { fontFamily: font.mono, fontSize: 13, lineHeight: 17, color: color.textPrimary, fontVariant: ['tabular-nums'] },
   body: { fontFamily: font.sans, fontSize: 12, lineHeight: 17, color: color.textSecondary },
   note: { fontFamily: font.sans, fontSize: 11, lineHeight: 16, color: color.textMuted, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.border },
 });

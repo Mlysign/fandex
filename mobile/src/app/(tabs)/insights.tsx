@@ -15,7 +15,8 @@
 // "as one facet section"). A person or a studio is one row, whatever the role.
 //
 // No chart wears a medium's colour unless it is about that medium (Nils, Miro
-// board, 2026-11-05): the ring and the media row are, the histogram is not.
+// board, 2026-11-05): the ring, the media row and since 2026-11-29 the
+// histogram are (one medium's colour, or every type's stacked).
 
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -25,8 +26,9 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, V
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import { keyToSlug } from '@/lib/facetUrl';
 import { MEDIA_TYPES } from '@/lib/mediaTypes';
+import { searchKey } from '@/lib/normalize';
 import { CardRail } from '~/components/cards';
-import { Button, EmptyState, Eyebrow, Panel, Popover, Sheet, useAnchor } from '~/components/kit';
+import { Button, EmptyState, Eyebrow, Panel, Popover, SearchBar, Sheet, useAnchor } from '~/components/kit';
 import { TypeIcon } from '~/components/Logo';
 import { RecIcon, sealNumber } from '~/components/RecSeal';
 import { SignIn } from '~/components/SignIn';
@@ -130,16 +132,27 @@ function MediaRow({ types, value, onChange }: { types: string[]; value: string |
   );
 }
 
-/** Bars for a count per score. Tapping one picks it; the picked one is lit and the rest stand back. */
-function Histogram({ data, height, selected, onPick }: { data: { bucket: number; count: number }[]; height: number; selected: number | null; onPick: (bucket: number) => void }) {
+/** One score's bar: how many you rated at it, per medium. */
+interface Bucket { bucket: number; count: number; byType: { type: string; count: number }[] }
+
+/**
+ * Bars for a count per score, in the colours of the media they count (Nils,
+ * 2026-11-29): one medium's colour while one is picked, and with every type
+ * on, each bar stacked from its media's colours. Tapping one picks it; the
+ * picked one is lit and the rest stand back.
+ */
+function Histogram({ data, height, selected, onPick }: { data: Bucket[]; height: number; selected: number | null; onPick: (bucket: number) => void }) {
   const max = Math.max(1, ...data.map((d) => d.count));
   return (
     <View style={[styles.bars, { height }]}>
       {data.map((d) => (
         <Pressable
           key={d.bucket} onPress={d.count ? () => onPick(d.bucket) : undefined} accessibilityRole="button"
-          accessibilityLabel={`${d.count} rated ${d.bucket}`} accessibilityState={{ selected: selected === d.bucket }} style={styles.barCol}>
-          <View style={{ width: '100%', maxWidth: 44, height: `${(d.count / max) * 84}%`, minHeight: d.count ? 2 : 0, backgroundColor: color.accent, opacity: selected === d.bucket ? 1 : selected == null ? 0.55 : 0.22 }} />
+          accessibilityLabel={`${d.count} rated ${d.bucket}${d.byType.length > 1 ? `: ${d.byType.map((t) => `${t.count} ${(TYPE_PLURAL[t.type] ?? t.type).toLowerCase()}`).join(', ')}` : ''}`}
+          accessibilityState={{ selected: selected === d.bucket }} style={styles.barCol}>
+          <View style={[styles.barStack, { height: `${(d.count / max) * 84}%`, minHeight: d.count ? 2 : 0, opacity: selected === d.bucket ? 1 : selected == null ? 0.8 : 0.3 }]}>
+            {d.byType.map((t) => <View key={t.type} style={{ flex: t.count, backgroundColor: color.media[t.type] ?? color.accent }} />)}
+          </View>
           <Text style={[styles.barLabel, selected === d.bucket && { color: color.textPrimary }]}>★{d.bucket}</Text>
         </Pressable>
       ))}
@@ -166,6 +179,7 @@ type Kind = FacetRec['kind'];
 const TABS: { kind: Kind; label: string }[] = [
   { kind: 'tag', label: 'Tags' }, { kind: 'person', label: 'People' }, { kind: 'company', label: 'Studios' }, { kind: 'ip', label: 'Franchises' },
 ];
+const KIND_WORD: Record<Kind, string> = { tag: 'Tag', person: 'Person', company: 'Studio', ip: 'Franchise' };
 const ROLE_ORDER: Record<string, string[]> = { person: ['director', 'creator', 'writer', 'cast'], company: ['developer', 'publisher', 'studio', 'network'] };
 /** Rows the list shows; the rest open in a sheet. */
 const PER_LIST = 5;
@@ -268,18 +282,32 @@ function FacetList({ rec, baseline, taxonomy, completion }: { rec: Recommend; ba
   const [minCount, setMinCount] = useState(DEFAULT_MIN_COUNT);
   const [sort, setSort] = useState<Sort>({ key: 'rating', down: true });
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const recs: FacetRecs | null = rec.recs;
+  // Typed: every tag, person, studio and franchise whose name holds it, whatever the tab, the chip or the count.
+  const q = searchKey(query.trim());
+  const searching = q.length > 0;
 
   // On at least this many of your titles: rated ones, or picked ones for something you seek out.
-  const ofKind = useMemo(() => (recs?.list ?? []).filter((f) => f.kind === kind && (f.n >= minCount || (f.pull > 0 && f.picked >= minCount))), [recs, kind, minCount]);
-  const groupLabel = useCallback((id: string) => (kind === 'tag' ? taxonomy?.categories.get(id)?.label ?? id : ROLE_LABEL[id] ?? id), [kind, taxonomy]);
+  const ofKind = useMemo(() => (recs?.list ?? []).filter((f) => (searching
+    ? searchKey(f.label).includes(q)
+    : f.kind === kind && (f.n >= minCount || (f.pull > 0 && f.picked >= minCount)))), [recs, kind, minCount, searching, q]);
+  const labelOf = useCallback((k: Kind, id: string) => (k === 'tag' ? taxonomy?.categories.get(id)?.label ?? id : ROLE_LABEL[id] ?? id), [taxonomy]);
+  const groupLabel = useCallback((id: string) => labelOf(kind, id), [kind, labelOf]);
+  /** A row's second line: what it is filed under, and while searching what kind of thing it is. */
+  const subOf = useCallback((f: FacetRec) => {
+    const g = groupOf(f) ? labelOf(f.kind, groupOf(f)) : '';
+    if (!searching) return g;
+    const what = KIND_WORD[f.kind];
+    return g ? `${what} · ${g}` : what;
+  }, [labelOf, searching]);
   // The chips: a tag's categories in the taxonomy's own order, a person's or a studio's roles. Only those with a row.
   const groups = useMemo(() => {
-    if (kind === 'ip') return [];
+    if (kind === 'ip' || searching) return [];
     const have = new Set(ofKind.map(groupOf));
     const order = kind === 'tag' ? [...(taxonomy?.categories.keys() ?? [])] : ROLE_ORDER[kind];
     return [...order.filter((g) => have.has(g)), ...[...have].filter((g) => g && !order.includes(g))];
-  }, [kind, ofKind, taxonomy]);
+  }, [kind, ofKind, taxonomy, searching]);
   const on = group && groups.includes(group) ? group : null;
   const rows = useMemo(() => {
     const list = on ? ofKind.filter((f) => groupOf(f) === on) : [...ofKind];
@@ -301,7 +329,7 @@ function FacetList({ rec, baseline, taxonomy, completion }: { rec: Recommend; ba
   const tab = TABS.find((t) => t.kind === kind) as (typeof TABS)[number];
   const pickSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, down: !s.down } : { key, down: true }));
   const row = (f: FacetRec, i: number, then?: () => void) => (
-    <FacetRow key={f.id} f={f} sub={groupLabel(groupOf(f))} baseline={baseline} completion={completion} striped={i % 2 === 1} onPress={() => { then?.(); router.push(facetHref(f) as never); }} />
+    <FacetRow key={f.id} f={f} sub={subOf(f)} baseline={baseline} completion={completion} striped={i % 2 === 1} onPress={() => { then?.(); router.push(facetHref(f) as never); }} />
   );
   const note = (text: string, busy = false) => (
     <View style={styles.note}>
@@ -312,12 +340,16 @@ function FacetList({ rec, baseline, taxonomy, completion }: { rec: Recommend; ba
 
   return (
     <View style={styles.section}>
-      <View style={styles.tabs} accessibilityRole="tablist">
+      <View style={{ marginBottom: 12 }}>
+        <SearchBar value={query} onChange={setQuery} placeholder="Search tags, people, studios, franchises…" />
+      </View>
+      <View style={[styles.tabs, searching && { opacity: 0.45 }]} accessibilityRole="tablist">
         {TABS.map((t, i) => (
           <Pressable
-            key={t.kind} onPress={() => { setKind(t.kind); setGroup(null); }} accessibilityRole="tab" accessibilityState={{ selected: t.kind === kind }}
-            style={({ pressed }) => [styles.tab, i > 0 && { borderLeftWidth: 1, borderLeftColor: color.border }, t.kind === kind && { backgroundColor: color.accentSubtle }, pressed && { opacity: 0.7 }]}>
-            <Text numberOfLines={1} style={[styles.tabText, t.kind === kind && { color: color.accent }]}>{t.label}</Text>
+            // A tab tapped while searching ends the search there.
+            key={t.kind} onPress={() => { setKind(t.kind); setGroup(null); setQuery(''); }} accessibilityRole="tab" accessibilityState={{ selected: !searching && t.kind === kind }}
+            style={({ pressed }) => [styles.tab, i > 0 && { borderLeftWidth: 1, borderLeftColor: color.border }, !searching && t.kind === kind && { backgroundColor: color.accentSubtle }, pressed && { opacity: 0.7 }]}>
+            <Text numberOfLines={1} style={[styles.tabText, !searching && t.kind === kind && { color: color.accent }]}>{t.label}</Text>
           </Pressable>
         ))}
       </View>
@@ -337,14 +369,14 @@ function FacetList({ rec, baseline, taxonomy, completion }: { rec: Recommend; ba
 
       <View style={styles.metaRow}>
         <Text numberOfLines={1} style={[type.eyebrow, { color: color.accent, flexShrink: 1 }]}>
-          {`${tab.label} · ${on ? groupLabel(on) : 'All'} · ${rows.length}${rec.updating ? ' · updating…' : ''}`}
+          {`${searching ? `Everything matching “${query.trim()}”` : `${tab.label} · ${on ? groupLabel(on) : 'All'}`} · ${rows.length}${rec.updating ? ' · updating…' : ''}`}
         </Text>
-        <MinCount value={minCount} onChange={setMinCount} />
+        {searching ? null : <MinCount value={minCount} onChange={setMinCount} />}
       </View>
 
       {rec.status === 'cold' ? note('Rate three titles and this list fills in.')
         : rec.status !== 'ready' || !recs ? note(rec.status === 'working' ? 'Working out your recommendations…' : 'Reading your taste profile…', true)
-        : !rows.length ? note(`None of your ${tab.label.toLowerCase()} is on ${minCount} or more of your titles yet.`)
+        : !rows.length ? note(searching ? `Nothing you rated or picked is called “${query.trim()}”.` : `None of your ${tab.label.toLowerCase()} is on ${minCount} or more of your titles yet.`)
         : (
           <>
             <ColumnHeads sort={sort} onSort={pickSort} />
@@ -362,9 +394,9 @@ function FacetList({ rec, baseline, taxonomy, completion }: { rec: Recommend; ba
           </>
         )}
 
-      <Sheet open={open} onClose={() => setOpen(false)} title={`${tab.label}${on ? `, ${groupLabel(on)}` : ''}`}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={searching ? `Matching ${query.trim()}` : `${tab.label}${on ? `, ${groupLabel(on)}` : ''}`}>
         <View style={styles.sheetHead}>
-          <Text style={type.title}>{tab.label}</Text>
+          <Text style={type.title}>{searching ? `“${query.trim()}”` : tab.label}</Text>
           <Text style={type.caption}>{on ? `${groupLabel(on)} · ` : ''}{rows.length}</Text>
         </View>
         <View style={{ paddingHorizontal: 14 }}><ColumnHeads sort={sort} onSort={pickSort} /></View>
@@ -478,7 +510,12 @@ export default function InsightsScreen() {
 
   // The histogram is of one medium while one is picked, else of everything you rated.
   const inMedium = useMemo(() => (rated ?? []).filter((r) => !medium || r.type === medium), [rated, medium]);
-  const histogram = useMemo(() => Array.from({ length: 10 }, (_, i) => ({ bucket: i + 1, count: inMedium.filter((r) => bucketOf(r.rating) === i + 1).length })), [inMedium]);
+  const histogram = useMemo<Bucket[]>(() => Array.from({ length: 10 }, (_, i) => {
+    const at = inMedium.filter((r) => bucketOf(r.rating) === i + 1);
+    // Stacked in the media row's order, so a colour sits at the same height in every bar.
+    const byType = MEDIA_TYPES.map((t) => ({ type: t as string, count: at.filter((r) => r.type === t).length })).filter((t) => t.count > 0);
+    return { bucket: i + 1, count: at.length, byType };
+  }), [inMedium]);
   const picked = useMemo(() => {
     if (bucket != null) return inMedium.filter((r) => bucketOf(r.rating) === bucket).sort((a, b) => b.rating - a.rating);
     if (decade != null) return (rated ?? []).filter((r) => Math.floor(Number(r.releaseDate?.slice(0, 4)) / 10) * 10 === decade).sort((a, b) => b.rating - a.rating);
@@ -609,6 +646,8 @@ const styles = StyleSheet.create({
 
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   barCol: { flex: 1, minWidth: 0, height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
+  // Highest medium on top: the media row's first type sits at the foot. A 1 px seam in the page colour between media.
+  barStack: { width: '100%', maxWidth: 44, flexDirection: 'column-reverse', gap: 1, overflow: 'hidden', borderTopLeftRadius: 2, borderTopRightRadius: 2 },
   eraRail: { height: 160, minWidth: '100%' },
   eraCol: { width: 44, height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
   barCount: { fontFamily: font.mono, fontSize: 10, lineHeight: 12, color: color.textSecondary, marginBottom: 2 },

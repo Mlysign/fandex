@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildProfile, facetImpact, prepareTaxonomy, type RatedTitle, type ScoreFacet, type TaxonomyJson } from './fandexScore';
-import { levelOf, placeCuts, REC_BALANCE, recFor, recommendFacets, recommendTitle, recSentence, type FacetRec } from './recommend';
+import { discoveryFacets, levelOf, placeCuts, REC_BALANCE, recFor, recommendFacets, recommendTitle, recSentence, type FacetRec } from './recommend';
 import type { PickRatio } from './seekOut';
 
 // The recommendation label (lib/recommend.ts). The balance itself was checked
@@ -183,5 +183,33 @@ describe('the sentence', () => {
 
   it('says so when nothing is rated yet', () => {
     expect(recSentence(of('tag||cyberpunk'))).toBe('You pick titles with this tag 5 times more often than average. You have not rated any of them yet.');
+  });
+});
+
+describe('the Discovery page’s facets', () => {
+  // A made-up set: twelve very high, five high, the rest average or low.
+  const entry = (i: number, level: 0 | 1 | 2 | 3, kind: FacetRec['kind'] = 'tag'): FacetRec => ({ ...of(recs.list[0].id), id: `${kind}|k${i}`, kind, key: `k${i}`, label: `k${i}`, level, facetIds: [`${kind}||k${i}`] });
+  const list = [
+    ...Array.from({ length: 12 }, (_, i) => entry(i, 3)), ...Array.from({ length: 5 }, (_, i) => entry(20 + i, 2)),
+    entry(40, 1), entry(41, 0), entry(42, 3, 'person'),
+  ];
+  const set = { ...recs, list };
+
+  it('takes the very high ones first, then the high ones, and nothing below', () => {
+    const got = discoveryFacets(set, '2026-11-29');
+    expect(got.slice(0, 13).every((f) => f.level === 3)).toBe(true);
+    expect(got.slice(13).every((f) => f.level === 2)).toBe(true);
+    expect(got).toHaveLength(18);
+  });
+
+  it('is the same order all day and a new one the next', () => {
+    const ids = (day: string) => discoveryFacets(set, day).map((f) => f.id).join(',');
+    expect(ids('2026-11-29')).toBe(ids('2026-11-29'));
+    expect(ids('2026-11-30')).not.toBe(ids('2026-11-29'));
+  });
+
+  it('gives a person every role the catalog files them under', () => {
+    const p = discoveryFacets(set, '2026-11-29').find((f) => f.kind === 'person') as FacetRec;
+    expect(p.facetIds).toEqual(expect.arrayContaining(['person|director|k42', 'person|cast|k42', 'person|writer|k42']));
   });
 });

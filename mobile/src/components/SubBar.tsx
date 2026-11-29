@@ -6,7 +6,8 @@
 // The Filters sheet is components/Filters.tsx. Hiding the bar while a list
 // scrolls down is lib/barScroll.tsx.
 
-import { ChevronLeft, Clapperboard, Tv } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { ChevronLeft, Clapperboard, Search, Tv } from 'lucide-react-native';
 import type { Gamepad2 } from 'lucide-react-native';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -231,7 +232,29 @@ export function Tabs<K extends string>({ tabs, active, onChange }: { tabs: TabDe
 
 // ── The bar ──────────────────────────────────────────────────────────────────
 
-export function SubBar<S extends string>({ tabs, filters, trailing, search, count, sort, actions }: {
+/**
+ * Search, as a round button at the right end of the type filter's row (Nils,
+ * 2026-11-29: Search left the bottom bar for Discovery). On a wide window the
+ * top bar has a search box, so it is a phone's only.
+ */
+function SearchButton() {
+  const router = useRouter();
+  const press = usePressScale(PRESS.tab);
+  return (
+    <Pressable
+      onPress={() => { press.pop(); haptics.tap(); router.push('/discover' as never); }} onPressIn={press.onPressIn} onPressOut={press.onPressOut}
+      accessibilityRole="link" accessibilityLabel="Search titles" hitSlop={4}
+      {...(Platform.OS === 'web' ? ({ href: '/discover' } as object) : null)}>
+      <Animated.View style={[styles.circle, { transform: [{ scale: press.scale }] }]}>
+        <Search size={16} color={color.textSecondary} />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+export function SubBar<S extends string>({ tabs, filters, trailing, search, count, sort, actions, searchButton }: {
+  /** A Search button at the right end of the type filter's row, on a phone (Home, the calendar, Discovery). */
+  searchButton?: boolean;
   tabs?: ReactNode;
   /** Other chips on the type filter's row: the calendar's scopes. */
   filters?: ReactNode;
@@ -283,6 +306,7 @@ export function SubBar<S extends string>({ tabs, filters, trailing, search, coun
             </View>
           </ChipRoom.Provider>
           {trailing}
+          {searchButton && phone ? <SearchButton /> : null}
         </View>
         {tabs}
         {search ? <SearchBar value={search.value} onChange={search.onChange} placeholder={search.placeholder} /> : null}

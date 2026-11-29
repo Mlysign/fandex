@@ -27,6 +27,7 @@ import { currentMonth, monthLabel } from '~/lib/dates';
 import { shelf, shelfCounts, type ShelfRow } from '~/lib/db';
 import { usePageTitle } from '~/lib/pageTitle';
 import { byPopularity, byRating } from '~/lib/sortCards';
+import { byRecommendation, useRowRecs } from '~/lib/RecommendProvider';
 import { useRowScores } from '~/lib/ScoreProvider';
 import { useTypeFilter } from '~/lib/typeFilter';
 import { color, type } from '~/theme';
@@ -40,9 +41,9 @@ const TABS: TabDef<Tab>[] = [
 const isTab = (v: unknown): v is Tab => v === 'wishlist' || v === 'progress' || v === 'library';
 
 // The site's sort lists (src/components/discovery/types.ts), in its order and words.
-type Sort = 'addedAt' | 'releaseDate' | 'popularity' | 'rating' | 'fandexScore';
+type Sort = 'addedAt' | 'releaseDate' | 'popularity' | 'rating' | 'fandexScore' | 'recommendation';
 const LIBRARY_SORTS: [Sort, string][] = [
-  ['fandexScore', 'Fandex Score'], ['addedAt', 'Recently added'], ['releaseDate', 'Release date'], ['popularity', 'Popularity'], ['rating', 'Rating'],
+  ['fandexScore', 'Fandex Score'], ['recommendation', 'Recommendation'], ['addedAt', 'Recently added'], ['releaseDate', 'Release date'], ['popularity', 'Popularity'], ['rating', 'Rating'],
 ];
 type ProgressSort = 'upNext' | 'releaseDate' | 'popularity' | 'rating';
 const PROGRESS_SORTS: [ProgressSort, string][] = [
@@ -168,7 +169,8 @@ function Shelf({ relation, tabs, query, setQuery }: { relation: 'wishlist' | 'li
 
   const term = searchKey(query.trim());
   const filtered = useMemo(() => (rows ?? []).filter((r) => types.isVisible(r.type) && (!term || searchKey(r.title).includes(term))), [rows, types, term]);
-  const scores = useRowScores(useMemo(() => (sort === 'fandexScore' ? filtered.map((r) => r.id) : []), [sort, filtered]));
+  const scores = useRowScores(useMemo(() => (sort === 'fandexScore' || sort === 'recommendation' ? filtered.map((r) => r.id) : []), [sort, filtered]));
+  const recs = useRowRecs(useMemo(() => (sort === 'recommendation' ? filtered.map((r) => r.id) : []), [sort, filtered]));
 
   const sorted = useMemo(() => {
     const list = [...filtered];
@@ -178,10 +180,11 @@ function Shelf({ relation, tabs, query, setQuery }: { relation: 'wishlist' | 'li
       case 'popularity': return byPopularity(list, crowdOfRow, true);
       case 'rating': return byRating(list, crowdOfRow);
       case 'fandexScore': return list.sort((a, b) => (scores.get(b.id)?.score ?? -1) - (scores.get(a.id)?.score ?? -1));
+      case 'recommendation': return byRecommendation(list, (r) => recs.get(r.id), (r) => scores.get(r.id)?.score);
       // Dated first, in order. What "order" means is decided where the months are cut.
       case 'releaseDate': return list.sort((a, b) => ((a.release_date ?? '9999') < (b.release_date ?? '9999') ? -1 : 1));
     }
-  }, [filtered, sort, scores]);
+  }, [filtered, sort, scores, recs]);
 
   const allCards = useMemo(() => sorted.map(cardFromCatalog), [sorted]);
   const listed = Object.values(filters.membership).some(Boolean);
