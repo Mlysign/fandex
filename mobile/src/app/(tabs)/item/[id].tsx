@@ -9,7 +9,10 @@ import { displayTitle, titleLanguagesFor } from '@/lib/titles';
 import { CardRail } from '~/components/cards';
 import { SavePopGlyph, StarPicker, useSavePop } from '~/components/feel';
 import { EpisodeTracker } from '~/components/EpisodeTracker';
-import { ScoreSeal, WhySheet, type ScorePanelState } from '~/components/ScoreSeal';
+import { RecMedallion } from '~/components/RecSeal';
+import { SEAL_SIZE, ScoreSeal, WhySheet, type ScorePanelState } from '~/components/ScoreSeal';
+import { levelOf, REC_NAME, type TitleLabel } from '~/lib/recommend';
+import { useTitleRecs } from '~/lib/RecommendProvider';
 import { haptics } from '~/lib/feel';
 import { facetId } from '~/lib/fandexScore';
 import { ItemPage, SOURCE_LABEL } from '~/components/ItemPage';
@@ -235,6 +238,8 @@ export default function ItemScreen() {
   }, [db, itemId, auth.status, auth.rowsRevision]);
 
   const scores = useScores();
+  // How strongly Fandex recommends a title, from the labels of what it carries (lib/recommend.ts).
+  const titleRecs = useTitleRecs();
   const catalog = useCatalogSync();
   const [busy, setBusy] = useState(false);
   /** Remove from library pressed, and its Undo still on screen: nothing is removed until the toast ends. */
@@ -301,6 +306,14 @@ export default function ItemScreen() {
     : settling ? 'settling'
     : fandex ? 'scored'
     : scores.center == null ? 'cold' : 'none';
+  // The recommendation label, once there is a score to hold and the labels are known: the seal
+  // changes from the plain score seal to the medallion, in the same place at the same size.
+  const recommended = ((): TitleLabel | null => {
+    if (panel !== 'scored' || !titleRecs.rate) return null;
+    const rec = titleRecs.rate(item.facets, item.id);
+    return { rec, level: levelOf(titleRecs.cuts, rec.score) };
+  })();
+  const openWhy = () => { haptics.tap(); countUsage('why'); setWhy(true); };
   const target: ActionTarget = { id: item.id, type: item.type, sources: item.vector.sources };
 
   // A signed-out Rate or Save goes to You to sign in, and comes back here after (lib/returnTo.ts).
@@ -332,7 +345,7 @@ export default function ItemScreen() {
   const personal = (
     <>
       <WhySheet
-        open={why} onClose={() => setWhy(false)} fandex={panel === 'scored' ? fandex : null} title={item.merged.title} type={item.type}
+        open={why} onClose={() => setWhy(false)} fandex={panel === 'scored' ? fandex : null} title={item.merged.title} type={item.type} recommended={recommended}
         categoryLabel={scores.categoryLabel} follows={scores.follows} onOpenFacet={(href) => router.push(href as never)}
         onFollow={auth.status === 'signedIn' ? (reason, mode) => act(() => setFollow(db, [{ facetId: facetId(reason), label: reason.label }], mode)) : undefined}
       />
@@ -439,11 +452,13 @@ export default function ItemScreen() {
       <ItemPage
         item={item}
         personal={personal}
-        seal={(
-          <ScoreSeal
-            state={panel} fandex={fandex} onSignIn={signInFirst}
-            onWhy={() => { haptics.tap(); countUsage('why'); setWhy(true); }}
+        seal={recommended && fandex ? (
+          <RecMedallion
+            level={recommended.level} value={String(Math.round(fandex.score))} caption="Fandex Score" size={SEAL_SIZE} backed onWhy={openWhy}
+            says={`Your Fandex Score ${Math.round(fandex.score)}. ${REC_NAME[recommended.level]}. Show why`}
           />
+        ) : (
+          <ScoreSeal state={panel} fandex={fandex} onSignIn={signInFirst} onWhy={openWhy} />
         )}
         yourRating={auth.status === 'signedIn' ? mine?.rating ?? null : null}
         progress={item.type === 'show' ? <EpisodeTracker mediaItemId={item.id} sources={item.vector.sources} onSignIn={() => router.push('/profile' as never)} /> : undefined}

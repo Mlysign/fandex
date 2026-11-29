@@ -230,6 +230,14 @@ async function stamp(db: SQLiteDatabase, version: number): Promise<void> {
 export const PULL_FIT_KEY = 'pull_fit';
 
 /**
+ * Where a title's recommendation label changes step (lib/RecommendProvider.tsx):
+ * the cut-offs last placed over the titles you have not touched, kept so a
+ * start draws the same seals before the catalog copy is gone through again.
+ * Yours, so a sign-out forgets it (lib/stateSync.ts `clearState`).
+ */
+export const REC_TITLE_CUTS_KEY = 'rec_title_cuts';
+
+/**
  * Your own gains (fandexScore.ts `fitGains`), fitted after every rebuild and
  * kept so the next start scores with them from the first frame. Derived from
  * the account's ratings, so signing out forgets it (stateSync.ts `clearState`).

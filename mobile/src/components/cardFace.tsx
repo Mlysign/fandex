@@ -12,12 +12,14 @@ import { Bookmark, ChevronLeft, ChevronRight, Star } from 'lucide-react-native';
 import { Children, isValidElement, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Animated, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { Img } from '~/components/Img';
-import { CommunityScore, FandexScoreBadge } from '~/components/kit';
+import { CommunityScore } from '~/components/kit';
 import { PRESS, usePressScale } from '~/components/pressFeel';
+import { RecIcon, recIconWidth } from '~/components/RecSeal';
 import { TypeIcon } from '~/components/Logo';
 import { cardHref } from '~/lib/cardHref';
 import type { CardItem, CardMatch } from '~/lib/cards';
 import { cardDate } from '~/lib/dates';
+import { REC_NAME } from '~/lib/recommend';
 import { TYPE_ICONS } from '~/lib/typeIcons';
 import type { MediaType } from '@/types';
 import { breakpoint, color, font, radius, type, TYPE_LABEL } from '~/theme';
@@ -33,6 +35,11 @@ const MIN_CROWD_VOTES = 20;
  * and a card with no poster prints it on the blank poster. Set true to undo.
  */
 export const CARD_TITLE = false;
+
+/** The seal on a card: 36 px, half on the poster and half on the card (Nils's D5, 2026-11-28). */
+const CARD_SEAL = 36;
+/** Every seal's centre, from the card's right edge: room for VERY HIGH's tails (1.6 times the width) inside the card's 10 px margin. */
+const SEAL_CENTRE = 10 + (CARD_SEAL * 1.6) / 2;
 
 /** What PosterCard and StaticPosterCard share: everything but how the card is followed and its bar. */
 export function CardFace({ item, match, link, bar, style, dateText, explain }: {
@@ -66,6 +73,9 @@ export function CardFace({ item, match, link, bar, style, dateText, explain }: {
   // type chip, never as a line under the poster: that made the card taller
   // than its neighbours and broke the grid's rows.
   const season = item.season ? `Season ${item.season}` : item.role && /^Season \d+$/.test(item.role) ? item.role : null;
+  const sealWidth = match ? recIconWidth(match.level ?? null, CARD_SEAL) : 0;
+  // The seal's lower half hangs into the card's body: the lines there end before it.
+  const sealRoom = match ? { marginRight: SEAL_CENTRE + sealWidth / 2 + 6 - cardStyles.body.paddingHorizontal } : null;
   return (
     <Animated.View ref={box} style={[cardStyles.card, hovered && { borderColor: color.borderStrong }, style, { transform: [{ scale: press.scale }] }]}>
       <Pressable
@@ -103,12 +113,21 @@ export function CardFace({ item, match, link, bar, style, dateText, explain }: {
           </View>
         </View>
         <View style={cardStyles.body}>
+          {/* Your score, in the seal that says how strongly Fandex recommends the title, across the poster's
+              lower edge (Nils's D5, 2026-11-28). Every seal's centre is on one line, with or without tails. */}
+          {match ? (
+            <View pointerEvents="none" style={[cardStyles.seal, { right: SEAL_CENTRE - sealWidth / 2 }]}>
+              <RecIcon
+                level={match.level ?? null} text={String(Math.round(match.score))} size={CARD_SEAL}
+                says={`Your Fandex Score ${Math.round(match.score)}${match.level != null ? `. ${REC_NAME[match.level]}` : ''}`}
+              />
+            </View>
+          ) : null}
           {CARD_TITLE ? <Text numberOfLines={1} style={type.serifSm}>{item.title}</Text> : null}
-          {item.role && item.role !== season ? <Text numberOfLines={1} style={[type.caption, cardStyles.role, !CARD_TITLE && { marginTop: 0 }]}>{item.role}</Text> : null}
-          <View style={cardStyles.metaRow}>
+          {item.role && item.role !== season ? <Text numberOfLines={1} style={[type.caption, cardStyles.role, !CARD_TITLE && { marginTop: 0 }, sealRoom]}>{item.role}</Text> : null}
+          <View style={[cardStyles.metaRow, sealRoom]}>
             <Text numberOfLines={1} style={[type.meta, { flexShrink: 1 }]}>{dateText ?? cardDate(item.releaseDate)}</Text>
-            {match ? <FandexScoreBadge score={match.score} band={match.band} />
-              : item.communityScore != null && (item.communityVotes == null || item.communityVotes >= MIN_CROWD_VOTES) ? <CommunityScore score={item.communityScore} /> : null}
+            {!match && item.communityScore != null && (item.communityVotes == null || item.communityVotes >= MIN_CROWD_VOTES) ? <CommunityScore score={item.communityScore} /> : null}
           </View>
         </View>
       </Pressable>
@@ -283,6 +302,8 @@ export const cardStyles = StyleSheet.create({
   // The thin line between the type and a season inside the type chip.
   chipRule: { width: 1, height: 9, backgroundColor: color.borderStrong },
   body: { paddingHorizontal: 10, paddingTop: 10, gap: 7 },
+  // Half above the body's top edge, which is the poster's lower edge.
+  seal: { position: 'absolute', top: -CARD_SEAL / 2, zIndex: 1 },
   // Under the name, in the body's own gap: the part somebody had in the title (a person's or a studio's page).
   role: { marginTop: -3, color: color.textSecondary },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 21 },

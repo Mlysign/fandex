@@ -20,7 +20,8 @@ import { useToast } from '~/components/Toast';
 import { cardHref, useCardActions, useCardStates, type CardItem, type CardMatch, type CardState } from '~/lib/cards';
 import { toggled } from '~/lib/a11y';
 import { useBarList } from '~/lib/barScroll';
-import { useRowScores, useScores } from '~/lib/ScoreProvider';
+import { titleLevel, useRowMatches, useTitleRecs } from '~/lib/RecommendProvider';
+import { useScores } from '~/lib/ScoreProvider';
 import { count as countUsage, recKey } from '~/lib/usageCounts';
 import type { ScoreFacet } from '~/lib/fandexScore';
 import { breakpoint, color, font, radius, type } from '~/theme';
@@ -170,20 +171,22 @@ export function useCardKit(items: CardItem[]) {
   const onError = useCallback((m: string) => toast(m, 'error'), [toast]);
   const ids = useMemo(() => items.map((i) => i.id), [items]);
   const stateOf = useCardStates(ids);
-  const rowScores = useRowScores(useMemo(() => ids.filter((id): id is string => !!id), [ids]));
+  // Each title's score and, once the labels are known, how strongly it is recommended: the seal's shape.
+  const rowScores = useRowMatches(useMemo(() => ids.filter((id): id is string => !!id), [ids]));
   const { center, score } = useScores();
+  const titles = useTitleRecs();
   // A title outside the catalog copy has no row score; one that carries Fandex's facets
-  // (lib/homeFeed.ts `attachFacets`) is scored from them, as its page is.
+  // (lib/homeFeed.ts `attachFacets`) is scored and labelled from them, as its page is.
   const scores = useMemo(() => {
     const extra = items.filter((i) => i.id && i.heldFacets?.length && !rowScores.has(i.id));
     if (!extra.length) return rowScores;
     const out = new Map(rowScores);
     for (const i of extra) {
       const fx = score(i.id as string, i.heldFacets as ScoreFacet[], i.type);
-      if (fx) out.set(i.id as string, { score: fx.score, band: fx.band });
+      if (fx) out.set(i.id as string, { score: fx.score, band: fx.band, level: titleLevel(titles, i.heldFacets as ScoreFacet[], i.id) });
     }
     return out;
-  }, [items, rowScores, score]);
+  }, [items, rowScores, score, titles]);
   const actions = useCardActions(onError);
   return { stateOf, scores, center, actions };
 }

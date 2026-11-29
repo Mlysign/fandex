@@ -13,12 +13,18 @@ import { useAuth } from '~/lib/AuthProvider';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import type { CatalogRow } from '~/lib/db';
 import type { ScoreBand, ScoreFacet } from '~/lib/fandexScore';
+import type { RecLevel } from '~/lib/recommend';
 import { providerLinks } from '~/lib/titleIdentity';
 import { rateItem, setWishlist, type ActionTarget } from '~/lib/itemActions';
 import { TraktAuthError, traktSignInMessage } from '~/lib/trakt';
 
-/** What a card shows of your score: the number, and the band that colours it (2026-10-27). */
-export interface CardMatch { score: number; band: ScoreBand }
+/**
+ * What a card shows of your score: the number, the band it falls in (2026-10-27), and since
+ * 0.3.69 how strongly Fandex recommends the title, which shapes and colours the seal the
+ * number sits in. `level` is absent while the labels are still being worked out, and on a
+ * card scored from less than the title's full facets.
+ */
+export interface CardMatch { score: number; band: ScoreBand; level?: RecLevel | null }
 
 /** One title on a card. Either a catalog row (`id`) or a provider's title nobody holds yet (`source` + `sourceId`). */
 

@@ -347,7 +347,17 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
 - **Completion counts your library against the titles Fandex holds**, on the row and on the page, over the device's own titles in both places.
 - **Your average on a row and in the page's circle is the one the score learns from** (each rating moved by its medium's average), so the number and the seal beside it never point opposite ways. Nils's call of 2026-11-07 for Insights, now on the page too.
 - **"Taste by era" stays**, though his mockup does not draw it: nothing said to remove it. His to say.
-- **Not built: a title's label on a card or a title's page.** The maths is in (`recommendTitle`, checked against the sheet). Open with it: where the cut-offs over untouched titles are placed without a second pass over the catalog copy, and whether a card's seal keeps the score's band colours.
+- ~~Not built: a title's label on a card or a title's page.~~ Built the same day as 0.3.69, on his "Yes, titles too": the section below.
+
+### Added 2026-11-29, titles get the seal too (0.3.69, Nils: "Yes, titles too")
+
+- **A card's Fandex Score sits in the D5 seal, 36 px across the poster's lower edge** (his picks of 2026-11-28), in place of the pill in the card's meta row. The number is the score, whole, as before. Every seal's centre is on one line, 39 px from the card's right edge, so VERY HIGH's tails fit inside the card's margin.
+- **The seal's colour is the level's. The score's band colour (green, grey, orange) is gone from a card** (mine, from the drafts he picked, which drew it so; his to overrule). The band still fills Home's Recommended rail and colours the Why sheet's ring.
+- **A title's page holds the same number in the medallion** (draft D, "Fandex Score" over the number), in the old score seal's place at its size, so the ratings row does not move. The score seal stays for every state without a label: signed out, still reading your library, too few ratings, no score, and while the labels are worked out.
+- **The seal's ? opens the one Why sheet**: the score's ring and rows as before, then how strongly Fandex recommends the title, with what speaks for it and what against, each with its own step in words. No points there: what you pick is part of a label, and that is said in words only.
+- **The cut-offs for titles are placed over the titles you have not touched**, as on the sheet: the catalog copy without your library, your wishlist and the titles only the baseline draw brought in. The pass that scores the copy for Home places them (`CandidatePoolProvider`), so there is no second pass, and the device keeps them for the next start. His own cut-offs (−1, 0.85, 2.01) stand in on a device that has never placed any.
+- **Until the labels are known, a card's seal is a faint plain ring with the number in grey.** The number never waits for the label.
+- **Every screen with cards now asks for the pull fit**, where only Insights, a facet's page and Recommendations did. The fit is made once per set of picks and kept for a week; a start shows the kept list. On the Pixel the first fit took 30 s (2026-11-27).
 
 ### Added 2026-11-28, the recommendation label (Nils's balance; built for facets 2026-11-29)
 

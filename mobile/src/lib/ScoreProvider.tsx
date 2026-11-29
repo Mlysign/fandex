@@ -71,9 +71,11 @@ interface Scores {
   /**
    * Scores for catalog titles by id, read off the device. Titles with no score are absent.
    * `alive` is asked between chunks: a caller whose answer is no longer wanted stops the work
-   * there, and gets what was scored so far.
+   * there, and gets what was scored so far. `each` is handed every title read, with its
+   * facets and its score: what else is worked out from a title's facets (its recommendation
+   * label) rides on this one read instead of making its own.
    */
-  scoresFor: (ids: string[], alive?: () => boolean) => Promise<Map<string, RowScore>>;
+  scoresFor: (ids: string[], alive?: () => boolean, each?: (row: FacetRow, fx: FandexScore | null) => void) => Promise<Map<string, RowScore>>;
   /** What a tag, person, studio or franchise does to your score, for its page. `key` as the address spells it. Empty when it does nothing. */
   impactsFor: (kind: ImpactKind, key: string) => PageImpact[];
   /** The taste profile itself, for the recommendation label (lib/RecommendProvider.tsx). Read it, never change it. Null with nobody signed in or none built yet. */
@@ -97,6 +99,24 @@ interface Scores {
 
 /** What a list row needs of a score: the number, and the band that colours it. */
 export interface RowScore { score: number; band: ScoreBand }
+
+/** A catalog title as a pass over the copy reads it: its id, its medium and its raw facets. */
+export interface FacetRow { id: string; type: string; facets: ScoreFacet[] }
+
+/**
+ * The facets of catalog titles by id, read off the device a chunk at a time and handed to
+ * `each`. `alive` is asked between chunks. A title the copy lacks is skipped.
+ */
+export async function readFacetRows(db: SQLiteDatabase, ids: string[], each: (row: FacetRow) => void, alive?: () => boolean): Promise<void> {
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+    if (alive && !alive()) return;
+    const chunk = ids.slice(i, i + ID_CHUNK);
+    const rows = await db.getAllAsync<{ id: string; type: string; facets: string }>(
+      `SELECT id, type, facets FROM catalog WHERE id IN (${chunk.map(() => '?').join(',')})`, chunk,
+    );
+    for (const r of rows) each({ id: r.id, type: r.type, facets: parseFacets(r.facets) });
+  }
+}
 
 const Ctx = createContext<Scores | null>(null);
 const NO_FOLLOWS: ReadonlyMap<string, FollowMode> = new Map();
@@ -581,20 +601,14 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
   const score = useCallback((id: string, facets: ScoreFacet[], type?: string) =>
     (profile && taxonomy ? computeFandexScore(facets, id, profile, taxonomy, type) : null), [profile, taxonomy]);
 
-  const scoresFor = useCallback(async (ids: string[], alive?: () => boolean) => {
+  const scoresFor = useCallback(async (ids: string[], alive?: () => boolean, each?: (row: FacetRow, fx: FandexScore | null) => void) => {
     const out = new Map<string, RowScore>();
     if (!profile || !taxonomy || !ids.length) return out;
-    for (let i = 0; i < ids.length; i += ID_CHUNK) {
-      if (alive && !alive()) break;
-      const chunk = ids.slice(i, i + ID_CHUNK);
-      const rows = await db.getAllAsync<{ id: string; type: string; facets: string }>(
-        `SELECT id, type, facets FROM catalog WHERE id IN (${chunk.map(() => '?').join(',')})`, chunk,
-      );
-      for (const r of rows) {
-        const fx = computeFandexScore(parseFacets(r.facets), r.id, profile, taxonomy, r.type);
-        if (fx) out.set(r.id, { score: fx.score, band: fx.band });
-      }
-    }
+    await readFacetRows(db, ids, (r) => {
+      const fx = computeFandexScore(r.facets, r.id, profile, taxonomy, r.type);
+      if (fx) out.set(r.id, { score: fx.score, band: fx.band });
+      each?.(r, fx);
+    }, alive);
     return out;
   }, [db, profile, taxonomy]);
 

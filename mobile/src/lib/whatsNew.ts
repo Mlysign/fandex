@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.69',
+    date: '2026-11-29',
+    lines: [
+      'Your score on a card now sits in a seal on the poster. Its shape says how strongly Fandex recommends the title: tails for very high, a beaded edge for high, a plain ring for average, a dashed ring for low.',
+      'A title\'s page shows the same seal, larger. Tap it to see what speaks for the title and what against.',
+    ],
+  },
+  {
     version: '0.3.68',
     date: '2026-11-29',
     lines: [

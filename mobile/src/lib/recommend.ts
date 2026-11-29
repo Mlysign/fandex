@@ -344,6 +344,9 @@ export interface TitleRec {
   neutral: TitleReason[];
 }
 
+/** A title's recommendation with the step it lands on: what a seal and its Why sheet are drawn from. */
+export interface TitleLabel { level: RecLevel; rec: TitleRec }
+
 /** A facet's impact with one rated title taken back out of it (`rating` as the profile moved it, `w` how strongly that title carries the facet). */
 function impactWithout(profile: Profile, tax: Taxonomy, fid: string, rating: number, w: number): number | null {
   const m = profile.meta.get(fid);

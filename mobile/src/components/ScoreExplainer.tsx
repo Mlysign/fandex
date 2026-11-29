@@ -16,11 +16,14 @@ import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { createPortal } from '~/components/portal';
 import { bandColor, Sheet } from '~/components/kit';
+import { REC_TONE } from '~/components/RecSeal';
 import { WhySheet } from '~/components/ScoreSeal';
 import { useAuth } from '~/lib/AuthProvider';
 import type { CardItem, CardMatch, CardState } from '~/lib/cards';
 import { shortDate } from '~/lib/dates';
-import type { FandexScore } from '~/lib/fandexScore';
+import type { FandexScore, ScoreFacet } from '~/lib/fandexScore';
+import { levelOf, REC_NAME } from '~/lib/recommend';
+import { useTitleRecs } from '~/lib/RecommendProvider';
 import { axisRows, PULL_SHOWN, pullSentence, scoreSentence, signed, tasteSentence } from '~/lib/scoreReasons';
 import { parseFacets, useScores } from '~/lib/ScoreProvider';
 import { color, font, radius, type, TYPE_LABEL } from '~/theme';
@@ -31,10 +34,12 @@ function useMatch(item: CardItem, enabled: boolean): FandexScore | null {
 }
 
 /** The match and whether the device has finished looking: null and done is "nothing to break down". */
-function useMatchState(item: CardItem, enabled: boolean): { match: FandexScore | null; done: boolean } {
+function useMatchState(item: CardItem, enabled: boolean): { match: FandexScore | null; facets: ScoreFacet[] | null; done: boolean } {
   const db = useSQLiteContext();
   const { score } = useScores();
   const [match, setMatch] = useState<FandexScore | null>(null);
+  // The facets the match was made from, for the recommendation label beside it.
+  const [facets, setFacets] = useState<ScoreFacet[] | null>(null);
   // Whose match is held, so another title's never shows while this one's load.
   const [matchFor, setMatchFor] = useState<string | null>(null);
   const id = item.id;
@@ -44,15 +49,17 @@ function useMatchState(item: CardItem, enabled: boolean): { match: FandexScore |
     void db.getFirstAsync<{ facets: string }>('SELECT facets FROM catalog WHERE id = ?', [id]).then((row) => {
       if (!live) return;
       // A title the catalog copy lacks is broken down from the facets the lookup sent, the ones its card was scored from.
-      setMatch(row ? score(id, parseFacets(row.facets), item.type) : item.heldFacets?.length ? score(id, item.heldFacets, item.type) : null);
+      const from = row ? parseFacets(row.facets) : item.heldFacets?.length ? item.heldFacets : null;
+      setMatch(from ? score(id, from, item.type) : null);
+      setFacets(from);
       setMatchFor(id);
     }, (e: unknown) => {
       console.warn('score_reasons_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e));
-      if (live) { setMatch(null); setMatchFor(id); }
+      if (live) { setMatch(null); setFacets(null); setMatchFor(id); }
     });
     return () => { live = false; };
   }, [db, id, item.type, item.heldFacets, enabled, score]);
-  return { match: matchFor === id ? match : null, done: matchFor === id || !id };
+  return { match: matchFor === id ? match : null, facets: matchFor === id ? facets : null, done: matchFor === id || !id };
 }
 
 /**
@@ -64,12 +71,17 @@ function useMatchState(item: CardItem, enabled: boolean): { match: FandexScore |
 export function CardWhySheet({ item, match: row, state, onClose }: { item: CardItem; match: CardMatch | null; state: CardState; onClose: () => void }) {
   const router = useRouter();
   const { categoryLabel, follows } = useScores();
-  const { match, done } = useMatchState(item, row != null);
+  const { match, facets, done } = useMatchState(item, row != null);
+  const titles = useTitleRecs();
   if (row && !done) return null;
   if (row && match && Math.round(match.score) === Math.round(row.score)) {
+    // The label from the same facets as the number. Left out when it would not be the step the card's seal shows.
+    const rec = facets && titles.rate ? titles.rate(facets, item.id) : null;
+    const level = rec ? levelOf(titles.cuts, rec.score) : null;
+    const recommended = rec && level != null && (row.level == null || row.level === level) ? { rec, level } : null;
     return (
       <WhySheet
-        open onClose={onClose} fandex={match} title={item.title} type={item.type}
+        open onClose={onClose} fandex={match} title={item.title} type={item.type} recommended={recommended}
         categoryLabel={categoryLabel} follows={follows} onOpenFacet={(href) => router.push(href as never)}
       />
     );
@@ -97,6 +109,8 @@ export function ScoreExplainerBody({ item, match: row, state }: { item: CardItem
             <Text style={[styles.label, { color: bandColor(row.band) }]}>{Math.round(row.score)}</Text>
             <Text style={[type.caption, { flex: 1, minWidth: 0 }]}>{scoreSentence(row, item.type)}</Text>
           </View>
+          {/* The seal's shape, in words. */}
+          {row.level != null ? <Text style={[type.caption, { color: REC_TONE[row.level] }]}>{REC_NAME[row.level]}</Text> : null}
           {rated || state.wishlisted ? (
             <Text style={type.caption}>
               {rated ? `★ ${state.rating!.toFixed(1)}/10` : ''}{rated && state.wishlisted ? ' · ' : ''}{state.wishlisted ? 'On your wishlist' : ''}

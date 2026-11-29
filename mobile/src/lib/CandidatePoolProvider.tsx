@@ -9,15 +9,25 @@
 //
 // Built only once a screen asks (`useCandidatePool`), so a visit that opens on
 // a title's page does not score ten thousand titles for a rail nobody sees.
+//
+// The same pass is where a title's recommendation label gets its cut-offs
+// (since 0.3.69, lib/RecommendProvider.tsx): they are placed over the titles
+// you have not touched, which is this pool without what you wishlisted and
+// without the titles the baseline draw added (the sheet Nils set the balance
+// on left both out). When the labels were not known yet as the pass ran, or
+// changed after it, the pool's titles are read once more for the cut-offs
+// alone: their facets, no score.
 
 import { useSQLiteContext } from 'expo-sqlite';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '~/lib/AuthProvider';
 import { cardFromCatalog, type CardItem } from '~/lib/cards';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { catalogCandidates } from '~/lib/db';
 import { jsHeapMB } from '~/lib/jsHeap';
-import { useScores, type RowScore } from '~/lib/ScoreProvider';
+import { useTitleCutsPlacer, type RateTitle } from '~/lib/RecommendProvider';
+import { readFacetRows, storedBaseline, useScores, type RowScore } from '~/lib/ScoreProvider';
 
 /** The catalog copy's titles not in your library (no DLC or pack), each with the score its full facets earn. */
 export interface CandidatePool { cards: CardItem[]; scores: Map<string, RowScore> }
@@ -26,12 +36,26 @@ interface Value { pool: CandidatePool | null; retain: () => () => void }
 
 const Ctx = createContext<Value | null>(null);
 
+/** The pool's titles the cut-offs are not placed over: what you wishlisted, and what only the baseline draw brought in. */
+async function setAside(db: SQLiteDatabase): Promise<Set<string>> {
+  const wished = await db.getAllAsync<{ id: string }>("SELECT DISTINCT media_item_id AS id FROM item_state WHERE relation = 'wishlist'");
+  const drawn = (await storedBaseline(db)).filter((b) => b.fresh).map((b) => b.id);
+  return new Set([...wished.map((r) => r.id), ...drawn]);
+}
+
 export function CandidatePoolProvider({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
   const auth = useAuth();
   const catalog = useCatalogSync();
   const { scoresFor, center, revision } = useScores();
   const signedIn = auth.status === 'signedIn';
+  const labels = useTitleCutsPlacer();
+  // Read when a pass starts, never a reason to start one: the labels landing must not score the copy again.
+  const labelsRef = useRef(labels);
+  labelsRef.current = labels;
+  /** The labels the cut-offs were last placed with, and the ones a pass under way will place them with. */
+  const placedWith = useRef<RateTitle | null>(null);
+  const placing = useRef<RateTitle | null>(null);
 
   const [users, setUsers] = useState(0);
   const retain = useCallback(() => {
@@ -54,16 +78,51 @@ export function CandidatePoolProvider({ children }: { children: ReactNode }) {
     // fresh one, your rows arriving), and each rebuild starts this again. A run
     // it replaced stops between chunks: it used to score the whole catalog anyway,
     // on the same thread as the run whose answer the rail is waiting for (RV31).
+    // Said before the first read, so the effect below does not go through the same titles beside this pass.
+    const rate = labelsRef.current.get().rateTitle;
+    placing.current = rate;
     (async () => {
       const started = Date.now();
       const cards = (await catalogCandidates(db)).map(cardFromCatalog);
-      const found = await scoresFor(cards.map((c) => c.id as string), () => live);
+      const aside = rate ? await setAside(db) : null;
+      const recs: number[] = [];
+      const found = await scoresFor(
+        cards.map((c) => c.id as string), () => live,
+        rate && aside ? (row) => { if (!aside.has(row.id)) recs.push(rate(row.facets, row.id).score); } : undefined,
+      );
       if (!live) return;
+      if (rate) {
+        labelsRef.current.place(recs);
+        placedWith.current = rate;
+      }
       setPool({ cards, scores: found });
-      console.log('fandex_pool', JSON.stringify({ titles: cards.length, ms: Date.now() - started, js: jsHeapMB() }));
+      console.log('fandex_pool', JSON.stringify({ titles: cards.length, labelled: rate ? recs.length : null, ms: Date.now() - started, js: jsHeapMB() }));
+    })();
+    return () => {
+      live = false;
+      if (placing.current === rate) placing.current = null;
+    };
+  }, [db, signedIn, center, scoresFor, revision, catalog.revision, auth.rowsRevision, wanted]);
+
+  // The labels landed after the pass, or changed since (a fresh pull fit): the
+  // cut-offs are placed again over the same titles, from their facets alone.
+  useEffect(() => {
+    if (!pool) return;
+    const rate = labels.get().rateTitle;
+    if (!rate || placedWith.current === rate || placing.current === rate) return;
+    let live = true;
+    (async () => {
+      const started = Date.now();
+      const aside = await setAside(db);
+      const recs: number[] = [];
+      await readFacetRows(db, pool.cards.map((c) => c.id as string), (row) => { if (!aside.has(row.id)) recs.push(rate(row.facets, row.id).score); }, () => live);
+      if (!live) return;
+      labels.place(recs);
+      placedWith.current = rate;
+      console.log('fandex_title_cuts', JSON.stringify({ titles: recs.length, ms: Date.now() - started }));
     })();
     return () => { live = false; };
-  }, [db, signedIn, center, scoresFor, revision, catalog.revision, auth.rowsRevision, wanted]);
+  }, [db, pool, labels]);
 
   const value = useMemo<Value>(() => ({ pool, retain }), [pool, retain]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

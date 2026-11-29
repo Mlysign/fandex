@@ -4,7 +4,11 @@
 //
 //   RecMedallion  a facet's own page: the level on the rim, the score impact
 //                 in the middle, a ? that opens how the label came about.
-//   RecIcon       a row: the same seal small. Under about 60 px rim lettering
+//                 A title's page (since 0.3.69): the same, holding the
+//                 Fandex Score, in the old score seal's place.
+//   RecIcon       a row on Insights, and since 0.3.69 a title's card, where
+//                 it holds the Fandex Score across the poster's lower edge:
+//                 the same seal small. Under about 60 px rim lettering
 //                 cannot be read, so the SHAPE carries the level: a beaded
 //                 outline for HIGH and VERY HIGH, two tails left and right on
 //                 VERY HIGH only, a plain ring for AVERAGE, a dashed ring for LOW.
@@ -76,14 +80,16 @@ const SPARK = 'M0,-3.6 L1,-1 L3.6,0 L1,1 L0,3.6 L-1,1 L-3.6,0 L-1,-1Z';
 /** The medallion's size on a facet's page. */
 export const MEDALLION_SIZE = 108;
 
-export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLION_SIZE, onWhy, says }: {
+export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLION_SIZE, onWhy, says, backed }: {
   /** Null: no label to show (still being worked out, or nothing to go by). The seal is drawn empty. */
   level: RecLevel | null;
-  /** What the middle holds: "+1.2". Absent while there is no label. */
+  /** What the middle holds: "+1.2" on a facet's page, "69" (the Fandex Score) on a title's. Absent while there is no label. */
   value?: string;
   /** The small word over the number. */
   caption?: string;
   size?: number;
+  /** Over a picture (a title's page): a disc in the page colour behind the seal, so its beads hold on any poster. */
+  backed?: boolean;
   /** Open how the label came about. With it the seal is a button and wears the ?. */
   onWhy?: () => void;
   /** For a screen reader, in place of the default sentence. */
@@ -99,6 +105,7 @@ export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLIO
   const face = (
     <Animated.View style={{ width: size, height: size, transform: [{ scale: press.scale }] }}>
       <Svg width={size} height={size} viewBox="0 0 120 120">
+        {backed ? <Circle cx="60" cy="60" r="59.5" fill={color.surface} /> : null}
         {/* The beaded edge: every level but LOW. */}
         {level != null && level > 0 ? (
           <Circle cx="60" cy="60" r="54" fill="none" stroke={tone} strokeWidth={6.4} strokeLinecap="round" strokeDasharray="0.01 12.117" opacity={quiet ? 0.5 : 1} />
@@ -117,7 +124,7 @@ export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLIO
             {value ? (
               <>
                 <SvgText x="60" y="47.5" fontFamily={font.mono} fontSize={5.2} letterSpacing={1.6} fill={color.textSecondary} textAnchor="middle">{caption.toUpperCase()}</SvgText>
-                <SvgText x="60" y="72.5" fontFamily={font.serif} fontSize={value.length > 4 ? 21 : 26} fill={tone} textAnchor="middle">{value}</SvgText>
+                <SvgText x="60" y="72.5" fontFamily={font.serif} fontSize={value.length > 4 ? 21 : value.length <= 2 ? 30 : 26} fill={tone} textAnchor="middle">{value}</SvgText>
               </>
             ) : null}
           </>
@@ -150,6 +157,8 @@ export const recIconWidth = (level: RecLevel | null, size: number): number => (l
  */
 export function RecIcon({ level, text, size = 34, says }: { level: RecLevel | null; text?: string; size?: number; says?: string }) {
   const tone = level == null ? color.textMuted : REC_TONE[level];
+  // With no label yet the number is still the number: readable, in the quiet grey, inside a faint plain ring.
+  const ink = level == null ? color.textSecondary : tone;
   const wide = level === 3;
   const cx = wide ? 32 : 20;
   const fontSize = !text ? 0 : text.length <= 2 ? 21 : text.length === 3 ? 17 : text.length === 4 ? 14 : 12;
@@ -172,10 +181,12 @@ export function RecIcon({ level, text, size = 34, says }: { level: RecLevel | nu
           </>
         ) : level === 1 ? (
           <Circle cx={cx} cy="20" r="17.1" fill={color.surfaceInset} stroke={tone} strokeWidth={1.5} strokeOpacity={0.85} />
-        ) : (
+        ) : level === 0 ? (
           <Circle cx={cx} cy="20" r="17.1" fill={color.surfaceInset} stroke={tone} strokeWidth={1.3} strokeDasharray="2.3 2.177" />
+        ) : (
+          <Circle cx={cx} cy="20" r="17.1" fill={color.surfaceInset} stroke={tone} strokeWidth={1} strokeOpacity={0.6} />
         )}
-        {text ? <SvgText x={cx} y={20 + fontSize * 0.35} fontFamily={font.serif} fontSize={fontSize} fill={tone} textAnchor="middle">{text}</SvgText> : null}
+        {text ? <SvgText x={cx} y={20 + fontSize * 0.35} fontFamily={font.serif} fontSize={fontSize} fill={ink} textAnchor="middle">{text}</SvgText> : null}
       </Svg>
     </View>
   );

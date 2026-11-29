@@ -21,9 +21,12 @@ import { useId } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Path, Pattern, Rect, Text as SvgText, TextPath } from 'react-native-svg';
 import { FACET_HEX, facetClassOf } from '@/lib/facetPalette';
+import { keyToSlug } from '@/lib/facetUrl';
 import { bandColor, Sheet } from '~/components/kit';
 import { PRESS, usePressScale } from '~/components/pressFeel';
+import { REC_TONE, RecIcon } from '~/components/RecSeal';
 import { facetId, type FandexScore, type FollowMode, type ScoreReason } from '~/lib/fandexScore';
+import { REC_NAME, REC_WORD, type FacetRec, type TitleLabel, type TitleReason } from '~/lib/recommend';
 import { axisRows, cappedRows, PULL_SHOWN, pullLine, pullSentence, reasonHref, tasteSentence } from '~/lib/scoreReasons';
 import { color, font, radius, TYPE_LABEL } from '~/theme';
 
@@ -170,10 +173,68 @@ function WhyRing({ rows, fandex, size = 132 }: { rows: ScoreReason[]; fandex: Fa
   );
 }
 
-export function WhySheet({ open, onClose, fandex, title, type: mediaType, categoryLabel, onOpenFacet, follows, onFollow }: {
+/** A labelled facet's own page. Its key is the stored one, which is what the address spells. */
+const recHref = (rec: Pick<FacetRec, 'kind' | 'key'>): string =>
+  `/${rec.kind === 'company' ? 'studio' : rec.kind === 'ip' ? 'franchise' : rec.kind}/${keyToSlug(rec.key)}`;
+
+/** How many reasons for and against the recommendation the sheet names. */
+const REC_FOR_SHOWN = 5;
+const REC_AGAINST_SHOWN = 3;
+
+/**
+ * The recommendation's part of the Why sheet: the step, then what speaks for
+ * the title and what against, each with its own step in words. No points: how
+ * often you pick something is part of a label, and that is said in words only.
+ */
+function RecommendedBlock({ recommended, onOpen }: { recommended: TitleLabel; onOpen?: (href: string) => void }) {
+  const { level, rec } = recommended;
+  const tone = REC_TONE[level];
+  const line = (r: TitleReason) => {
+    const href = recHref(r.rec);
+    const name = <Text numberOfLines={1} style={[styles.small, { color: color.textPrimary, flexShrink: 1 }]}>{r.rec.label}</Text>;
+    return (
+      <View key={r.rec.id} style={styles.recLine}>
+        <RecIcon level={r.level} size={16} />
+        {href && onOpen ? <Pressable onPress={() => onOpen(href)} accessibilityRole="link" hitSlop={6} style={({ pressed }) => [{ flexShrink: 1 }, pressed && { opacity: 0.6 }]}>{name}</Pressable> : name}
+        <Text style={[styles.group, { color: REC_TONE[r.level] }]}>{REC_WORD[r.level]}</Text>
+      </View>
+    );
+  };
+  return (
+    <View style={styles.rows}>
+      <Text style={styles.groupTitle}>How strongly Fandex recommends it · not in the number</Text>
+      <View style={styles.recHead}>
+        <RecIcon level={level} size={26} />
+        <Text style={[styles.recName, { color: tone }]}>{REC_NAME[level]}</Text>
+      </View>
+      {rec.for.length ? (
+        <View style={styles.recGroup}>
+          <Text style={styles.sentence}>What speaks for it</Text>
+          {rec.for.slice(0, REC_FOR_SHOWN).map(line)}
+          {rec.for.length > REC_FOR_SHOWN ? <Text style={styles.sentence}>and {rec.for.length - REC_FOR_SHOWN} more</Text> : null}
+        </View>
+      ) : null}
+      {rec.against.length ? (
+        <View style={styles.recGroup}>
+          <Text style={styles.sentence}>What speaks against it</Text>
+          {rec.against.slice(0, REC_AGAINST_SHOWN).map(line)}
+          {rec.against.length > REC_AGAINST_SHOWN ? <Text style={styles.sentence}>and {rec.against.length - REC_AGAINST_SHOWN} more</Text> : null}
+        </View>
+      ) : null}
+      {!rec.for.length && !rec.against.length ? <Text style={styles.small}>Nothing on this title stands out for you either way.</Text> : null}
+      <Text style={styles.sentence}>
+        The seal&apos;s shape goes by how you rate what this title carries and how often you pick it. The number is what you would probably rate the title itself.
+      </Text>
+    </View>
+  );
+}
+
+export function WhySheet({ open, onClose, fandex, title, type: mediaType, categoryLabel, onOpenFacet, follows, onFollow, recommended }: {
   open: boolean;
   onClose: () => void;
   fandex: FandexScore | null;
+  /** How strongly Fandex recommends the title (lib/recommend.ts), when the labels are known. */
+  recommended?: TitleLabel | null;
   /** The title's name, beside the ring. */
   title: string;
   /** The title's medium, for "your usual for shows". */
@@ -250,6 +311,8 @@ export function WhySheet({ open, onClose, fandex, title, type: mediaType, catego
           {tasteRows.length ? tasteRows.map(row) : <Text style={styles.small}>None of your ratings touch this title&apos;s facets.</Text>}
         </View>
 
+        {recommended ? <RecommendedBlock recommended={recommended} onOpen={onOpenFacet ? (href) => { onClose(); onOpenFacet(href); } : undefined} /> : null}
+
         {!PULL_SHOWN ? null : fandex.pull ? (
           <View style={styles.rows}>
             <Text style={styles.groupTitle}>What you pick · not in the number</Text>
@@ -321,4 +384,8 @@ const styles = StyleSheet.create({
   cappedWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   cappedChip: { fontFamily: font.sans, fontSize: 11, lineHeight: 14, color: color.textMuted, borderWidth: 1, borderColor: color.border, borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 2 },
   how: { paddingTop: 12, borderTopWidth: 1, borderTopColor: color.border },
+  recHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  recName: { fontFamily: font.serif, fontSize: 18, lineHeight: 22 },
+  recGroup: { gap: 6 },
+  recLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

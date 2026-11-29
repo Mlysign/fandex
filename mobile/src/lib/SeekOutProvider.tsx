@@ -97,6 +97,8 @@ export function SeekOutProvider({ children }: { children: ReactNode }) {
   const started = useRef(-1);
   /** The key of the fit `seek` shows, when it is a fit of exactly today's picks. */
   const shownKey = useRef<string | null>(null);
+  /** The kept list as last read, so reading the same row again hands out the same list (see `keptListOf`). */
+  const kept = useRef<KeptList | null>(null);
   useEffect(() => {
     generation.current++;
   }, [db, signedIn, userId, taxonomy, auth.rowsRevision, catalog.revision]);
@@ -107,6 +109,7 @@ export function SeekOutProvider({ children }: { children: ReactNode }) {
     if (!SEEK_OUT_LIVE) return;
     if (!signedIn || !taxonomy) {
       shownKey.current = null;
+      kept.current = null;
       started.current = -1;
       setSeek(signedIn ? IDLE : OFF);
       return;
@@ -120,7 +123,7 @@ export function SeekOutProvider({ children }: { children: ReactNode }) {
     // No cleanup: a reader leaving must not stop the fit (above). `alive` does, when the fit's inputs change.
     setTimeout(() => {
       if (!alive()) return;
-      void workOut(db, taxonomy, alive, shownKey, setSeek).catch((e: unknown) => {
+      void workOut(db, taxonomy, alive, shownKey, kept, setSeek).catch((e: unknown) => {
         if (e instanceof SliceCancelled || !alive()) return;
         console.warn('fandex_seek_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e));
         // The next visit tries again; what was on screen stays.
@@ -145,9 +148,27 @@ function listOf(model: PullModel, named: Map<string, ScoreFacet>, tax: Taxonomy)
 
 const shown = (list: SeekList, updating: boolean): SeekOut => ({ status: 'ready', facets: list.facets, ratios: list.ratios, picks: list.picks, baseline: list.baseline, updating });
 
+/** A kept list with the row it was read from. */
+interface KeptList { key: string; at: number; list: SeekList }
+
+/**
+ * The list a stored row holds. The same row read again gives the SAME list, not
+ * an equal copy: a start asks several times over (your rows arrive, the catalog
+ * syncs), and a new copy each time reads as a new list to everything made from
+ * it. The recommendation labels were worked out again and every list of cards
+ * went through its titles again, for a list that had not changed (2026-11-29).
+ */
+function keptListOf(row: { key: string; at: number; seek?: unknown } | null, kept: { current: KeptList | null }): SeekList | null {
+  if (!row) return null;
+  if (kept.current && kept.current.key === row.key && kept.current.at === row.at) return kept.current.list;
+  const list = parseSeekList(row.seek);
+  kept.current = list ? { key: row.key, at: row.at, list } : null;
+  return list;
+}
+
 async function workOut(
   db: ReturnType<typeof useSQLiteContext>, tax: Taxonomy, alive: () => boolean,
-  shownKey: { current: string | null }, setSeek: (next: SeekOut | ((s: SeekOut) => SeekOut)) => void,
+  shownKey: { current: string | null }, kept: { current: KeptList | null }, setSeek: (next: SeekOut | ((s: SeekOut) => SeekOut)) => void,
 ): Promise<void> {
   const started = Date.now();
   // What the device kept goes up first, after one small read: a start has a
@@ -155,7 +176,7 @@ async function workOut(
   // behind them. The row is forgotten at sign-out, so it is this account's.
   const row = await storedPullFitRow(db);
   if (!alive()) return;
-  const keptList = row ? parseSeekList(row.seek) : null;
+  const keptList = keptListOf(row, kept);
   if (keptList) setSeek((s) => (s.status === 'ready' ? s : shown(keptList, true)));
 
   // Then the cheap question: is what is shown, or what was kept, a fit of
