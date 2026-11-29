@@ -16,6 +16,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.74',
+    date: '2026-11-29',
+    lines: [
+      'Send feedback is a new row on the You page: it opens your mail app with a mail to us.',
+      'Settings ends with a new About part: the app\'s version and the credits for where the data comes from.',
+      'The app opens faster on a second start, because it keeps Home\'s lists for a few hours and asks the server for less.',
+    ],
+  },
+  {
     version: '0.3.73',
     date: '2026-11-29',
     lines: [
