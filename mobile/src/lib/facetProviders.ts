@@ -17,6 +17,7 @@ import type { CardItem } from '~/lib/cards';
 import { TMDB_API_KEY, tmdbConfigured } from '~/lib/config';
 import { creditLine, creditWithParts, tmdbRole } from '~/lib/creditLine';
 import { holdCards } from '~/lib/homeFeed';
+import { bookPart, numberedPart, releaseOrderNumbers } from '~/lib/seriesParts';
 
 const BASE = 'https://api.themoviedb.org/3';
 
@@ -73,10 +74,13 @@ function card(c: any, mediaHint?: 'movie' | 'tv'): CardItem {
  */
 function shelfCard(r: ProviderResult, kind: FacetPageKind): CardItem {
   const roles = kind === 'person' ? ['creator'] : kind === 'studio' ? ['publisher'] : undefined;
+  // A series' answer says each book's place in it (lib/seriesParts.ts).
+  const part = kind === 'franchise' ? bookPart(r.seriesPart) : undefined;
   return {
     key: `${r.source}:${r.type}:${r.sourceId}`, id: null, source: r.source, sourceId: r.sourceId, type: r.type,
     title: r.title, releaseDate: r.releaseDate, posterUrl: r.posterUrl, communityScore: r.rating, communityVotes: r.votes,
     role: roles ? creditLine(r.type, roles) : null, roles, genres: r.genres ?? [],
+    ...(part ? { part } : {}),
   };
 }
 
@@ -267,7 +271,10 @@ async function collection(label: string, signal?: AbortSignal): Promise<CardItem
   const hit = results.find((c) => plain(ipDisplayLabel(c.name ?? '')) === want) ?? results.find((c) => plain(c.name ?? '').startsWith(want));
   if (!hit?.id) return [];
   const c = await tmdb(`/collection/${hit.id}`, signal);
-  return ((c?.parts ?? []) as any[]).filter((p) => p?.id).map((p) => card(p, 'movie'));
+  const films = ((c?.parts ?? []) as any[]).filter((p) => p?.id).map((p) => card(p, 'movie'));
+  // Each film's number in the collection, by release date: "Part 2" on its card (lib/seriesParts.ts).
+  const numbers = releaseOrderNumbers(films.map((f) => ({ sourceId: f.sourceId ?? '', releaseDate: f.releaseDate })));
+  return films.map((f) => (numbers.has(f.sourceId ?? '') ? { ...f, part: numberedPart(numbers.get(f.sourceId ?? '')!) } : f));
 }
 
 // ── The page's question ──────────────────────────────────────────────────────

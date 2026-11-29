@@ -30,8 +30,13 @@ export const DEFAULT_COVER_ORIGIN = "https://fandex.org";
  * else is refused by the cover route. Not `users/`: that folder holds what
  * Hardcover's members upload, which is neither a fact about a book nor
  * something to serve from fandex.org (2026-10-23).
+ *
+ * `book_mappings/7332415/e3dcf34c….jpeg` since 2026-11-29: a folder Hardcover
+ * started serving book covers from. A cover there read as "no cover", and a
+ * list drops a book without one, so The Hero of Ages and The Alloy of Law were
+ * missing from every list that should have held them.
  */
-export const HARDCOVER_COVER_PATH = /^(editions?|books?|external_data|images?|authors?)\/\d{1,12}\/[A-Za-z0-9_-]{1,96}\.(jpe?g|png|webp)$/;
+export const HARDCOVER_COVER_PATH = /^(editions?|books?|book_mappings|external_data|images?|authors?)\/\d{1,12}\/[A-Za-z0-9_-]{1,96}\.(jpe?g|png|webp)$/;
 
 /** A Hardcover book as the catalog keeps it. Every field is a fact about the book. */
 export interface HardcoverBook {
@@ -206,6 +211,79 @@ function seriesOf(d: any): HardcoverBook["series"] {
   if (!featured) return null;
   const pos = typeof d?.featured_series_position === "number" ? d.featured_series_position : null;
   return { name: featured, position: pos };
+}
+
+/**
+ * Where a book sits in its series (2026-11-29, Nils: a series rail said neither
+ * which books are the main ones nor their order). `main` is a numbered part,
+ * the rest is what Hardcover files beside them: a novella, a short story, a
+ * collection of them, or any other book at a position between two parts.
+ */
+export type SeriesPartKind = "main" | "novella" | "short" | "collection" | "side";
+export interface SeriesPart {
+  /** Hardcover's position: 1, 2, 3 for the parts, 2.5 for what sits between two. Null when it files none. */
+  position: number | null;
+  kind: SeriesPartKind;
+}
+
+/** Hardcover's `book_categories` ids, read off the table 2026-11-29: 2 Novella, 3 Short Story, 8 Collection. */
+const CATEGORY_KIND: Record<number, SeriesPartKind> = { 2: "novella", 3: "short", 8: "collection" };
+
+/**
+ * A `book_series` row's place in the series. A whole number from 1 up is a
+ * part whatever the book's category (a series of novellas numbers them 1 to
+ * 4); anything else is named by its category, and "side" when that says only
+ * "Book" (The Witcher's Season of Storms, at 0.2).
+ */
+export function hardcoverSeriesPart(position: unknown, categoryId: unknown, compilation?: unknown): SeriesPart {
+  const pos = typeof position === "number" && Number.isFinite(position) && position >= 0 ? position : null;
+  if (pos != null && Number.isInteger(pos) && pos >= 1) return { position: pos, kind: "main" };
+  const kind = (typeof categoryId === "number" ? CATEGORY_KIND[categoryId] : undefined) ?? (compilation === true ? "collection" : "side");
+  return { position: pos, kind };
+}
+
+/**
+ * A box set, filed in the series at the place of its first book: a compilation
+ * with a position, or one whose `details` name the books it holds ("1-3",
+ * "1, 8"). Probed 2026-11-29: The Mistborn Saga holds four of them at
+ * position 1. A compilation with neither is a book of its own ("Mistborn:
+ * Collected Tales").
+ */
+export function isSeriesBoxSet(row: { position?: unknown; details?: unknown; book?: { compilation?: unknown } | null }): boolean {
+  if (row?.book?.compilation !== true) return false;
+  return typeof row.position === "number" || (typeof row.details === "string" && row.details.trim() !== "");
+}
+
+/** How the parts of a series are ordered: the numbered parts, then what sits between them, then the unplaced. */
+export function seriesPartRank(p: SeriesPart): number {
+  return p.kind === "main" ? 0 : p.position != null ? 1 : 2;
+}
+
+/**
+ * The books of a series, one per place, out of its `book_series` rows: no box
+ * set, no split volume, no duplicate, no book without a cover, and of several
+ * at one position the one with the most editions (a translation filed as a
+ * book of its own has one, the book itself a hundred). Parts first in their
+ * order, then what has a position between them, then the rest. `cap` cuts
+ * after the order is made, so a long series loses its unplaced extras first.
+ */
+export function pickSeriesMembers(rows: unknown, cap = 60): { id: number; part: SeriesPart }[] {
+  const best = new Map<string, { id: number; editions: number; part: SeriesPart }>();
+  for (const r of Array.isArray(rows) ? (rows as any[]) : []) {
+    const b = r?.book;
+    const id = int(b?.id);
+    if (!id || b?.is_partial_book === true || b?.canonical_id != null || isSeriesBoxSet(r)) continue;
+    if (!hardcoverCoverPath(b?.image?.url)) continue;
+    const part = hardcoverSeriesPart(r?.position, b?.book_category_id, b?.compilation);
+    const key = part.position != null ? `pos:${part.position}` : `id:${id}`;
+    const editions = int(b?.editions_count) ?? 0;
+    const held = best.get(key);
+    if (!held || editions > held.editions) best.set(key, { id, editions, part });
+  }
+  return [...best.values()]
+    .sort((a, b) => seriesPartRank(a.part) - seriesPartRank(b.part) || (a.part.position ?? 0) - (b.part.position ?? 0) || b.editions - a.editions)
+    .slice(0, cap)
+    .map(({ id, part }) => ({ id, part }));
 }
 
 /**

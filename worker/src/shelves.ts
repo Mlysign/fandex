@@ -27,9 +27,9 @@
 import {
   authorOpenLibrary, publisherOpenLibrary, searchOpenLibrary, seriesOpenLibrary, subjectOpenLibrary, trendingOpenLibrary,
 } from "@/lib/sources/openlibrary";
-import { bookLanguagesFor, mergeBookCards, stripIsbns, type BookCard } from "@/lib/sources/bookPure";
+import { bookLanguagesFor, mergeBookCards, orderSeriesCards, stripIsbns, type BookCard } from "@/lib/sources/bookPure";
 import { titleLanguagesFor } from "@/lib/titles";
-import { hardcoverConfigured, SEARCH_HARDCOVER_REQUESTS, searchHardcover, seriesHardcover } from "@/lib/sources/hardcover";
+import { hardcoverConfigured, SEARCH_HARDCOVER_REQUESTS, searchHardcover, SERIES_HARDCOVER_REQUESTS, seriesHardcover } from "@/lib/sources/hardcover";
 import { bggConfigured, BggNotConfigured, hotBgg, searchBgg, setBggToken } from "@/lib/sources/bgg";
 import type { Env } from "./env";
 import { hardcoverHalf, useHardcover } from "./hardcover";
@@ -49,7 +49,7 @@ export function useBggToken(env: Env): void {
 
 const HOUR = 3600;
 /** Bumped when what a shelf answers changes (a filter, a field), so a day-old cached answer is not served under the new rules. */
-const CACHE_VERSION = 6; // 3: Hardcover's cards behind Open Library's in search and series; authors on every card. 4: one card per book, no summaries (2026-10-23). 5: English plus the region's languages, an audiobook work folded into its book (2026-11-03). 6: a translation's work folded into its book, titled in the region's language (2026-11-21)
+const CACHE_VERSION = 7; // 7: a series in reading order with each book's place, no strays beside it (2026-11-29). 3: Hardcover's cards behind Open Library's in search and series; authors on every card. 4: one card per book, no summaries (2026-10-23). 5: English plus the region's languages, an audiobook work folded into its book (2026-11-03). 6: a translation's work folded into its book, titled in the region's language (2026-11-21)
 
 /** Answer from the edge cache, or run `load`, cache a non-empty answer for `ttl` seconds and answer. */
 async function cached(c: ShelfCtx, key: string, ttl: number, limiter: string, load: () => Promise<unknown[]>): Promise<Response> {
@@ -145,11 +145,12 @@ export async function shelves(c: ShelfCtx, method: string, a: string, b?: string
       : kind === "person" ? () => authorOpenLibrary(q, 40, langs).then(one)
       : kind === "studio" ? () => publisherOpenLibrary(q, 40, langs).then(one)
       // A series: Hardcover holds every member in order, including the ones not
-      // out yet, which is the one place Open Library's index is thinnest. Two
-      // Hardcover requests (find the series, then its books). Oldest first; a
-      // book with no date yet (announced, not scheduled) goes last.
-      : () => bothBookSources(c.env, "facet", 2, () => seriesOpenLibrary(q, 40, langs), () => seriesHardcover(q, 40, langs))
-        .then((cards) => stripIsbns(cards, titleLanguages(c)).sort((x, y) => (x.releaseDate ?? "9999").localeCompare(y.releaseDate ?? "9999")).slice(0, 40));
+      // out yet, which is the one place Open Library's index is thinnest. Three
+      // Hardcover requests (find the series, its places, then its books). The
+      // numbered parts first, then what sits between them (`orderSeriesCards`);
+      // each card says its place (`seriesPart`), which the app prints on it.
+      : () => bothBookSources(c.env, "facet", SERIES_HARDCOVER_REQUESTS, () => seriesOpenLibrary(q, 40, langs), () => seriesHardcover(q, 60, langs))
+        .then((cards) => orderSeriesCards(stripIsbns(cards, titleLanguages(c))).slice(0, 60));
     // A week, as the games' facet answers: what a subject holds barely moves.
     return cached(c, `facet/books?kind=${kind}&q=${encodeURIComponent(q.toLowerCase())}&${langKey(langs)}`, 7 * 24 * HOUR, "facet", load);
   }

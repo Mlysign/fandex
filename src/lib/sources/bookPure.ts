@@ -3,6 +3,7 @@
 // in (sources/openlibrary.ts fetches).
 
 import { searchKey } from "@/lib/normalize";
+import type { SeriesPart } from "@/lib/sources/hardcoverPure";
 
 /** A work id as Open Library writes it: OL, digits, W. */
 export const OL_WORK_ID = /^OL\d{1,12}W$/;
@@ -186,6 +187,8 @@ export function editionTitlesByLanguage(bookTitle: string, editions: readonly Ed
     const title = typeof e?.title === "string" ? withoutEditionMarker(e.title.trim()) : "";
     if (!code || !title) continue;
     if (own && head(title) === own && !ownIn.has(code)) { out[code] = bookTitle; ownIn.add(code); continue; }
+    // A split volume's title never names the book: Mistborn was "The Final Empire, Part 2" in a list (2026-11-29).
+    if (isPieceOfBook(title)) continue;
     if (!(code in out)) out[code] = title;
   }
   return out;
@@ -318,6 +321,8 @@ export interface BookCard {
   isbns?: string[];
   /** The title per language (ISO 639-1), from Hardcover's editions. What titles a card for the reader (`titleCardsFor`). */
   titles?: Record<string, string>;
+  /** In a series' answer: the book's place in it, as Hardcover files it (hardcoverPure.ts). On the wire. */
+  seriesPart?: SeriesPart;
 }
 
 // a to z only, so a title in another script folds to "" ("東京 2" to "2").
@@ -405,9 +410,19 @@ export function mergeBookCards(primary: BookCard[], secondary: BookCard[]): Book
   const parent = cards.map((_, i) => i);
   const find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
   const join = (a: number, b: number) => { const ra = find(a); const rb = find(b); if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb); };
+  // Two books a series places apart are two books, whatever their titles share before a colon:
+  // "Mistborn: The Final Empire" and "Mistborn: Secret History" are one identity key, and the
+  // novella vanished into the first book (2026-11-29). On such a key nothing joins by the short
+  // title: the whole title is the key, for the placed cards and for any other card beside them.
+  const placedOn = new Map<string, number>();
+  for (const c of cards) if (c.seriesPart) placedOn.set(bookIdentityKey(c), (placedOn.get(bookIdentityKey(c)) ?? 0) + 1);
+  const keyOf = (c: BookCard) => {
+    const k = bookIdentityKey(c);
+    return (placedOn.get(k) ?? 0) > 1 ? `${k}#${foldKey(withoutEditionMarker(c.title))}` : k;
+  };
   const firstWith = new Map<string, number>();
   cards.forEach((c, i) => {
-    for (const k of [...(c.isbns ?? []).map((n) => `isbn:${n}`), `key:${bookIdentityKey(c)}`]) {
+    for (const k of [...(c.isbns ?? []).map((n) => `isbn:${n}`), `key:${keyOf(c)}`]) {
       const seen = firstWith.get(k);
       if (seen === undefined) firstWith.set(k, i); else join(seen, i);
     }
@@ -427,14 +442,37 @@ export function mergeBookCards(primary: BookCard[], secondary: BookCard[]): Book
       return;
     }
     const titles = { ...(c.titles ?? {}), ...(head.titles ?? {}) };
+    // A book's place in its series is Hardcover's to say, and rides on whichever card is kept.
+    const part = head.seriesPart ?? c.seriesPart;
     if (better(c, head)) {
       // The kept card takes the place of the one it beats, so the order still holds.
       const isbns = [...new Set([...(c.isbns ?? []), ...(head.isbns ?? [])])];
       Object.assign(head, c, { posterUrl: c.posterUrl ?? head.posterUrl, ...(isbns.length ? { isbns } : {}) });
     } else if (!head.posterUrl && c.posterUrl) head.posterUrl = c.posterUrl;
     if (Object.keys(titles).length) head.titles = titles;
+    if (part) head.seriesPart = part;
   });
   return out;
+}
+
+/**
+ * A series' cards in the order a reader wants them (2026-11-29): the numbered
+ * parts 1, 2, 3, then the novellas and stories between them by position, then
+ * what has no place, oldest first.
+ *
+ * When Hardcover placed at least two books, a card it did NOT place is left
+ * out: Open Library's series search is loose, and beside The Mistborn Saga it
+ * answered a study of fantasy literature and two box sets. With fewer placed,
+ * the answer is Open Library's as it was, oldest first.
+ */
+export function orderSeriesCards(cards: BookCard[]): BookCard[] {
+  const date = (c: BookCard) => c.releaseDate ?? "9999";
+  const placed = cards.filter((c) => c.seriesPart);
+  if (placed.length < 2) return [...cards].sort((x, y) => date(x).localeCompare(date(y)));
+  const rank = (c: BookCard) => (c.seriesPart!.kind === "main" ? 0 : c.seriesPart!.position != null ? 1 : 2);
+  return placed.sort((x, y) => rank(x) - rank(y)
+    || (x.seriesPart!.position ?? 0) - (y.seriesPart!.position ?? 0)
+    || date(x).localeCompare(date(y)));
 }
 
 /**

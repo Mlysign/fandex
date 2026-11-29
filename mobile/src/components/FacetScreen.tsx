@@ -355,9 +355,13 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
     // The provider's copy of a title the device holds is dropped, but its credit
     // is kept: the device knows "Cast", TMDB knows "as Tony Stark".
     const twins = titleIndex(more.cards.filter((c) => c.role));
+    // Likewise its place in a series, which only the provider's card says (lib/seriesParts.ts).
+    const placed = titleIndex(more.cards.filter((c) => c.part));
     const credited = own.map((c) => {
       const r = twins.find(c)?.role;
-      return r && r !== c.role ? { ...c, role: r } : c;
+      const part = placed.find(c)?.part;
+      const withRole = r && r !== c.role ? { ...c, role: r } : c;
+      return part ? { ...withRole, part } : withRole;
     });
     return [...credited, ...more.cards.filter((c) => !held.has(c))];
   }, [found, more]);
@@ -404,9 +408,11 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
       // series is its IGDB collection, which a provider card does not carry: the grid.
       // Open Library's series search is loose (box sets, books ABOUT Harry Potter), so one
       // of its books joins only when the Worker holds it: the real ones are in the catalog,
-      // the box sets are not. The device's copy may not have them all yet.
+      // the box sets are not. The device's copy may not have them all yet. Since 2026-11-29
+      // a book Hardcover placed in the series joins too, held or not: the Worker's answer
+      // keeps only those once Hardcover has placed two.
       seriesOf: (c) => (c.id && found.seriesKeys.get(c.id))
-        || (c.type !== 'game' && (c.source === 'tmdb' || c.id) ? undefined : []),
+        || (c.type !== 'game' && (c.source === 'tmdb' || c.id || c.part) ? undefined : []),
       franchiseKey: key, franchiseLabel: found.label || key,
     });
   }, [kind, found, sorted, key]);

@@ -31,7 +31,7 @@ import { httpFetch, BROWSE_BUDGET_MS } from "@/lib/http";
 import { editionsInLanguages, editionTitlesByLanguage, ENGLISH_ONLY, isPieceOfBook, type BookCard } from "@/lib/sources/bookPure";
 import { iso1FromMarc } from "@/lib/titles";
 import {
-  DEFAULT_COVER_ORIGIN, isbnList, isWholeHardcoverBook, parseHardcoverBook, pickHardcoverBook, searchDocuments,
+  DEFAULT_COVER_ORIGIN, isbnList, isWholeHardcoverBook, parseHardcoverBook, pickHardcoverBook, pickSeriesMembers, searchDocuments,
   type HardcoverBook, type HardcoverMatchWant,
 } from "@/lib/sources/hardcoverPure";
 
@@ -315,13 +315,28 @@ export async function findHardcoverBook(
   return pickHardcoverBook(docs.map((d) => (d?.is_partial_book === true ? null : parseHardcoverBook(d, origin))), want, false);
 }
 
+/** How many requests `seriesHardcover` makes: find the series, read its places, read the chosen books. */
+export const SERIES_HARDCOVER_REQUESTS = 3;
+
 /**
- * A series' books in order (the franchise rail of a book page). Two requests:
- * the series is found by search, since a name filter needs `_ilike`, which the
- * API disables, and `_eq` would miss "the" and a capital. The exact spelling
- * wins when one of the hits has it; otherwise the first hit does.
+ * A series' books in order, each with its place (`seriesPart`): the numbered
+ * parts first, then the novellas and stories between them, then what has no
+ * place. The franchise rail of a book page.
+ *
+ * Three requests. The series is found by search, since a name filter needs
+ * `_ilike`, which the API disables, and `_eq` would miss "the" and a capital;
+ * the exact spelling wins when one of the hits has it, otherwise the first hit
+ * does. Then the series' rows with a few light fields, ALL of them, and only
+ * then the full fields of the books chosen.
+ *
+ * ⚠️ Until 2026-11-29 one query asked forty rows with every field. A series
+ * lists each translation as a row of its own (The Mistborn Saga: 60 rows
+ * before book 4, twenty of them copies of The Final Empire), so the forty
+ * ended at book 3 and the rail showed two books of ten. Duplicates Hardcover
+ * marks itself (`canonical_id`) are now left out by the query, and the choice
+ * is made over the whole series before anything is cut.
  */
-export async function seriesHardcover(series: string, limit = 40, accepted: readonly string[] = ENGLISH_ONLY): Promise<BookCard[]> {
+export async function seriesHardcover(series: string, limit = 60, accepted: readonly string[] = ENGLISH_ONLY): Promise<BookCard[]> {
   const s = series.trim().slice(0, 100);
   if (s.length < 2) return [];
   const found = await graphql(
@@ -333,25 +348,31 @@ export async function seriesHardcover(series: string, limit = 40, accepted: read
   const exact = docs.find((d) => typeof d?.name === "string" && fold(d.name) === fold(s));
   const pick = exact ?? docs[0];
   if (!pick) return [];
-  const data = await graphql(
-    `query ($id: Int!, $n: Int!) { series(where: {id: {_eq: $id}}, limit: 1) { name book_series(order_by: {position: asc}, limit: $n) { position book { ${LIST_FIELDS} } } } }`,
-    { id: Number(pick.id), n: Math.min(60, Math.max(limit, 1)) },
-    BROWSE_BUDGET_MS,
-  );
   // One book per position. A translation, a limited edition or a box set is
   // filed at the SAME position as the book it is a copy of (twelve members at
   // positions 0.6 to 1.1 for the Kingkiller Chronicle, probed 2026-10-17); the
   // edition count tells them apart: 108 for The Name of the Wind, 1 for each
-  // translation. The map keeps position order, which the query sorted.
-  const best = new Map<string, HardcoverBook>();
-  for (const r of (data?.series?.[0]?.book_series ?? []) as any[]) {
-    const b = listable(r?.book, accepted);
-    if (!b) continue;
-    const key = typeof r?.position === "number" ? `pos:${r.position}` : `id:${b.id}`;
-    const held = best.get(key);
-    if (!held || (b.editionsCount ?? 0) > (held.editionsCount ?? 0)) best.set(key, b);
+  // translation (`pickSeriesMembers`).
+  const places = await graphql(
+    `query ($id: Int!) { series(where: {id: {_eq: $id}}, limit: 1) { name book_series(where: {book: {canonical_id: {_is_null: true}, book_status_id: {_in: [1, 2]}}}, order_by: [{position: asc_nulls_last}, {book: {editions_count: desc_nulls_last}}], limit: 300) { position details book { id title editions_count compilation is_partial_book canonical_id book_category_id image { url } } } } }`,
+    { id: Number(pick.id) },
+    BROWSE_BUDGET_MS,
+  );
+  const rows = ((places?.series?.[0]?.book_series ?? []) as any[]).filter((r) => !isPieceOfBook(r?.book?.title));
+  const members = pickSeriesMembers(rows, Math.min(60, Math.max(limit, 1)));
+  if (!members.length) return [];
+  const data = await graphql(
+    `query ($ids: [Int!]!) { books(where: {id: {_in: $ids}}, limit: ${members.length}) { ${LIST_FIELDS} } }`,
+    { ids: members.map((m) => m.id) },
+    BROWSE_BUDGET_MS,
+  );
+  const byId = new Map<number, any>(((data?.books ?? []) as any[]).map((b) => [Number(b?.id), b]));
+  const out: BookCard[] = [];
+  for (const m of members) {
+    const b = listable(byId.get(m.id), accepted);
+    if (b) out.push({ ...hardcoverCard(b), seriesPart: m.part });
   }
-  return [...best.values()].map(hardcoverCard).slice(0, limit);
+  return out;
 }
 
 /**

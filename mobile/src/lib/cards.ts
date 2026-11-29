@@ -14,6 +14,7 @@ import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import type { CatalogRow } from '~/lib/db';
 import type { ScoreBand, ScoreFacet } from '~/lib/fandexScore';
 import type { RecLevel } from '~/lib/recommend';
+import type { CardPart } from '~/lib/seriesParts';
 import { providerLinks } from '~/lib/titleIdentity';
 import { rateItem, setWishlist, type ActionTarget } from '~/lib/itemActions';
 import { askForReviewOnce } from '~/lib/ratePrompt';
@@ -68,6 +69,8 @@ export interface CardItem {
   addon?: boolean;
   /** A later season of a show you are caught up on (lib/seasonPremieres.ts): the card is the season's premiere, not the show. */
   season?: number;
+  /** In a franchise's rail or on its page: which part of its series this is (lib/seriesParts.ts). Printed in the type chip. */
+  part?: CardPart;
 }
 
 /**

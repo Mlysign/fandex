@@ -352,6 +352,18 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
 - **Episode tracking does not need Trakt** (Nils, same day). A device without Trakt saves a tick to Fandex alone (source `local`) and works out what is next from TMDB's `/tv/{id}`; the next Trakt sync on a device that has Trakt sends those ticks there. TMDB keeps no record of watched episodes, so there is nothing to sync with TMDB.
 - **Home's rails follow the same season rule** (same day). Upcoming always carries the new seasons you are waiting for over the next three months, up to 7 of its 15, the popular titles filling the rest. Recommended counts one as still to come, scored from the show's full facets, and carries it only on a strong match, though the show is in your library. Popular right now labels a trending show "Season n" while its new season is out or due; it cannot make a show trend.
 
+### Added 2026-11-29, a franchise's rail is in order and says each title's part (0.3.75, Nils)
+
+- **"More from" reads in order: the numbered parts, then what sits between them, then the rest
+  oldest first.** This replaces newest first (2026-08-23) and "Both stand" (2026-10-18). Nils:
+  the entries were "in a seemingly random order", with nothing saying which part comes first.
+- **A card says its part in the type chip**, where a new season says "Season 3": "Part 2",
+  "Novella", "Short story", "Collection", "Side story", "Spin-off". The place was already his
+  (C2, 2026-11-07); the wording is mine and his to change.
+- **Only what a provider states is printed.** A book's place is Hardcover's. A film's number is
+  its place in its TMDB collection by RELEASE date, so Star Wars (1977) is part 1 and The
+  Phantom Menace part 4. A game gets no number: IGDB states no order.
+
 ### Added 2026-11-29, the label is built for facets (0.3.68, docs/fandex-score.md §3.7.2)
 
 - **Insights is Nils's Version B and a facet's page his Version A** (Miro, "Insights mockups" and "Facet Page Mockups"): one facet list on four tabs with Completion, Rating and Recommendation, and on a facet's page two circles (completion, your average), no number tiles, and the medallion with its sentence. Signed out, and on the website's static page, a facet's page keeps its tiles.

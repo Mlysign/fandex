@@ -17,6 +17,7 @@
 
 import { ipDisplayLabel, ipKey } from '@/lib/facets';
 import type { CardItem } from '~/lib/cards';
+import { orderByPart } from '~/lib/seriesParts';
 
 /** Fewer titles than this is not a series. The item page's series rail starts at three too. */
 export const SERIES_MIN = 3;
@@ -39,14 +40,6 @@ export function seriesOfFacet(f: { key: string; label: string; series?: string[]
   if (!Array.isArray(f.series)) return [{ key: f.key, label: f.label }];
   return f.series.map((name) => ({ key: ipKey(name), label: name })).filter((s) => !!s.key);
 }
-
-const oldestFirst = (a: CardItem, b: CardItem) => {
-  const da = a.releaseDate; const db = b.releaseDate;
-  if (!da && !db) return a.title.localeCompare(b.title);
-  if (!da) return 1;
-  if (!db) return -1;
-  return da.localeCompare(db);
-};
 
 /**
  * Which cards make a series, and which are left for the grid.
@@ -100,15 +93,16 @@ export function splitSeries(input: {
     // Counted toward here is not kept here: a card in two series went to the bigger one.
     if (list.length < SERIES_MIN) continue;
     const type = g.slice(g.lastIndexOf('|') + 1);
-    series.push({ id: g, label: `${labels.get(g)} ${PLURAL[type] ?? type}`, items: [...list].sort(oldestFirst) });
+    // In the order a series is read: its numbered parts, then what sits between them, then the rest oldest first.
+    series.push({ id: g, label: `${labels.get(g)} ${PLURAL[type] ?? type}`, items: orderByPart(list) });
   }
   const grouped = new Set(series.flatMap((s) => s.items));
   // The grid keeps the order it was given: the page's sort.
   const rest = cards.filter((c) => !grouped.has(c));
   if (series.length === 1 && !rest.length) return { series: [], rest: cards };
 
-  // The series that started first comes first.
-  const start = (s: Series) => s.items[0]?.releaseDate?.slice(0, 4) ?? '9999';
+  // The series that started first comes first. Its oldest title, which a series in part order need not open with.
+  const start = (s: Series) => s.items.map((c) => c.releaseDate?.slice(0, 4)).filter((y): y is string => !!y).sort()[0] ?? '9999';
   const medium = (s: Series) => MEDIA_ORDER.indexOf(s.items[0]?.type ?? '');
   series.sort((a, b) => start(a).localeCompare(start(b)) || medium(a) - medium(b));
   return { series, rest };

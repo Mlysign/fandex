@@ -16,6 +16,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.75',
+    date: '2026-11-29',
+    lines: [
+      'A series now reads in order. On a title\'s page, "More from" starts with part 1, 2, 3, and each card says which part it is.',
+      'Novellas, short stories and spin-offs are labelled as such, and a line under the heading says which part you are looking at.',
+      'A book series is complete now: Mistborn shows all seven books, where it showed two.',
+    ],
+  },
+  {
     version: '0.3.74',
     date: '2026-11-29',
     lines: [

@@ -77,6 +77,10 @@ export function CardFace({ item, match, link, bar, style, dateText, explain }: {
   // type chip, never as a line under the poster: that made the card taller
   // than its neighbours and broke the grid's rows.
   const season = item.season ? `Season ${item.season}` : item.role && /^Season \d+$/.test(item.role) ? item.role : null;
+  // In a franchise's rail the same place says which part of its series the title is: "Part 2",
+  // "Novella", "Spin-off" (lib/seriesParts.ts, 2026-11-29). A card prints no title, so without
+  // it nothing on the card says which comes first.
+  const chipNote = season ?? item.part?.label ?? null;
   const sealWidth = match ? recIconWidth(match.level ?? null, CARD_SEAL) : 0;
   // The seal's lower half hangs into the card's body: the lines there end before it.
   const sealRoom = match ? { marginRight: SEAL_CENTRE + sealWidth / 2 + 6 - cardStyles.body.paddingHorizontal } : null;
@@ -91,7 +95,7 @@ export function CardFace({ item, match, link, bar, style, dateText, explain }: {
         onHoverIn={() => { setHovered(true); explain?.hover(true, placeOf()); }}
         onHoverOut={() => { setHovered(false); explain?.hover(false); }}
         accessibilityRole="link"
-        accessibilityLabel={`${item.title}, view details`}>
+        accessibilityLabel={`${item.title}${item.part ? `, ${item.part.label}` : ''}, view details`}>
         <View style={cardStyles.poster}>
           {item.posterUrl && !imgFailed ? (
             <Img uri={item.posterUrl} width={200} alt={item.title} style={cardStyles.fill} onError={() => setImgFailed(true)} />
@@ -108,10 +112,10 @@ export function CardFace({ item, match, link, bar, style, dateText, explain }: {
           <View style={cardStyles.typeChip}>
             {TypeGlyph ? <TypeGlyph size={11} color={color.media[item.type] ?? color.textSecondary} strokeWidth={2.2} /> : null}
             <Text style={[type.micro, { color: color.textPrimary }]}>{(TYPE_LABEL[item.type] ?? item.type).toLowerCase()}</Text>
-            {season ? (
+            {chipNote ? (
               <>
                 <View style={cardStyles.chipRule} />
-                <Text style={[type.micro, { color: color.textPrimary }]}>{season}</Text>
+                <Text style={[type.micro, { color: color.textPrimary }]}>{chipNote}</Text>
               </>
             ) : null}
           </View>

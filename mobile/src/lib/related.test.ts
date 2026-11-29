@@ -85,7 +85,7 @@ describe('the two rails', () => {
   it('puts the franchise in one rail and leaves it out of the other', () => {
     const picked = pickRelated({ id: 'alien', facets: alien.facets, index, vectors, tax });
     // The key is what See all opens: /franchise/alien.
-    expect(picked.franchise).toEqual({ key: 'alien', label: 'Alien', ids: ['aliens'] });
+    expect(picked.franchise).toEqual({ key: 'alien', label: 'Alien', ids: ['aliens'], loose: [] });
     expect(picked.similar).not.toContain('aliens');
     expect(picked.similar).not.toContain('alien');
   });
@@ -235,9 +235,25 @@ describe('the two rails', () => {
     const idx = indexFacets(ROWS, bundled);
     const v = new Map(['alien', 'aliens', 'prometheus'].map((id, i) => [id, vector(id, { releaseDate: `201${i}-01-01` })]));
     const picked = pickRelated({ id: 'alien', facets: alien.facets, index: idx, vectors: v, tax: bundled });
-    // Newest first.
-    expect(picked.franchise?.ids).toEqual(['prometheus', 'aliens']);
+    // Oldest first since 2026-11-29: a rail is read in order, and a card prints no title.
+    expect(picked.franchise?.ids).toEqual(['aliens', 'prometheus']);
     expect(picked.similar).not.toContain('prometheus');
+  });
+
+  it('names the titles a franchise holds only because they were attached by hand (2026-11-29)', () => {
+    // Rogue One carries no franchise of its own at TMDB: it is in Star Wars through an override.
+    const ip = { kind: 'ip' as const, role: 'ip', key: 'star wars', label: 'Star Wars Collection' };
+    const rows = [
+      { id: 'a new hope', type: 'movie', facets: [ip] },
+      { id: 'empire', type: 'movie', facets: [ip] },
+      { id: 'rogue one', type: 'movie', facets: [] },
+    ];
+    const tax = taxonomy({ itemIpOverrides: [{ mediaItemId: 'rogue one', ipKey: 'star wars', label: 'Star Wars', mode: 'add', source: 'admin' }] });
+    const idx = indexFacets(rows, tax);
+    const v = new Map(rows.map((r, i) => [r.id, vector(r.id, { releaseDate: `19${77 + i}-01-01` })]));
+    const picked = pickRelated({ id: 'a new hope', facets: resolveFacets(rows[0].facets, rows[0].id, tax), rawFacets: rows[0].facets, index: idx, vectors: v, tax });
+    expect(picked.franchise?.ids).toEqual(['empire', 'rogue one']);
+    expect(picked.franchise?.loose).toEqual(['rogue one']);
   });
 });
 

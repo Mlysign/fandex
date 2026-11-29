@@ -5,10 +5,12 @@
 // one goes through the Worker's /v1/resolve, which is what turns a provider id
 // into a Fandex item.
 
+import { ipDisplayLabel } from '@/lib/facets';
 import { tmdbGenreNames } from '@/lib/tmdbGenres';
 import { titleLanguagesFor } from '@/lib/titles';
 import { TMDB_API_KEY, tmdbConfigured } from '~/lib/config';
 import type { MediaType } from '~/lib/api';
+import { releaseOrderNumbers } from '~/lib/seriesParts';
 
 export interface ProviderCard {
   source: 'tmdb' | 'igdb' | 'openlibrary' | 'hardcover' | 'bgg';
@@ -238,14 +240,40 @@ export async function tmdbTrending(type: 'movie' | 'show', page: number, signal?
     }));
 }
 
-const collectionCache = new Map<string, Promise<{ name: string; parts: ProviderCard[] } | null>>();
+/** A collection's film, with its number in the collection by release date when that is known (lib/seriesParts.ts). */
+export type CollectionPart = ProviderCard & { number?: number };
+
+export interface TmdbCollection {
+  name: string;
+  /** The collection's films with a poster, the asking film left out. */
+  parts: CollectionPart[];
+  /** The asking film's own number in the collection, when it is in it and dated. */
+  ownNumber: number | null;
+}
+
+const collectionCache = new Map<string, Promise<TmdbCollection | null>>();
+
+/** A TMDB collection answer as its films, numbered by release date over ALL of them, the asking film included. */
+function collectionOf(c: any, name: string, ownId: string | null): TmdbCollection {
+  const all = ((c?.parts ?? []) as any[]).filter((p) => p?.id);
+  const numbers = releaseOrderNumbers(all.map((p) => ({ sourceId: String(p.id), releaseDate: p.release_date || null })));
+  const parts = all
+    .filter((p) => String(p.id) !== ownId && p.poster_path)
+    .map((p): CollectionPart => ({
+      source: 'tmdb', sourceId: String(p.id), type: 'movie', title: p.title ?? 'Untitled',
+      releaseDate: p.release_date || null, posterUrl: `https://image.tmdb.org/t/p/w342${p.poster_path}`,
+      votes: typeof p.vote_count === 'number' ? p.vote_count : 0,
+      ...(numbers.has(String(p.id)) ? { number: numbers.get(String(p.id)) } : {}),
+    }));
+  return { name: String(c?.name ?? name), parts, ownNumber: (ownId && numbers.get(ownId)) || null };
+}
 
 /**
  * The other films in a film's TMDB collection: what a franchise holds that the
  * catalog may not (the site kept these in franchise_members, which is not in
  * D1). Two calls, made once per film per session. Null when it is in none.
  */
-export function tmdbCollectionFor(tmdbMovieId: string): Promise<{ name: string; parts: ProviderCard[] } | null> {
+export function tmdbCollectionFor(tmdbMovieId: string): Promise<TmdbCollection | null> {
   if (!tmdbConfigured()) return Promise.resolve(null);
   let hit = collectionCache.get(tmdbMovieId);
   if (!hit) {
@@ -255,16 +283,36 @@ export function tmdbCollectionFor(tmdbMovieId: string): Promise<{ name: string; 
       if (typeof id !== 'number') return null;
       const c = await fetch(`${BASE}/collection/${id}?api_key=${TMDB_API_KEY}`).then((r) => (r.ok ? r.json() : null));
       if (!c) return null;
-      const parts = ((c.parts ?? []) as any[])
-        .filter((p) => p?.id && String(p.id) !== tmdbMovieId && p.poster_path)
-        .map((p): ProviderCard => ({
-          source: 'tmdb', sourceId: String(p.id), type: 'movie', title: p.title ?? 'Untitled',
-          releaseDate: p.release_date || null, posterUrl: `https://image.tmdb.org/t/p/w342${p.poster_path}`,
-          votes: typeof p.vote_count === 'number' ? p.vote_count : 0,
-        }));
-      return { name: String(c.name ?? movie.belongs_to_collection.name ?? ''), parts };
+      return collectionOf(c, String(movie.belongs_to_collection.name ?? ''), tmdbMovieId);
     })().catch(() => null);
     collectionCache.set(tmdbMovieId, hit);
+  }
+  return hit;
+}
+
+const plainName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * The TMDB collection named like a franchise ("Star Wars Collection" for
+ * "Star Wars"), for a film that is in the franchise and in no collection of
+ * its own: Rogue One's page still shows the nine numbered films (2026-11-29).
+ * Two calls, once per name per session. Null when there is none of that name.
+ */
+export function tmdbCollectionNamed(franchise: string): Promise<TmdbCollection | null> {
+  const want = plainName(franchise);
+  if (!tmdbConfigured() || !want) return Promise.resolve(null);
+  const key = `name:${want}`;
+  let hit = collectionCache.get(key);
+  if (!hit) {
+    hit = (async () => {
+      const found = await fetch(`${BASE}/search/collection?query=${encodeURIComponent(franchise)}&api_key=${TMDB_API_KEY}`).then((r) => (r.ok ? r.json() : null));
+      // The provider's suffix peeled, as the franchise's key is made: only the exact name counts here.
+      const pick = ((found?.results ?? []) as any[]).find((c) => plainName(ipDisplayLabel(String(c?.name ?? ''))) === want);
+      if (!pick?.id) return null;
+      const c = await fetch(`${BASE}/collection/${pick.id}?api_key=${TMDB_API_KEY}`).then((r) => (r.ok ? r.json() : null));
+      return c ? collectionOf(c, String(pick.name ?? ''), null) : null;
+    })().catch(() => null);
+    collectionCache.set(key, hit);
   }
   return hit;
 }

@@ -22,6 +22,7 @@ import { useToast } from '~/components/Toast';
 import { LegalLinks, SITE_URL } from '~/components/LegalLinks';
 import { Screen, StateBlock, T } from '~/components/ui';
 import { useSQLiteContext } from 'expo-sqlite';
+import { ipKey } from '@/lib/facets';
 import { keyToSlug } from '@/lib/facetUrl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toggled } from '~/lib/a11y';
@@ -41,7 +42,8 @@ import { dropItemPrerender } from '~/lib/prerender';
 import { relatedRails, type RelatedRails } from '~/lib/related';
 import { useScores } from '~/lib/ScoreProvider';
 import { titleIndex } from '~/lib/titleIdentity';
-import { tmdbCollectionFor } from '~/lib/tmdb';
+import { bookPart, numberedPart, orderByPart, ownPartNote, SPIN_OFF, type CardPart } from '~/lib/seriesParts';
+import { tmdbCollectionFor, tmdbCollectionNamed } from '~/lib/tmdb';
 import { count as countUsage } from '~/lib/usageCounts';
 import { TraktAuthError, traktSignInMessage } from '~/lib/trakt';
 import { color, font, radius, space } from '~/theme';
@@ -94,21 +96,36 @@ function Related({ itemId, facets, tmdbMovieId, igdbId, bookSeries }: {
         const have = titleIndex(r.franchise?.items ?? []);
         let label = r.franchise?.label ?? null;
         let parts: CardItem[] = [];
+        // Which part of its series this title is, and whether a film beside the numbered ones is a spin-off (lib/seriesParts.ts).
+        let own: CardPart | undefined;
+        let spinOffs = false;
         if (tmdbMovieId) {
-          const collection = await tmdbCollectionFor(tmdbMovieId);
+          let collection = await tmdbCollectionFor(tmdbMovieId);
+          if (collection) own = collection.ownNumber ? numberedPart(collection.ownNumber) : undefined;
+          // A film in no collection of its own (Rogue One) still shows its franchise's numbered films.
+          else if (label) collection = await tmdbCollectionNamed(label);
           label ??= collection?.name ?? null;
+          // The numbered films are the franchise's own series, so a film attached beside them by hand is a spin-off.
+          // Not inside a bundle: The Dark Knight's three films number themselves, and say nothing about another Batman film.
+          spinOffs = !!collection && !!r.franchise?.key && ipKey(collection.name) === r.franchise.key;
+          if (spinOffs && !own && !facets.some((f) => f.kind === 'ip')) own = SPIN_OFF;
           parts = (collection?.parts ?? []).map((p) => ({
             key: `tmdb:movie:${p.sourceId}`, id: null, source: 'tmdb', sourceId: p.sourceId, type: 'movie', title: p.title,
             releaseDate: p.releaseDate, posterUrl: p.posterUrl, communityScore: null, communityVotes: p.votes,
+            ...(p.number ? { part: numberedPart(p.number) } : {}),
           }));
         } else if (bookSeries) {
           label ??= bookSeries;
           const books = await api.facetBooks('franchise', bookSeries, region).then((b) => b.results, () => []);
-          parts = books.map((b) => ({
-            // The card's own source: a series member only Hardcover lists opens by its Hardcover id.
-            key: `${b.source}:book:${b.sourceId}`, id: null, source: b.source, sourceId: b.sourceId, type: 'book', title: b.title,
-            releaseDate: b.releaseDate, posterUrl: b.posterUrl, communityScore: b.rating, communityVotes: b.votes,
-          }));
+          parts = books.map((b) => {
+            const part = bookPart(b.seriesPart);
+            return {
+              // The card's own source: a series member only Hardcover lists opens by its Hardcover id.
+              key: `${b.source}:book:${b.sourceId}`, id: null, source: b.source, sourceId: b.sourceId, type: 'book' as const, title: b.title,
+              releaseDate: b.releaseDate, posterUrl: b.posterUrl, communityScore: b.rating, communityVotes: b.votes,
+              ...(part ? { part } : {}),
+            };
+          });
         } else if (igdbId) {
           const ip = label ?? facets.find((f) => f.kind === 'ip')?.label ?? null;
           label ??= ip;
@@ -120,15 +137,30 @@ function Related({ itemId, facets, tmdbMovieId, igdbId, bookSeries }: {
         }
         if (!live) return;
         const extra = label ? parts.filter((p) => !have.has(p)) : [];
-        if (!label || !extra.length) { setRails(r); return; }
+        if (!label) { setRails(r); return; }
         // A part Fandex holds outside the device's copy is scored from Fandex's facets, as its page is.
-        await holdCards(extra, (ids) => catalogHas(db, ids));
+        if (extra.length) await holdCards(extra, (ids) => catalogHas(db, ids));
         if (!live) return;
+        // A held card takes its place from the provider's card of the same title; a film attached by hand is a spin-off.
+        const placed = titleIndex(parts.filter((p) => p.part));
+        const loose = new Set(r.franchise?.loose ?? []);
+        const mark = (c: CardItem): CardItem => {
+          const part = placed.find(c)?.part ?? (spinOffs && c.type === 'movie' && c.id && loose.has(c.id) ? SPIN_OFF : undefined);
+          return part ? { ...c, part } : c;
+        };
+        // A book's own place is on the series' card of it, which the lookup has just named.
+        own ??= extra.find((c) => c.id === itemId)?.part;
         // The page's own title is never in its franchise rail, held or not.
         // A part the lookup named is dropped when the rail already holds that id under another name or year.
-        const items = [...(r.franchise?.items ?? []), ...extra.filter((c) => c.id !== itemId && !have.has(c))]
-          .sort((a, b) => ((b.releaseDate ?? '') < (a.releaseDate ?? '') ? -1 : 1)); // newest first, as the rail is
-        setRails({ ...r, franchise: { key: r.franchise?.key ?? null, label, items } });
+        // The numbered parts first, then what sits between them, then the rest oldest first (2026-11-29).
+        const items = orderByPart([...(r.franchise?.items ?? []).map(mark), ...extra.filter((c) => c.id !== itemId && !have.has(c))]);
+        const series = r.series ? { ...r.series, items: orderByPart(r.series.items.map(mark)) } : null;
+        setRails({
+          ...r,
+          // Every one of its titles a placed part: the franchise rail opens with exactly these, in the same order.
+          series: series && series.items.every((c) => c.part) ? null : series,
+          franchise: items.length ? { key: r.franchise?.key ?? null, label, items, loose: r.franchise?.loose, note: ownPartNote(own) } : null,
+        });
       })
       .catch((e: unknown) => console.warn('related_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e)));
     return () => { live = false; };
@@ -142,7 +174,7 @@ function Related({ itemId, facets, tmdbMovieId, igdbId, bookSeries }: {
       {/* See all opens the franchise's page, split into its series (Nils, 2026-10-18). */}
       {rails.franchise?.items.length ? (
         <CardRail
-          title={`More from ${rails.franchise.label}`} items={rails.franchise.items}
+          title={`More from ${rails.franchise.label}`} items={rails.franchise.items} note={rails.franchise.note}
           seeAllHref={rails.franchise.key ? `/franchise/${keyToSlug(rails.franchise.key)}` : undefined}
         />
       ) : null}

@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   findHardcoverBook, getHardcoverBook, hardcoverCard, hardcoverConfigured, hardcoverCoverPath, hardcoverDate, hardcoverMoods,
-  HardcoverNotConfigured, hardcoverTags, isbn13, isSameHardcoverBook, parseHardcoverBook, pickHardcoverBook, type HardcoverBook, searchDocuments, SEARCH_HARDCOVER_REQUESTS, searchHardcover, seriesHardcover, setHardcoverEnv, upcomingHardcover,
+  HardcoverNotConfigured, hardcoverSeriesPart, hardcoverTags, isbn13, isSameHardcoverBook, isSeriesBoxSet, parseHardcoverBook, pickHardcoverBook, pickSeriesMembers, type HardcoverBook, searchDocuments, SEARCH_HARDCOVER_REQUESTS, searchHardcover, SERIES_HARDCOVER_REQUESTS, seriesHardcover, setHardcoverEnv, upcomingHardcover,
 } from "@/lib/sources/hardcover";
-import { bookIdentityKey, mergeBookCards, stripIsbns } from "@/lib/sources/bookPure";
+import { bookIdentityKey, editionTitlesByLanguage, mergeBookCards, orderSeriesCards, stripIsbns } from "@/lib/sources/bookPure";
 import { bookCard, openLibraryWorkByIsbn } from "@/lib/sources/openlibrary";
 import { __resetBreakers } from "@/lib/http";
 import { extractFacets } from "@/lib/facets";
@@ -173,6 +173,8 @@ describe("a Hardcover record", () => {
     expect(hardcoverCoverPath("https://assets.hardcover.app/edition/30399253/4012102f186dc02f51e56a849f8d76c6dd8d2dc9.jpeg")).toBe("edition/30399253/4012102f186dc02f51e56a849f8d76c6dd8d2dc9.jpeg");
     expect(hardcoverCoverPath("https://assets.hardcover.app/edition/31571207/601b0d78-4db6-4573-9927-a3af83802ba2.jpg")).toBe("edition/31571207/601b0d78-4db6-4573-9927-a3af83802ba2.jpg");
     expect(hardcoverCoverPath("https://assets.hardcover.app/books/1/291303-L.jpg")).toBe("books/1/291303-L.jpg");
+    // The Hero of Ages' cover on 2026-11-29: a folder the rule did not know, so the book had "no cover" and no card.
+    expect(hardcoverCoverPath("https://assets.hardcover.app/book_mappings/7332415/e3dcf34cb6632d5de4f946fbbd5d20558f3d69d6.jpeg")).toBe("book_mappings/7332415/e3dcf34cb6632d5de4f946fbbd5d20558f3d69d6.jpeg");
     expect(hardcoverCoverPath("https://assets.hardcover.app/static/logos/hardcover-logo.jpeg")).toBeNull();
     expect(hardcoverCoverPath("https://hardcover.app/books/x/ogimage.png")).toBeNull();
     expect(hardcoverCoverPath("https://assets.hardcover.app/editions/1/../../x.jpg")).toBeNull();
@@ -363,11 +365,83 @@ describe("talking to Hardcover", () => {
         { position: 1.1, book: { ...ROW, id: 5, title: "The Name of the Wind, Book 1", is_partial_book: true } },
         { position: 3, book: ROW },
       ] }] },
+      // The books chosen, asked for in full by id. Hardcover answers in its own order.
+      { books: [ROW, { ...ROW, id: 1, title: "The Name of the Wind", editions_count: 108 }] },
     ]);
     const cards = await seriesHardcover("the kingkiller chronicle");
+    expect(calls).toHaveLength(SERIES_HARDCOVER_REQUESTS);
     expect(body(calls[1]).variables).toMatchObject({ id: 24 });
+    // Duplicates Hardcover marks itself never reach the answer, and the whole series is read before anything is cut.
+    expect(body(calls[1]).query).toContain("canonical_id: {_is_null: true}");
+    expect(body(calls[2]).variables).toEqual({ ids: [1, 426728] });
     // One per position, the one with the most editions; no box set, no part, nothing without a cover.
     expect(cards.map((c) => c.title)).toEqual(["The Name of the Wind", "The Doors of Stone"]);
+    expect(cards.map((c) => c.seriesPart)).toEqual([{ position: 1, kind: "main" }, { position: 3, kind: "main" }]);
+  });
+
+  it("puts a series in reading order: the parts, then what sits between them, then the unplaced (2026-11-29)", () => {
+    const book = (id: number, extra: object = {}) => ({ id, title: `Book ${id}`, editions_count: 50, compilation: false, is_partial_book: false, canonical_id: null, book_category_id: 1, image: ROW.image, ...extra });
+    // The Mistborn Saga as Hardcover listed it on 2026-11-29, cut to what each rule needs.
+    const rows = [
+      { position: 0.5, details: "0.5", book: book(10, { book_category_id: 3 }) },                      // The Eleventh Metal, a short story
+      { position: 1, details: "1", book: book(1, { editions_count: 103 }) },                            // The Final Empire
+      { position: 1, details: "1-3", book: book(11, { compilation: true, book_category_id: 8 }) },      // Mistborn Trilogy, a box set
+      { position: 1, details: "1", book: book(12, { editions_count: 1 }) },                             // a translation filed as a book
+      { position: 1.2, details: "1.2", book: book(13, { is_partial_book: true }) },                     // The Final Empire (2 of 3)
+      { position: 2, details: "2", book: book(2) },
+      { position: 3.5, details: "3.5", book: book(14, { book_category_id: 2 }) },                       // Secret History, a novella
+      { position: 4, details: "4", book: book(4) },
+      { position: 8, details: "8", book: book(8, { image: null }) },                                    // Ghostbloods 1: no cover yet
+      { position: null, details: null, book: book(15, { compilation: true, book_category_id: 8 }) },    // Collected Tales: a book of its own
+      { position: null, details: "1, 8", book: book(16, { compilation: true }) },                       // a bundle named by its details
+      { position: 2, details: "2", book: book(17, { canonical_id: 2 }) },                               // a marked duplicate
+    ];
+    expect(pickSeriesMembers(rows)).toEqual([
+      { id: 1, part: { position: 1, kind: "main" } },
+      { id: 2, part: { position: 2, kind: "main" } },
+      { id: 4, part: { position: 4, kind: "main" } },
+      { id: 10, part: { position: 0.5, kind: "short" } },
+      { id: 14, part: { position: 3.5, kind: "novella" } },
+      { id: 15, part: { position: null, kind: "collection" } },
+    ]);
+    // The cut comes after the order: a long series loses its extras, never a part.
+    expect(pickSeriesMembers(rows, 3).map((m) => m.id)).toEqual([1, 2, 4]);
+    // A whole number is a part whatever the category; a book between two parts is a side story.
+    expect(hardcoverSeriesPart(2, 2)).toEqual({ position: 2, kind: "main" });
+    expect(hardcoverSeriesPart(0.2, 1)).toEqual({ position: 0.2, kind: "side" });
+    expect(hardcoverSeriesPart(0, 1)).toEqual({ position: 0, kind: "side" });
+    expect(hardcoverSeriesPart(null, 1)).toEqual({ position: null, kind: "side" });
+    expect(isSeriesBoxSet({ position: null, details: null, book: { compilation: true } })).toBe(false);
+  });
+
+  it("orders a series' merged cards and drops what Hardcover did not place (2026-11-29)", () => {
+    const card = (source: "openlibrary" | "hardcover", sourceId: string, title: string, releaseDate: string, extra: object = {}) =>
+      ({ source, sourceId, type: "book" as const, title, releaseDate, posterUrl: "x", votes: 0, rating: null, popularity: 0, genres: [], authors: ["Brandon Sanderson"], ...extra });
+    const ol = [
+      card("openlibrary", "OL1W", "Mistborn", "2006-07-17", { votes: 165, rating: 85, isbns: ["9780765311788"] }),
+      card("openlibrary", "OL9W", "Fantasy Literature and Christianity", "2018", { authors: ["Weronika Łaszkiewicz"] }),
+    ];
+    const hc = [
+      card("hardcover", "1", "Mistborn: The Final Empire", "2006-07-17", { isbns: ["9780765311788"], seriesPart: { position: 1, kind: "main" } }),
+      card("hardcover", "2", "The Well of Ascension", "2007-08-21", { seriesPart: { position: 2, kind: "main" } }),
+      card("hardcover", "14", "Mistborn: Secret History", "2016-01-26", { seriesPart: { position: 3.5, kind: "novella" } }),
+      card("hardcover", "10", "The Eleventh Metal", "2012-04-10", { seriesPart: { position: 0.5, kind: "short" } }),
+    ];
+    const out = orderSeriesCards(stripIsbns(mergeBookCards(ol, hc)));
+    // Open Library's card is kept for the book both know, and carries Hardcover's place for it.
+    expect(out.map((c) => [c.source, c.title, c.seriesPart?.position])).toEqual([
+      ["openlibrary", "Mistborn", 1], ["hardcover", "The Well of Ascension", 2],
+      ["hardcover", "The Eleventh Metal", 0.5], ["hardcover", "Mistborn: Secret History", 3.5],
+    ]);
+    expect(out[0].rating).toBe(85);
+    // Hardcover placed fewer than two: Open Library's answer as it was, oldest first, nothing dropped.
+    expect(orderSeriesCards(mergeBookCards(ol, [hc[0]])).map((c) => c.sourceId)).toEqual(["OL1W", "OL9W"]);
+  });
+
+  it("never titles a book after a split volume of it (2026-11-29)", () => {
+    expect(editionTitlesByLanguage("Mistborn: The Final Empire", [
+      { title: "The Final Empire, Part 2", language: "English" }, { title: "Kinder des Nebels", language: "German" },
+    ])).toEqual({ ger: "Kinder des Nebels" });
   });
 
   it("lists only a book with a cover: a record without one is a translation, a bundle or a stub", async () => {

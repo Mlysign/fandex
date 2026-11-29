@@ -47,6 +47,12 @@ export interface FacetIndex {
    * franchise holds every Harry Potter game (`seriesOfFacet`).
    */
   byRawIp: Map<string, number[]>;
+  /**
+   * Per position: whether a PROVIDER filed the title in a franchise or a series at all. False for
+   * a title that is in a franchise only because it was attached by hand: Rogue One in Star Wars,
+   * which is how a spin-off is told from a part (lib/seriesParts.ts).
+   */
+  filed: boolean[];
   /** Per position: the title's media type, when the row said. */
   types: (string | null)[];
   /** Per position: the crowd's vote count, when the row said. */
@@ -112,7 +118,7 @@ function weighted(facets: ScoreFacet[], tax: Taxonomy): { f: ScoreFacet; id: str
 export function indexFacets(
   rows: { id: string; type?: string; votes?: number; addon?: boolean; facets: ScoreFacet[] }[], tax: Taxonomy, into?: FacetIndex,
 ): FacetIndex {
-  const index = into ?? { size: 0, ids: [], byFacet: new Map<string, number[]>(), byRawIp: new Map<string, number[]>(), types: [], votes: [], addon: [], facetsOf: [], genres: new Set<string>() };
+  const index = into ?? { size: 0, ids: [], byFacet: new Map<string, number[]>(), byRawIp: new Map<string, number[]>(), filed: [], types: [], votes: [], addon: [], facetsOf: [], genres: new Set<string>() };
   for (const r of rows) {
     const at = index.ids.length;
     index.ids.push(r.id);
@@ -120,6 +126,7 @@ export function indexFacets(
     index.votes.push(r.votes ?? 0);
     index.addon.push(!!r.addon);
     const rawIps = new Set<string>();
+    index.filed.push(r.facets.some((f) => f.kind === 'ip' && !!f.key));
     for (const f of r.facets) {
       if (f.kind !== 'ip' || !f.key) continue;
       // A game's IGDB collections, where known, in place of its broad franchise (lib/franchiseSeries.ts).
@@ -300,13 +307,21 @@ export function seriesForItem(input: { id: string; type?: string; rawFacets: Sco
  * Which titles go in each rail, as ids. `facets` are the title's facets after
  * the taxonomy; `rawFacets` the same before it, which the series rail reads.
  * `vectors` must hold every id `franchiseCandidateIds` named: the franchise
- * rail is picked by crowd attention and shown newest first, the series rail
- * oldest first, and both are read off the vector.
+ * rail is picked by crowd attention, and both rails are shown oldest first,
+ * read off the vector.
+ *
+ * The franchise rail ran newest first from 2026-08-23 to 2026-11-29. Nils then
+ * asked for it in order: a card prints no title, so a shelf of the newest read
+ * as a random row, and nothing said which title comes first. The page puts the
+ * numbered parts ahead of the rest (lib/seriesParts.ts, `orderByPart`).
  */
 export function pickRelated(input: { id: string; type?: string; facets: ScoreFacet[]; rawFacets?: ScoreFacet[]; index: FacetIndex; vectors: Map<string, ItemVector>; tax: Taxonomy }): {
   series: { label: string; ids: string[] } | null;
-  /** `key` is the franchise's canonical key: its page is `/franchise/{key}`. */
-  franchise: { key: string; label: string; ids: string[] } | null;
+  /**
+   * `key` is the franchise's canonical key: its page is `/franchise/{key}`. `loose` are the ids
+   * among `ids` no provider filed in any franchise: attached by hand (`FacetIndex.filed`).
+   */
+  franchise: { key: string; label: string; ids: string[]; loose: string[] } | null;
   similar: string[];
 } {
   const { id, type, facets, index, vectors, tax } = input;
@@ -326,9 +341,18 @@ export function pickRelated(input: { id: string; type?: string; facets: ScoreFac
     .filter((vid) => !inFranchise.has(vid))
     .slice(0, RAIL_CAP);
 
+  // Oldest first, the undated last: the order `franchiseForItem` gives is the old shelf's, newest first.
+  const inOrder = franchise ? [...franchise.items].sort((a, b) => {
+    if (!a.releaseDate && !b.releaseDate) return a.title.localeCompare(b.title);
+    if (!a.releaseDate) return 1;
+    if (!b.releaseDate) return -1;
+    return a.releaseDate.localeCompare(b.releaseDate) || a.title.localeCompare(b.title);
+  }).map((v) => v.id) : [];
+  const loose = inOrder.filter((vid) => { const i = index.ids.indexOf(vid); return i >= 0 && !index.filed[i]; });
+
   return {
     series,
-    franchise: franchise && franchise.items.length ? { key: franchise.key, label: franchise.label, ids: franchise.items.map((v) => v.id) } : null,
+    franchise: franchise && inOrder.length ? { key: franchise.key, label: franchise.label, ids: inOrder, loose } : null,
     similar: similar.length >= MIN_SIMILAR ? similar : [],
   };
 }
@@ -347,7 +371,7 @@ async function buildIndex(db: SQLiteDatabase, tax: Taxonomy): Promise<FacetIndex
   const rows = await db.getAllAsync<{ id: string; type: string; community_votes: number; addon: number | null; facets: string }>(
     "SELECT id, type, community_votes, json_extract(vector, '$.addon') AS addon, facets FROM catalog",
   );
-  const index: FacetIndex = { size: 0, ids: [], byFacet: new Map(), byRawIp: new Map(), types: [], votes: [], addon: [], facetsOf: [], genres: new Set() };
+  const index: FacetIndex = { size: 0, ids: [], byFacet: new Map(), byRawIp: new Map(), filed: [], types: [], votes: [], addon: [], facetsOf: [], genres: new Set() };
   for (let i = 0; i < rows.length; i += PARSE_CHUNK) {
     indexFacets(rows.slice(i, i + PARSE_CHUNK).map((r) => ({ id: r.id, type: r.type, votes: r.community_votes ?? 0, addon: !!r.addon, facets: parse(r.facets) })), tax, index);
     await new Promise<void>((done) => setTimeout(done, 0));
@@ -388,8 +412,11 @@ const toCard = (r: CatalogRow): CardItem => ({
 export interface RelatedRails {
   /** The provider's own series of this medium ("Harry Potter books"), when it differs from the franchise rail. */
   series: { label: string; items: CardItem[] } | null;
-  /** `key` is null when the rail is a TMDB collection the catalog has no franchise for: no page to open. */
-  franchise: { key: string | null; label: string; items: CardItem[] } | null;
+  /**
+   * `key` is null when the rail is a TMDB collection the catalog has no franchise for: no page to open.
+   * `loose`: the ids in it that were attached to the franchise by hand (`pickRelated`).
+   */
+  franchise: { key: string | null; label: string; items: CardItem[]; loose?: string[]; /** Which part the page's own title is: "This is part 2." */ note?: string } | null;
   similar: CardItem[];
 }
 
@@ -412,7 +439,7 @@ export async function relatedRails(db: SQLiteDatabase, revision: number, tax: Ta
   const cards = (ids: string[]) => ids.map((cid) => rows.get(cid)).filter((r): r is CatalogRow => !!r).map(toCard);
   return {
     series: picked.series ? { label: picked.series.label, items: cards(picked.series.ids) } : null,
-    franchise: picked.franchise ? { key: picked.franchise.key, label: picked.franchise.label, items: cards(picked.franchise.ids) } : null,
+    franchise: picked.franchise ? { key: picked.franchise.key, label: picked.franchise.label, items: cards(picked.franchise.ids), loose: picked.franchise.loose } : null,
     similar: cards(picked.similar),
   };
 }

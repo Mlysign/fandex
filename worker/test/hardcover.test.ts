@@ -163,20 +163,34 @@ describe("search", () => {
     expect(((await res.json()) as any).results.map((r: any) => r.source)).toEqual(["hardcover", "hardcover"]);
   });
 
-  it("puts a series' books in date order with the undated one last, Hardcover's members included", async () => {
+  it("puts a series' books in reading order, each with its place, and leaves out what Hardcover did not place (2026-11-29)", async () => {
+    const wind = HC_ROW({ id: 1, title: "The Name of the Wind", release_date: "2007-03-27", editions: [{ isbn_13: "9780756404079" }] });
+    const regard = HC_ROW({ id: 2, title: "The Slow Regard of Silent Things", release_date: "2014-10-28", book_category_id: 2, editions: [] });
     providers({
-      hardcover: (query, variables) => (query.includes('query_type: "Series"')
+      hardcover: (query) => (query.includes('query_type: "Series"')
         ? { search: { results: { hits: [{ document: { id: "24", name: "The Kingkiller Chronicle" } }] } } }
-        : { series: [{ name: "The Kingkiller Chronicle", book_series: [
-            { position: 1, book: HC_ROW({ id: 1, title: "The Name of the Wind", release_date: "2007-03-27", editions: [{ isbn_13: "9780756404079" }] }) },
-            { position: 3, book: HC_ROW() },
-          ] }] }),
-      openlibrary: () => ({ docs: [OL_DOC()] }),
+        : query.includes("book_series(")
+          // The series' places, by position: the novella at 2.5 sits before the third book.
+          ? { series: [{ name: "The Kingkiller Chronicle", book_series: [
+              { position: 1, details: "1", book: wind },
+              { position: 2.5, details: "2.5", book: regard },
+              { position: 3, details: "3", book: HC_ROW() },
+            ] }] }
+          : { books: [HC_ROW(), regard, wind] }),
+      // Open Library's loose series search: the first book, and a book about the series.
+      openlibrary: () => ({ docs: [OL_DOC(), OL_DOC({ key: "/works/OL999W", title: "A Reader's Guide to Kingkiller", isbn: [], author_name: ["Somebody Else"] })] }),
     });
     const res = await call("/v1/facet/books?kind=franchise&q=The%20Kingkiller%20Chronicle");
     expect(res.status).toBe(200);
     const { results } = (await res.json()) as { results: any[] };
-    expect(results.map((r) => `${r.source}:${r.sourceId}`)).toEqual(["openlibrary:OL8479867W", "hardcover:426728"]);
+    // The parts first, then the novella between them. Open Library's card stands for the book both know.
+    expect(results.map((r) => [`${r.source}:${r.sourceId}`, r.seriesPart])).toEqual([
+      ["openlibrary:OL8479867W", { position: 1, kind: "main" }],
+      ["hardcover:426728", { position: 3, kind: "main" }],
+      ["hardcover:2", { position: 2.5, kind: "novella" }],
+    ]);
+    // Three Hardcover requests, counted before they are made.
+    expect(await count("daily_budget", "kind = 'hardcover' AND n = 3")).toBe(1);
   });
 });
 

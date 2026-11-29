@@ -4,6 +4,7 @@
 import type { ScoringConfigValues } from '@/lib/scoringDefaults';
 import type { ScoreFacet, TaxonomyJson } from '~/lib/fandexScore';
 import { API_URL } from '~/lib/config';
+import type { SeriesPart } from '~/lib/seriesParts';
 
 export class ApiError extends Error {
   /** The parsed error body, for the errors that carry more than a code (a merge needing a decision). */
@@ -224,6 +225,8 @@ export interface ProviderResult {
   rating: number | null;
   /** A book's subjects, a board game's categories. */
   genres?: string[];
+  /** On a series' answer (`/v1/facet/books?kind=franchise`): the book's place in it, from a Worker of 2026-11-29 or later. */
+  seriesPart?: SeriesPart;
 }
 
 export interface GameSearchResult {
