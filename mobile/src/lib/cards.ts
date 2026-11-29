@@ -16,6 +16,7 @@ import type { ScoreBand, ScoreFacet } from '~/lib/fandexScore';
 import type { RecLevel } from '~/lib/recommend';
 import { providerLinks } from '~/lib/titleIdentity';
 import { rateItem, setWishlist, type ActionTarget } from '~/lib/itemActions';
+import { askForReviewOnce } from '~/lib/ratePrompt';
 import { TraktAuthError, traktSignInMessage } from '~/lib/trakt';
 
 /**
@@ -198,7 +199,7 @@ export function useCardActions(onError: (message: string) => void) {
   return {
     signedIn,
     busy,
-    rate: useCallback((item: CardItem, rating: number | null) => run(item, (t) => rateItem(db, t, rating)), [run, db]),
+    rate: useCallback((item: CardItem, rating: number | null) => run(item, (t) => rateItem(db, t, rating).then(() => { if (rating != null) void askForReviewOnce(db); })), [run, db]),
     toggleWishlist: useCallback((item: CardItem, on: boolean) => run(item, (t) => setWishlist(db, t, on)), [run, db]),
   };
 }

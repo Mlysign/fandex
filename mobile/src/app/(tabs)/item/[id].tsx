@@ -35,6 +35,7 @@ import { holdCards } from '~/lib/homeFeed';
 import { setReturnTo } from '~/lib/returnTo';
 import type { ScoreFacet } from '~/lib/fandexScore';
 import { rateItem, removeFromLibrary, setFollow, setHidden, setWishlist, type ActionTarget } from '~/lib/itemActions';
+import { askForReviewOnce } from '~/lib/ratePrompt';
 import { usePageTitle } from '~/lib/pageTitle';
 import { dropItemPrerender } from '~/lib/prerender';
 import { relatedRails, type RelatedRails } from '~/lib/related';
@@ -378,7 +379,7 @@ export default function ItemScreen() {
             // finger lifts; the panel closes once the pop has played. Not dimmed while it
             // saves, or the pop plays at half strength.
             <View style={styles.starsPanel} pointerEvents={busy ? 'none' : 'auto'}>
-              <StarPicker rating={mine.rating} onPick={(n) => act(() => rateItem(db, target, n))} onSettled={() => setPicking(false)} />
+              <StarPicker rating={mine.rating} onPick={(n) => act(() => rateItem(db, target, n).then(() => { if (n != null) void askForReviewOnce(db); }))} onSettled={() => setPicking(false)} />
             </View>
           ) : null}
           {libraryLine}
