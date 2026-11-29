@@ -45,6 +45,13 @@ const TARGETS: Record<ResolveSource, { types: Set<string>; id: RegExp }> = {
   steam: { types: new Set(["game"]), id: /^\d{1,10}$/ },
 };
 const TYPES = new Set<string>(["movie", "show", "game", "book", "boardgame"]);
+
+/**
+ * The sources a stored title can be fetched again from (src/freshness.ts):
+ * every source above but Steam, whose app id is answered by IGDB and stored as
+ * an alias. A source added to `TARGETS` is kept fresh with no other change.
+ */
+export const REFETCH_SOURCES: readonly ResolveSource[] = (Object.keys(TARGETS) as ResolveSource[]).filter((s) => s !== "steam");
 const DEFAULT_DAILY_FETCH_CAP = 2000;
 const TWITCH_TOKEN_KEY = "twitch_app_token";
 
@@ -292,8 +299,12 @@ export function mainGameId(g: any): string | null {
   return Number.isInteger(id) && id > 0 && id !== g.id ? String(id) : null;
 }
 
-/** One provider detail call. Null means the provider answered and has no such title. */
-async function fetchFromProvider(env: Env, source: ResolveSource, type: MediaType, id: string): Promise<SourceItem | null> {
+/**
+ * One provider detail call. Null means the provider answered and has no such
+ * title, or (Hardcover) its day's budget is spent: a refresh treats both as a
+ * failure and keeps the stored copy.
+ */
+export async function fetchFromProvider(env: Env, source: ResolveSource, type: MediaType, id: string): Promise<SourceItem | null> {
   if (source === "tmdb") {
     try {
       if (type === "movie") {

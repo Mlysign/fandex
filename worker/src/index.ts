@@ -56,6 +56,7 @@ import {
 } from "./catalog/read";
 import { LOOKUP_FACETS_MAX, LOOKUP_MAX, lookupRefsJson, parseRefs, resolveItem, useSharedIgdbToken } from "./catalog/resolve";
 import { runFastScheduled, runScheduled } from "./cron";
+import { noteItemViewed } from "./freshness";
 import { baselineJson, FAST_CRON } from "./baseline";
 import { shelves } from "./shelves";
 import { DEFAULT_DAILY_STEAM_CAP, steamLibrary } from "./steam";
@@ -230,6 +231,9 @@ async function route(c: Ctx): Promise<Response> {
     if (b && !d && UUID.test(b)) body = await itemDetailJson(c.env.DB, { id: b.toLowerCase() }, region);
     else if (b && d && !e && TYPES.has(b) && SLUG.test(d)) body = await itemDetailJson(c.env.DB, { type: b, slug: d }, region);
     else return error(400, "bad-request");
+    // After the answer: a copy a month old is queued for a refresh (freshness.ts), so the next visit sees it fresh.
+    const viewed = body ? /^\{"id":"([0-9a-f-]{36})"/.exec(body)?.[1] : null;
+    if (viewed) c.defer(noteItemViewed(c.env, viewed));
     return body ? json(body, 200, CATALOG_CACHE) : error(404, "not-found");
   }
 

@@ -31,6 +31,8 @@ export interface Env {
   ALLOWED_ORIGINS: string;
   /** New catalog rows the Worker may create per UTC day. Optional; catalog/resolve.ts has the default. */
   DAILY_FETCH_CAP?: string;
+  /** Titles a day that opening a page may queue for a refresh (freshness.ts). Default 300. */
+  DAILY_VIEW_REFRESH_CAP?: string;
   /** "1" stops NEW accounts from being created (auth/signin.ts). Existing ones sign in as before. */
   SIGNUPS_OFF?: string;
   /** Counted pageviews allowed per UTC day. Optional; telemetry.ts has the default. */

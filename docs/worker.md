@@ -405,8 +405,25 @@ Each of these is a way the Worker differs from the site, and each has a test.
   so 181 books take most of a day. A failure keeps the stored row and moves the link past the
   cutoff; when none is due the step parks for six hours and costs one kv read a run. Delete
   `ol_refetch_idle` from `kv` to make it look again.
+- **Every source is kept fresh since 2026-11-29** (`src/freshness.ts`, Nils: "I expect that the data
+  is occasionally updated"), for every source `fetchFromProvider` can fetch (`REFETCH_SOURCES`:
+  TMDB, IGDB, Open Library, Hardcover, BGG; a source added to `TARGETS` joins with no other change).
+  Steam, RAWG, Trakt and IMDb links are seed data with no detail fetch and are not refreshed.
+  Three jobs, each capped per run, a failure never moving `last_synced` (three days on `refresh_skip`):
+  **upcoming** (ten-minute trigger, the TMDB refresh's leftover slots): a pool title not out yet or
+  out in the last 30 days, daily from 90 days before its date, once more on the day itself (first in
+  the queue), weekly further out, monthly undated. Its list is collected once a day (`upcoming_set`,
+  12,610 rows read measured) and each run reads only those rows. **The sweep** (every-minute
+  trigger, one fetch a run): every pool link once 90 days old, walked one source at a time in key
+  order, 40 a run (80 rows read measured; a list of sources made the planner read 940), resting six
+  hours after a lap with nothing due. **On view** (`noteItemViewed`, after the item read answers):
+  a link 30 days old is queued (`view_refresh_queue`, 100 at most, `spend('view_refresh')` 300 a
+  day, `DAILY_VIEW_REFRESH_CAP`), and the every-minute trigger fetches one a run; about 10 rows read
+  a view. Priced 2026-11-29 on the live pool: about 180 upcoming links and 12,300 fetchable ones,
+  so about 55 upcoming and 140 sweep fetches a day, under 2,500 row writes. The text below is the
+  TMDB-only upcoming job this replaced.
 - **A pool title that is not out yet is refetched daily when near and weekly when far**
-  (`runUpcomingRefreshStep`). Near is from 30 days after its date to 90 days before it; far is
+  (`runUpcomingRefreshStep`, now in `src/freshness.ts` for every source). Near is from 30 days after its date to 90 days before it; far is
   later than that or undated. Measured 2026-10-10: 63 such titles of 1,674 TMDB links, 11 of them
   near, so about 18 fetches and 55 row writes a day, and one scan of 1,741 rows read when it looks.
   A run fetches two titles at most across both refreshes, the 150-day one first, so 288 a day is

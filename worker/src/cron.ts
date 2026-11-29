@@ -36,6 +36,7 @@ import { rederiveItem, upsertMediaItem } from "./catalog/ingest";
 import { seasonRowsFromTmdb, storeShowSeasons } from "./catalog/seasons";
 import { useSharedIgdbToken } from "./catalog/resolve";
 import { runBaselineStep } from "./baseline";
+import { runSweepStep, runUpcomingRefreshStep, runViewRefreshStep } from "./freshness";
 import { runHardcoverWalkStep } from "./hardcoverWalk";
 import { runOpenLibraryTitlesStep } from "./openLibraryTitles";
 
@@ -294,102 +295,9 @@ export async function runTmdbRefreshStep(env: Env, now = nowSeconds()): Promise<
 }
 
 // ── 3. Titles that are not out yet ──────────────────────────────────────────
-
-/** A title counts as near from this many days after its date… */
-export const UPCOMING_RECENT_DAYS = 30;
-/** …to this many days before it. */
-export const UPCOMING_NEAR_DAYS = 90;
-/** A near title is refetched once its copy is this old. The calendar's months are rebuilt daily too. */
-export const UPCOMING_NEAR_REFRESH_DAYS = 1;
-/** A title further out, or with no date yet, once its copy is this old. */
-export const UPCOMING_FAR_REFRESH_DAYS = 7;
-
-const UPCOMING_IDLE_KEY = "tmdb_upcoming_idle";
-/** How long to stop looking after a scan finds nothing due, or after a fetch fails. */
-const UPCOMING_IDLE_SECONDS = 3600;
-const UPCOMING_SKIP_KEY = "tmdb_upcoming_skip";
-/** A title whose fetch failed is left alone for this long. */
-const UPCOMING_SKIP_SECONDS = 3 * 86_400;
-const UPCOMING_SKIP_MAX = 40;
-
-const isoDay = (seconds: number): string => new Date(seconds * 1000).toISOString().slice(0, 10);
-
-/**
- * Refetch pool titles that are not out yet, or only just. A date TMDB moves is
- * otherwise wrong on every list for up to 150 days: Jumanji: Open World read
- * 2 December for weeks after TMDB had it on the 23rd.
- *
- * `slots` is what the retention refresh above left of the run. That one is a
- * condition of TMDB's terms and this one is freshness, so this never takes a
- * slot from it.
- *
- * Only the pool. A row somebody merely opened is fetched when it is opened,
- * and refreshing those would let anybody browsing the calendar set the size
- * of this job. Only TMDB: IGDB is not refreshed on a timer (see the header).
- *
- * ⚠️ A failed fetch does NOT move `last_synced`, unlike the retention refresh.
- * That column is the age of the stored copy and the six-month cap is counted
- * from it; stamping a 50-day-old copy as fresh to get it out of the way would
- * hide it from the job that keeps the cap. The title goes on a short list in
- * kv instead, and the job stands down for an hour, which is also what stops a
- * TMDB outage from being retried every ten minutes.
- */
-export async function runUpcomingRefreshStep(
-  env: Env,
-  slots: number,
-  now = nowSeconds(),
-): Promise<{ refreshed: number; failed: number }> {
-  if (slots <= 0 || (await kvGet(env.DB, UPCOMING_IDLE_KEY))) return { refreshed: 0, failed: 0 };
-
-  let skip: Record<string, number> = {};
-  try { skip = JSON.parse((await kvGet(env.DB, UPCOMING_SKIP_KEY)) ?? "{}") ?? {}; } catch { skip = {}; }
-  for (const [key, until] of Object.entries(skip)) if (!(until > now)) delete skip[key];
-  const skipped = Object.keys(skip).length;
-
-  // One pass over the TMDB links (about 1,700 rows read on 2026-10-10), which
-  // is why an empty answer parks the job. Oldest copy first.
-  const due = (await all<DueLink>(
-    env.DB,
-    `SELECT l.source_id, l.media_type
-       FROM media_links l JOIN media_items mi ON mi.id = l.media_item_id
-      WHERE l.source = 'tmdb' AND l.media_type IN ('movie', 'show') AND mi.browsed = 0
-        AND (l.release_date IS NULL OR l.release_date = '' OR l.release_date >= ?1)
-        AND l.last_synced < CASE WHEN l.release_date BETWEEN ?1 AND ?2 THEN ?3 ELSE ?4 END
-      ORDER BY l.last_synced LIMIT ?5`,
-    [
-      isoDay(now - UPCOMING_RECENT_DAYS * 86_400), isoDay(now + UPCOMING_NEAR_DAYS * 86_400),
-      now - UPCOMING_NEAR_REFRESH_DAYS * 86_400, now - UPCOMING_FAR_REFRESH_DAYS * 86_400,
-      slots + skipped,
-    ],
-  )).filter((l) => !skip[`${l.media_type}:${l.source_id}`]).slice(0, slots);
-
-  if (!due.length) {
-    await kvSet(env.DB, UPCOMING_IDLE_KEY, "1", UPCOMING_IDLE_SECONDS);
-    return { refreshed: 0, failed: 0 };
-  }
-
-  let refreshed = 0;
-  let failed = 0;
-  for (const link of due) {
-    try {
-      await refetchTmdbLink(env, link);
-      refreshed++;
-    } catch (e) {
-      failed++;
-      skip[`${link.media_type}:${link.source_id}`] = now + UPCOMING_SKIP_SECONDS;
-      console.warn("tmdb_upcoming_refresh_failed", {
-        id: link.source_id, type: link.media_type, error: e instanceof Error ? e.message : String(e),
-      });
-    }
-  }
-  if (failed) {
-    // Keep the entries that expire last if the list is full: the others are nearly due again anyway.
-    const kept = Object.entries(skip).sort((a, b) => b[1] - a[1]).slice(0, UPCOMING_SKIP_MAX);
-    await kvSet(env.DB, UPCOMING_SKIP_KEY, JSON.stringify(Object.fromEntries(kept)));
-    await kvSet(env.DB, UPCOMING_IDLE_KEY, "1", UPCOMING_IDLE_SECONDS);
-  }
-  return { refreshed, failed };
-}
+//
+// Every source since 2026-11-29, with the sweep and the refresh on view:
+// src/freshness.ts. Until then this was TMDB's alone.
 
 // ── 2b. Books stored before their series was read ───────────────────────────
 //
@@ -889,9 +797,9 @@ export async function runScheduled(env: Env): Promise<void> {
   }
   try {
     const up = await runUpcomingRefreshStep(env, slots);
-    if (up.refreshed || up.failed) console.log("tmdb_upcoming_step", up);
+    if (up.refreshed || up.failed) console.log("upcoming_step", up);
   } catch (e) {
-    console.error("tmdb_upcoming_step_failed", { error: e instanceof Error ? e.message : String(e) });
+    console.error("upcoming_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
   // Last, because it is the heaviest: three provider pages to parse and rank.
   // If a run is going to hit its CPU ceiling, it should be after the backup.
@@ -965,6 +873,14 @@ export async function runScheduled(env: Env): Promise<void> {
 export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Promise<void> {
   // The ten-minute trigger runs in these minutes. Two runs reading one cursor would do one batch twice.
   if (new Date(scheduledTime).getUTCMinutes() % 10 === 0) return;
+  // The titles somebody opened whose copy is a month old (freshness.ts): first, so
+  // the next visit sees the fresh copy within minutes. One fetch a run.
+  try {
+    const vr = await runViewRefreshStep(env, 1);
+    if (vr.refreshed || vr.failed) console.log("view_refresh_step", vr);
+  } catch (e) {
+    console.error("view_refresh_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
   try {
     const b = await runBaselineStep(env);
     if (b && (b.in || b.missing || b.failed)) console.log("baseline_step", b);
@@ -1021,6 +937,13 @@ export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Pr
     if (rd && (rd.rederived || rd.skipped)) console.log("rederive_step", rd);
   } catch (e) {
     console.error("rederive_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  // Every pool title once its copy is 90 days old, whatever the source (freshness.ts). One fetch a run.
+  try {
+    const sw = await runSweepStep(env, 1);
+    if (sw.refreshed || sw.failed) console.log("sweep_step", sw);
+  } catch (e) {
+    console.error("sweep_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
 }
 
