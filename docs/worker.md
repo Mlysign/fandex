@@ -487,7 +487,11 @@ Each of these is a way the Worker differs from the site, and each has a test.
   `done:{version}`), each one read batch, one guarded write batch and three row writes (the item
   row, its pool index, the doc). It runs only while `kv` `rederive_go` holds the version as a
   string, so the writes are priced and agreed before they are spent:
-  `INSERT INTO kv (key, value) VALUES ('rederive_go', '5')` (the version to walk for). Version 6
+  `INSERT INTO kv (key, value) VALUES ('rederive_go', '5')` (the version to walk for). Version 7
+  (2026-11-29, a book's catalogue headings) was walked on Nils's go the same day: 11,526 pool items
+  behind (most still on 5), about 35,000 row writes at about six items a minute. Stamping the
+  non-books to 7 without the walk would have been cheaper and wrong: a version-5 doc's stored
+  `merged` lacks version 6's keyword list, which only the read's re-merge supplies. Version 6
   (2026-11-26, a title's page lists the keyword tier past the cap) moves `merged` only, so it needs
   no walk: every read heals, at one more query and a merge for a game or a book. The pool of
   2026-10-25 was 4,614 items, about 14,000 writes over three days of runs. Since 2026-11-21 the
