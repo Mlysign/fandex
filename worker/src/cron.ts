@@ -759,6 +759,17 @@ export async function runHousekeepingStep(env: Env, now = Date.now()): Promise<{
 
 // ── The trigger ─────────────────────────────────────────────────────────────
 
+/**
+ * The launch-day switch for the cron: with WALKS_OFF set to "1" every walk and
+ * refresh that reads or writes the catalog in the background sits out, so the
+ * day's rows are the users'. Read at call time, set with `wrangler secret put`,
+ * no deploy. Each walk keeps its cursor, so deleting the secret picks up where
+ * it stopped. The backup, housekeeping and the calendar's lists keep running.
+ */
+export function walksOff(env: Pick<Env, "WALKS_OFF">): boolean {
+  return env.WALKS_OFF === "1";
+}
+
 export async function runScheduled(env: Env): Promise<void> {
   try {
     const hk = await runHousekeepingStep(env);
@@ -775,6 +786,16 @@ export async function runScheduled(env: Env): Promise<void> {
   } catch (e) {
     exporting = true;
     console.error("export_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  if (walksOff(env)) {
+    // The calendar is what people open; everything else below can wait a day.
+    try {
+      const cal = await runCalendarStep(env);
+      if (cal.built) console.log("calendar_step", cal);
+    } catch (e) {
+      console.error("calendar_step_failed", { error: e instanceof Error ? e.message : String(e) });
+    }
+    return;
   }
   // The two refreshes share the run's fetches, the retention one first.
   let slots = REFRESH_PER_RUN;
@@ -873,6 +894,8 @@ export async function runScheduled(env: Env): Promise<void> {
 export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Promise<void> {
   // The ten-minute trigger runs in these minutes. Two runs reading one cursor would do one batch twice.
   if (new Date(scheduledTime).getUTCMinutes() % 10 === 0) return;
+  // Everything this trigger does is a walk or a refresh.
+  if (walksOff(env)) return;
   // The titles somebody opened whose copy is a month old (freshness.ts): first, so
   // the next visit sees the fresh copy within minutes. One fetch a run.
   try {

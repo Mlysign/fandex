@@ -305,10 +305,16 @@ Each of these is a way the Worker differs from the site, and each has a test.
   30 seconds, one row for all the calls in between, so the cap can run over by what the isolates
   took in since their last write. Anything that writes rows or calls a provider stays on `spend`.
   A lookup and a release-dates call each cost at least 20 units.
-- **Two switches for a day the budgets cannot carry** (read at call time, set with
+- **Three switches for a day the budgets cannot carry** (read at call time, set with
   `wrangler secret put`, no deploy): `SIGNUPS_OFF=1` refuses NEW accounts with 503
-  `signups-closed` while everybody who has one signs in and connects as before, and
-  `DAILY_FETCH_CAP` is no longer in `vars`, so it is set like every other cap.
+  `signups-closed` while everybody who has one signs in and connects as before,
+  `DAILY_FETCH_CAP` is no longer in `vars`, so it is set like every other cap, and
+  `WALKS_OFF=1` parks every cron walk and refresh of the catalog (`walksOff` in `cron.ts`):
+  the every-minute trigger does nothing, the ten-minute one keeps the backup, housekeeping
+  and the calendar. Each walk keeps its cursor, so deleting the secret resumes it.
+- **Page views are gathered in the isolate** (`telemetry.ts`, since 2026-11-29) and written ten
+  seconds after the first one, one row per kind of page. The Traffic page writes what is
+  waiting before it reads.
 - **A provider id that answered as another is kept in `provider_aliases`** (migration 0004): an
   Open Library work merged into another, a Hardcover duplicate, an IGDB port opened as its main
   game. Resolve writes it, and resolve and lookup read it, so a library sync stops fetching it.

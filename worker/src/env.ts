@@ -35,6 +35,8 @@ export interface Env {
   DAILY_VIEW_REFRESH_CAP?: string;
   /** "1" stops NEW accounts from being created (auth/signin.ts). Existing ones sign in as before. */
   SIGNUPS_OFF?: string;
+  /** "1" parks the cron's catalog walks and refreshes (cron.ts `walksOff`). The backup, housekeeping and the calendar keep running. */
+  WALKS_OFF?: string;
   /** Counted pageviews allowed per UTC day. Optional; telemetry.ts has the default. */
   DAILY_PAGEVIEW_CAP?: string;
   /** "1" switches the usage counters on (usage.ts). Anything else, or unset, is off. */

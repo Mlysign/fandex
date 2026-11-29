@@ -245,6 +245,8 @@ Replace `IGDB_ENABLED` with the switch's name. `wrangler secret put <key>` and `
 | `DAILY_COVER_CAP` | lower, `0` to stop | `worker/src/covers.ts:92` | New book covers do not appear | Delete (default 3,000) |
 | `DAILY_PAGEVIEW_CAP` | lower, `0` to stop | `worker/src/telemetry.ts:159` | Nothing; fewer pageviews counted | Delete (default 5,000) |
 | `DAILY_BASELINE_CAP` | `0` | `worker/src/baseline.ts:94` | Nothing; the walk is already parked | Delete (default 2,500) |
+| `WALKS_OFF` | `1` | `worker/src/cron.ts` (`walksOff`) | Nothing at once. No title is refreshed in the background, so a release date that moves today shows tomorrow. The backup, housekeeping and the calendar keep running. | `npx wrangler secret delete WALKS_OFF`; every walk resumes from its cursor |
+| `SIGNUPS_OFF` | `1` | `worker/src/auth/signin.ts` | A new person cannot make an account (503 `signups-closed`). Everybody with one signs in as before. | `npx wrangler secret delete SIGNUPS_OFF` |
 
 How a cap works (`worker/src/budget.ts:19` and `:52`): any whole number from `0` up is taken; `0` refuses the first call. Anything else that is not a number falls back to the default, so a typo leaves the default in place. A cap already exceeded today stays refused in that isolate until midnight UTC, even if you raise it, until the isolate is replaced (a secret change creates a new version, which should replace them; not measured).
 
