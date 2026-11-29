@@ -17,6 +17,21 @@ waste this file was created to stop.
 
 ---
 
+## Decided 2026-11-29: the launch plan, by Nils's clicks on the plan page
+
+His picks are in `docs/release-plan/comments.js` (`picks`, `order`); this is what they say.
+
+- **Slogan: "Know what's next."** Message 1: "Rate your shows. Find your next book." (the two media types swap by audience). Message 3: "Your taste, in numbers." Message 2 stays "Everything you're waiting for, on one calendar."
+- **Store images show real covers** (his pick against my advice; the risk is a rejected store page). Style C: slogan on top, screenshot below, no frame. **Of the eight drafted images he ticked four: the calendar (2), "And see why" (5), "Films, shows, games and books in one app" (7), the import (8).** No main banner picked: he wants more versions first, one per message and one with the slogan.
+- **Target groups, in his order:** people who use several tracking apps, people who follow upcoming releases, people who like statistics about their taste, people who lost their show tracker, people outside the English-speaking countries.
+- **The first start gets two more steps:** what Fandex does in three lines, and connect Trakt or import a list.
+- **The "Why?" sheet does not name the media behind a score.** `pr-crosswhy` is dropped.
+- **App additions:** Send feedback is a row on the You page; Share stays the round button; the Play rating sheet comes once, right after the tenth rating; "Get the app" is a card under the sign-in card; the provider notices go in a new About part at the end of Settings.
+- **Legal texts: approved for publishing as drafted** (`docs/release-plan/drafts/legal-texts.md`), with: usage counts on by default with a Settings switch; "InFlucx (Einzelunternehmen)" in the Impressum; the VAT ID only; no phone number in the Impressum; the TMDB logo shown; "under review pending legal advice" removed; today's version of the terms.
+- **Hosting stays on the free plan** (clicked again).
+- **Account settings he allowed in chat the same day, now set:** GitHub secret scanning, push protection, Dependabot alerts and a ruleset on `main`; Cloudflare minimum TLS 1.2, SSL strict, a DMARC record (`p=quarantine`) and one rate-limit rule on the API.
+- **Reddit:** a new account on a new email address, made before anything is posted. Not started; his call when.
+
 ## Standing constraints
 
 Not tasks. Not decisions to be revisited. Things that must stay true.
