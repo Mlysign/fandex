@@ -48,8 +48,15 @@ import type { EnrichedItem, MediaLink, MediaType, Source } from "@/types";
  * it (src/lib/merge.ts, `KEYWORD_DISPLAY_CAP`). Only the merged doc moves, and
  * that heals on read; the vector and the FACETS are what they were, so no
  * device needs anything and the re-derive walk is not needed for this one.
+ * 7 (2026-11-29): a book's catalogue headings. A subject Open Library chains
+ * with commas ("Steampunk comic books, strips") is kept by its head, less the
+ * form word ("Steampunk"), where it was dropped (src/lib/sources/bookPure.ts
+ * `subjectHead`; Nils: Monstress on the steampunk page without the tag). The
+ * merged doc heals on read, so a book's page shows the tag at once. A book's
+ * FACETS gain the tags only as it is next written, or through the re-derive
+ * walk once Nils gives the go (REDERIVE_GO_KEY): they move the score.
  */
-export const DERIVE_VERSION = 6;
+export const DERIVE_VERSION = 7;
 
 /** One media_links row as the write path holds it: the blob already parsed. */
 export interface ParsedLink {

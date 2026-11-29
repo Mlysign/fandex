@@ -252,6 +252,26 @@ export function seriesFromSubjects(subjects: unknown): string | null {
   return null;
 }
 
+/** What a catalogue heading names, without what it says of the book's form: "Steampunk comic books, strips" is "Steampunk". */
+const FORM_WORDS = /\s+(comic books|graphic novels|comics|fiction|stories|novels|literature)$/i;
+
+/**
+ * A library heading's subject. Open Library chains a heading's parts with
+ * commas ("Monsters, fiction", "Steampunk comic books, strips"); until
+ * 2026-11-29 every such subject was dropped, so a book Open Library files
+ * under steampunk showed on the steampunk page (its subject search matches the
+ * heading) and not a steampunk tag on its own page (Nils, Monstress). The head
+ * before the first comma is the subject, less a trailing form word. A heading
+ * with brackets or "--" stays out: those are dates, places and sub-divisions.
+ */
+export function subjectHead(t: string): string {
+  if (!t.includes(",") || /\(|\)|--/.test(t)) return t;
+  const head = t.split(",")[0].trim();
+  const bare = head.replace(FORM_WORDS, "").trim();
+  // "Comics & graphic novels" is a subject of its own, not "Comics &".
+  return bare && !/(&|\band)$/i.test(bare) ? bare : head;
+}
+
 /**
  * Subjects that describe the book, not the library's handling of it. Open
  * Library's list mixes "Science fiction" with "Accessible book", "New York
@@ -263,7 +283,7 @@ export function bookSubjects(doc: any, limit = 20): string[] {
   const seen = new Set<string>();
   for (const s of [...(doc?.subject ?? []), ...(doc?.subjects_work ?? [])]) {
     if (typeof s !== "string") continue;
-    const t = s.trim();
+    const t = subjectHead(s.trim());
     if (!t || t.length > 40 || /[:=]/.test(t) || /,|\(|\)|--/.test(t)) continue;
     if (/\b(accessible|protected daisy|in library|large type|reviewed|lending library|internet archive|award|translations? into|open library|staff picks|overdrive|juvenile literature|bestsellers?|best sellers?|manual for civilization|long now|reading level|textbooks?)\b/i.test(t)) continue;
     if (/^(fiction|nonfiction|non-fiction|literature|english|american|novel|novels|general|books|reading)$/i.test(t)) continue;

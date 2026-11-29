@@ -95,6 +95,14 @@ describe("Open Library's books", () => {
     ] })).toEqual(["Science fiction", "Ecology"]);
   });
 
+  it("keeps a catalogue heading's subject, less its form words (Monstress, 2026-11-29)", () => {
+    // Open Library's own subjects for Monstress, Vol. 3: its steampunk search matches the second one.
+    expect(bookSubjects({ subjects_work: [
+      "series:Monstress", "Steampunk comic books, strips", "Psychic ability", "Teenage girls", "Social conditions",
+      "Comic books, strips", "Monsters", "Fiction", "Comics & graphic novels, fantasy", "Monsters, fiction", "World War, 1939-1945 -- Fiction",
+    ] })).toEqual(["Steampunk", "Psychic ability", "Teenage girls", "Social conditions", "Comic books", "Monsters", "Comics & graphic novels"]);
+  });
+
   it("gives the score its author, its series as a franchise, and a genre", () => {
     const link = { source: "openlibrary", sourceId: "OL893414W", rawData: {
       id: "OL893414W", key: "/works/OL893414W", title: "Dune", first_publish_year: 1965, author_name: ["Frank Herbert"],
