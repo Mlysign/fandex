@@ -42,6 +42,9 @@ export const color = {
   scoreHigh: '#5FE39A',
   scoreBaseline: '#CFC9BE',
   scoreLow: '#F0A04B',
+  // A title's recommendation seal below your usual (Nils, round 3, 2026-11-29): a Bordeaux, darker than an
+  // error's red, because beside the seal's gold the orange read as one more gold. The seal only.
+  sealLow: '#B83A48',
 
   // The quick-action buttons' idle fill and border (globals.css, --fill-idle).
   fillIdle: 'rgba(237,231,220,0.06)',

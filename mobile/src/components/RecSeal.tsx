@@ -13,7 +13,8 @@
 //                 outline for HIGH and VERY HIGH, two tails left and right on
 //                 VERY HIGH only, a plain ring for AVERAGE, a dashed ring for LOW.
 //
-// The colour is the level's, never a score band's and never a medium's.
+// The colour is the level's on a facet's seal. A title's seal wears its Fandex
+// Score's band since 0.3.73 (`SEAL_BAND_TONE`). Never a medium's.
 //
 // The lettering on the rim is set letter by letter, not on a text path: a
 // centred text path is drawn differently by the browser and by the phone, and
@@ -80,7 +81,31 @@ const SPARK = 'M0,-3.6 L1,-1 L3.6,0 L1,1 L0,3.6 L-1,1 L-3.6,0 L-1,-1Z';
 /** The medallion's size on a facet's page. */
 export const MEDALLION_SIZE = 108;
 
-export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLION_SIZE, onWhy, says, backed, hint }: {
+/** VERY HIGH's tails on the medallion, left and right behind the disc (viewBox -30 0 180 120). */
+const MEDALLION_TAILS = 'M16,49 H-27 L-18,60 L-27,71 H16Z M104,49 H147 L138,60 L147,71 H104Z';
+
+/** How wide the medallion is for its height: VERY HIGH carries its tails. */
+export const medallionWidth = (level: RecLevel | null, size: number): number => (level === 3 ? size * 1.5 : size);
+
+/**
+ * The colour a title's seal wears: its Fandex Score's band (since 0.3.73,
+ * Nils's round 3 on the design board), so the shape says how strongly Fandex
+ * recommends it and the colour how its score sits against your usual. Below
+ * usual is a Bordeaux, not the score's orange: beside the gold it read as one
+ * more gold. A facet's seal has no score and keeps its level's colour (`REC_TONE`).
+ */
+export const SEAL_BAND_TONE: Record<'high' | 'usual' | 'low', string> = { high: color.scoreHigh, usual: color.scoreBaseline, low: color.sealLow };
+
+/**
+ * The medallion (Nils's G4, 2026-11-29): every level at full strength and full
+ * size, so one standing alone on a page reads by itself, and each level one
+ * ornament fewer than the one above. VERY HIGH: tails, beads and the solid band.
+ * HIGH: beads and the dotted inner ring. AVERAGE: a plain rim and the inner
+ * ring. LOW: a dashed rim and nothing inside it. The rim lettering on all four.
+ */
+export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLION_SIZE, onWhy, says, backed, hint, tone: toneOver }: {
+  /** The colour, in place of the level's: a title's seal wears its score's band (`SEAL_BAND_TONE`). */
+  tone?: string;
   /** Null: no label to show (still being worked out, or nothing to go by). The seal is drawn empty. */
   level: RecLevel | null;
   /** What the middle holds: "+1.2" on a facet's page, "69" (the Fandex Score) on a title's. Absent while there is no label. */
@@ -98,31 +123,41 @@ export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLIO
   hint?: boolean;
 }) {
   const press = usePressScale(PRESS.person);
-  const tone = level == null ? color.textMuted : REC_TONE[level];
+  const tone = level == null ? color.textMuted : toneOver ?? REC_TONE[level];
   const veryHigh = level === 3;
-  const quiet = level != null && level <= 1;
+  const beads = level === 3 || level === 2;
   const onRim = veryHigh ? color.surface : tone;
+  const width = medallionWidth(level, size);
   const label = says ?? (level == null ? 'No recommendation yet' : `${REC_NAME[level]}${value ? `. ${caption} ${value}` : ''}${onWhy ? '. Show why' : ''}`);
 
   const face = (
-    <Animated.View style={{ width: size, height: size, transform: [{ scale: press.scale }] }}>
-      <Svg width={size} height={size} viewBox="0 0 120 120">
-        {backed ? <Circle cx="60" cy="60" r="59.5" fill={color.surface} /> : null}
-        {/* The beaded edge: every level but LOW. */}
-        {level != null && level > 0 ? (
-          <Circle cx="60" cy="60" r="54" fill="none" stroke={tone} strokeWidth={6.4} strokeLinecap="round" strokeDasharray="0.01 12.117" opacity={quiet ? 0.5 : 1} />
+    <Animated.View style={{ width, height: size, transform: [{ scale: press.scale }] }}>
+      <Svg width={width} height={size} viewBox={veryHigh ? '-30 0 180 120' : '0 0 120 120'}>
+        {veryHigh ? (
+          // Behind the disc, outlined in the page colour so they hold on any picture.
+          <>
+            <Path d={MEDALLION_TAILS} fill="none" stroke={color.surface} strokeWidth={5} strokeLinejoin="round" />
+            <Path d={MEDALLION_TAILS} fill={tone} />
+          </>
         ) : null}
-        <Circle cx="60" cy="60" r="53" fill={color.surfaceInset} stroke={tone} strokeWidth={1.2} strokeOpacity={quiet || level == null ? 0.7 : 1} strokeDasharray={level == null ? '2.4 3' : undefined} />
+        {backed || veryHigh ? <Circle cx="60" cy="60" r="59.5" fill={color.surface} /> : null}
+        {beads ? <Circle cx="60" cy="60" r="54" fill="none" stroke={tone} strokeWidth={6.4} strokeLinecap="round" strokeDasharray="0.01 12.117" /> : null}
+        {/* LOW's rim is dashed, and so is an empty seal's. */}
+        <Circle cx="60" cy="60" r="53" fill={color.surfaceInset} stroke={tone} strokeWidth={level === 0 ? 1.4 : 1.2} strokeOpacity={level == null ? 0.7 : 1} strokeDasharray={level === 0 ? '3.2 3' : level == null ? '2.4 3' : undefined} />
         {veryHigh
           // VERY HIGH: the rim is a solid band and its lettering is cut out of it.
           ? <Circle cx="60" cy="60" r="43.5" fill="none" stroke={tone} strokeWidth={14} />
-          : <Circle cx="60" cy="60" r="34.5" fill="none" stroke={tone} strokeWidth={1.3} strokeLinecap="round" strokeDasharray="0.01 3.87" opacity={quiet || level == null ? 0.7 : 1} />}
+          : level !== 0 ? <Circle cx="60" cy="60" r="34.5" fill="none" stroke={tone} strokeWidth={1.3} strokeLinecap="round" strokeDasharray="0.01 3.87" opacity={level == null ? 0.7 : 1} /> : null}
         {level != null ? (
           <>
             <ArcWord text={REC_WORD[level].toUpperCase()} radius={40.5} size={8.4} spacing={2.6} family={font.sansBold} fill={onRim} at="top" />
             <ArcWord text="RECOMMENDATION" radius={46.8} size={6} spacing={2} family={font.mono} fill={onRim} at="bottom" />
-            <G transform="translate(16.5 60)"><Path d={SPARK} fill={onRim} /></G>
-            <G transform="translate(103.5 60)"><Path d={SPARK} fill={onRim} /></G>
+            {beads ? (
+              <>
+                <G transform="translate(16.5 60)"><Path d={SPARK} fill={onRim} /></G>
+                <G transform="translate(103.5 60)"><Path d={SPARK} fill={onRim} /></G>
+              </>
+            ) : null}
             {value ? (
               <>
                 <SvgText x="60" y="47.5" fontFamily={font.mono} fontSize={5.2} letterSpacing={1.6} fill={color.textSecondary} textAnchor="middle">{caption.toUpperCase()}</SvgText>
@@ -132,7 +167,8 @@ export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLIO
           </>
         ) : null}
       </Svg>
-      {onWhy || hint ? <View style={styles.q}><Text style={styles.qText}>?</Text></View> : null}
+      {/* On the disc's lower right, not at the end of a tail. */}
+      {onWhy || hint ? <View style={[styles.q, { right: (width - size) / 2 }]}><Text style={styles.qText}>?</Text></View> : null}
     </Animated.View>
   );
 
@@ -153,14 +189,22 @@ const TAILS = 'M26,14.5 H1 L6,20 L1,25.5 H26Z M38,14.5 H63 L58,20 L63,25.5 H38Z'
 export const recIconWidth = (level: RecLevel | null, size: number): number => (level === 3 ? size * 1.6 : size);
 
 /**
- * The seal at icon size. `text` is what it holds ("+1.2", "75"). Every level's
- * disc is the same size and sits in the middle of its box, so a column of
- * them lines up whether or not a row has tails.
+ * The seal at icon size (Nils's G3 for a card, 2026-11-29). `text` is what it
+ * holds ("+1.2", "75"). Every level's disc is the same size and sits in the
+ * middle of its box, so a column of them lines up whether or not a row has
+ * tails. Here, where cards stand side by side, AVERAGE and LOW also step back
+ * (60% and 40%), their number less so, so it stays readable.
  */
-export function RecIcon({ level, text, size = 34, says }: { level: RecLevel | null; text?: string; size?: number; says?: string }) {
-  const tone = level == null ? color.textMuted : REC_TONE[level];
-  // With no label yet the number is still the number: readable, in the quiet grey, inside a faint plain ring.
-  const ink = level == null ? color.textSecondary : tone;
+export function RecIcon({ level, text, size = 34, says, tone: toneOver }: {
+  level: RecLevel | null; text?: string; size?: number; says?: string;
+  /** The colour, in place of the level's: a title's seal wears its score's band (`SEAL_BAND_TONE`). */
+  tone?: string;
+}) {
+  const tone = level == null ? toneOver ?? color.textMuted : toneOver ?? REC_TONE[level];
+  // With no label yet the number is still the number: readable inside a faint plain ring.
+  const ink = level == null ? toneOver ?? color.textSecondary : tone;
+  const ringOp = level === 1 ? 0.6 : level === 0 ? 0.4 : 1;
+  const inkOp = level === 1 ? 0.9 : level === 0 ? 0.75 : 1;
   const wide = level === 3;
   const cx = wide ? 32 : 20;
   const fontSize = !text ? 0 : text.length <= 2 ? 21 : text.length === 3 ? 17 : text.length === 4 ? 14 : 12;
@@ -182,13 +226,13 @@ export function RecIcon({ level, text, size = 34, says }: { level: RecLevel | nu
             <Circle cx={cx} cy="20" r="16.5" fill={color.surfaceInset} stroke={tone} strokeWidth={1.6} />
           </>
         ) : level === 1 ? (
-          <Circle cx={cx} cy="20" r="17.1" fill={color.surfaceInset} stroke={tone} strokeWidth={1.5} strokeOpacity={0.85} />
+          <Circle cx={cx} cy="20" r="17.1" fill={color.surfaceInset} stroke={tone} strokeWidth={1.4} strokeOpacity={ringOp} />
         ) : level === 0 ? (
-          <Circle cx={cx} cy="20" r="17.1" fill={color.surfaceInset} stroke={tone} strokeWidth={1.3} strokeDasharray="2.3 2.177" />
+          <Circle cx={cx} cy="20" r="17.1" fill={color.surfaceInset} stroke={tone} strokeWidth={1.3} strokeDasharray="2.3 2.177" strokeOpacity={ringOp} />
         ) : (
           <Circle cx={cx} cy="20" r="17.1" fill={color.surfaceInset} stroke={tone} strokeWidth={1} strokeOpacity={0.6} />
         )}
-        {text ? <SvgText x={cx} y={20 + fontSize * 0.35} fontFamily={font.serif} fontSize={fontSize} fill={ink} textAnchor="middle">{text}</SvgText> : null}
+        {text ? <SvgText x={cx} y={20 + fontSize * 0.35} fontFamily={font.serif} fontSize={fontSize} fill={ink} fillOpacity={inkOp} textAnchor="middle">{text}</SvgText> : null}
       </Svg>
     </View>
   );

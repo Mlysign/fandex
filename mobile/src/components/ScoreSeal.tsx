@@ -24,7 +24,7 @@ import { FACET_HEX, facetClassOf } from '@/lib/facetPalette';
 import { keyToSlug } from '@/lib/facetUrl';
 import { bandColor, Sheet } from '~/components/kit';
 import { PRESS, usePressScale } from '~/components/pressFeel';
-import { REC_TONE, RecIcon } from '~/components/RecSeal';
+import { REC_TONE, RecIcon, SEAL_BAND_TONE } from '~/components/RecSeal';
 import { facetId, type FandexScore, type FollowMode, type ScoreReason } from '~/lib/fandexScore';
 import { REC_NAME, REC_WORD, type FacetRec, type TitleLabel, type TitleReason } from '~/lib/recommend';
 import { axisRows, cappedRows, PULL_SHOWN, pullLine, pullSentence, reasonHref, tasteSentence } from '~/lib/scoreReasons';
@@ -186,9 +186,10 @@ const REC_AGAINST_SHOWN = 3;
  * the title and what against, each with its own step in words. No points: how
  * often you pick something is part of a label, and that is said in words only.
  */
-function RecommendedBlock({ recommended, onOpen }: { recommended: TitleLabel; onOpen?: (href: string) => void }) {
+function RecommendedBlock({ recommended, onOpen, band }: { recommended: TitleLabel; onOpen?: (href: string) => void; band: FandexScore['band'] }) {
   const { level, rec } = recommended;
-  const tone = REC_TONE[level];
+  // The title's own seal wears its score's band, as on its card and its page.
+  const tone = SEAL_BAND_TONE[band];
   const line = (r: TitleReason) => {
     const href = recHref(r.rec);
     const name = <Text numberOfLines={1} style={[styles.small, { color: color.textPrimary, flexShrink: 1 }]}>{r.rec.label}</Text>;
@@ -204,7 +205,7 @@ function RecommendedBlock({ recommended, onOpen }: { recommended: TitleLabel; on
     <View style={styles.rows}>
       <Text style={styles.groupTitle}>How strongly Fandex recommends it · not in the number</Text>
       <View style={styles.recHead}>
-        <RecIcon level={level} size={26} />
+        <RecIcon level={level} size={26} tone={tone} />
         <Text style={[styles.recName, { color: tone }]}>{REC_NAME[level]}</Text>
       </View>
       {rec.for.length ? (
@@ -311,7 +312,7 @@ export function WhySheet({ open, onClose, fandex, title, type: mediaType, catego
           {tasteRows.length ? tasteRows.map(row) : <Text style={styles.small}>None of your ratings touch this title&apos;s facets.</Text>}
         </View>
 
-        {recommended ? <RecommendedBlock recommended={recommended} onOpen={onOpenFacet ? (href) => { onClose(); onOpenFacet(href); } : undefined} /> : null}
+        {recommended ? <RecommendedBlock recommended={recommended} band={fandex.band} onOpen={onOpenFacet ? (href) => { onClose(); onOpenFacet(href); } : undefined} /> : null}
 
         {!PULL_SHOWN ? null : fandex.pull ? (
           <View style={styles.rows}>

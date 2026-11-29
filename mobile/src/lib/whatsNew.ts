@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.73',
+    date: '2026-11-29',
+    lines: [
+      'A title\'s seal is coloured by its Fandex Score again: green above your usual, grey about it, a dark red below it. Its shape still says how strongly Fandex recommends it.',
+      'On a title\'s page the four levels look more different: very high has tails, and each level below has one ornament fewer.',
+    ],
+  },
+  {
     version: '0.3.72',
     date: '2026-11-29',
     lines: ['Discovery\'s rails now hold titles with a green Fandex Score wherever there are enough of them.'],

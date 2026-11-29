@@ -9,7 +9,7 @@ import { displayTitle, titleLanguagesFor } from '@/lib/titles';
 import { CardRail } from '~/components/cards';
 import { SavePopGlyph, StarPicker, useSavePop } from '~/components/feel';
 import { EpisodeTracker } from '~/components/EpisodeTracker';
-import { RecMedallion } from '~/components/RecSeal';
+import { RecMedallion, SEAL_BAND_TONE } from '~/components/RecSeal';
 import { SEAL_SIZE, ScoreSeal, WhySheet, type ScorePanelState } from '~/components/ScoreSeal';
 import { levelOf, REC_NAME, type TitleLabel } from '~/lib/recommend';
 import { useTitleRecs } from '~/lib/RecommendProvider';
@@ -455,6 +455,7 @@ export default function ItemScreen() {
         seal={recommended && fandex ? (
           <RecMedallion
             level={recommended.level} value={String(Math.round(fandex.score))} caption="Fandex Score" size={SEAL_SIZE} backed onWhy={openWhy}
+            tone={SEAL_BAND_TONE[fandex.band]}
             says={`Your Fandex Score ${Math.round(fandex.score)}. ${REC_NAME[recommended.level]}. Show why`}
           />
         ) : (

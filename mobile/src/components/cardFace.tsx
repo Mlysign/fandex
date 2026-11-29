@@ -14,7 +14,7 @@ import { Animated, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, 
 import { Img } from '~/components/Img';
 import { CommunityScore } from '~/components/kit';
 import { PRESS, usePressScale } from '~/components/pressFeel';
-import { RecIcon, recIconWidth } from '~/components/RecSeal';
+import { RecIcon, recIconWidth, SEAL_BAND_TONE } from '~/components/RecSeal';
 import { TypeIcon } from '~/components/Logo';
 import { cardHref } from '~/lib/cardHref';
 import type { CardItem, CardMatch } from '~/lib/cards';
@@ -122,7 +122,7 @@ export function CardFace({ item, match, link, bar, style, dateText, explain }: {
           {match ? (
             <View pointerEvents="none" style={[cardStyles.seal, { right: SEAL_CENTRE - sealWidth / 2 }]}>
               <RecIcon
-                level={match.level ?? null} text={String(Math.round(match.score))} size={CARD_SEAL}
+                level={match.level ?? null} text={String(Math.round(match.score))} size={CARD_SEAL} tone={SEAL_BAND_TONE[match.band]}
                 says={`Your Fandex Score ${Math.round(match.score)}${match.level != null ? `. ${REC_NAME[match.level]}` : ''}`}
               />
             </View>
