@@ -34,3 +34,17 @@ describe("What's new", () => {
 
 // The copy itself (dashes, banned words, exclamation marks) is checked in the
 // site's suite, which can read files: src/lib/launchPagesCopy.test.ts.
+
+describe('the Fandex for Android card on Home', () => {
+  it('is for an Android phone in a browser, once there is a listing', async () => {
+    const { offersApp } = await import('./launch');
+    const android = 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 Chrome/141.0 Mobile Safari/537.36';
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
+    const play = 'https://play.google.com/store/apps/details?id=org.fandex.app';
+    expect(offersApp('web', android, play)).toBe(true);
+    expect(offersApp('web', iphone, play)).toBe(false);
+    expect(offersApp('android', android, play)).toBe(false);
+    expect(offersApp('web', android, '')).toBe(false);
+    expect(offersApp('web', undefined, play)).toBe(false);
+  });
+});

@@ -20,7 +20,7 @@ import { usePageTitle } from '~/lib/pageTitle';
 import { useAuth } from '~/lib/AuthProvider';
 import type { CardItem } from '~/lib/cards';
 import { FEEL } from '~/lib/feel';
-import { hasPlayStore, PLAY_STORE_URL } from '~/lib/launch';
+import { offersApp, PLAY_STORE_URL } from '~/lib/launch';
 import { useHomeRails } from '~/lib/useHomeRails';
 import { usePopularPeople } from '~/lib/popularPeople';
 import { useTypeFilter } from '~/lib/typeFilter';
@@ -107,12 +107,16 @@ export default function HomeScreen() {
               <Text accessibilityRole="link" onPress={() => router.push('/discover')} style={[type.label, { color: color.textSecondary }]}>
                 Browse without an account →
               </Text>
-              {/* Only in a browser, and only once there is a Play listing (lib/launch.ts). */}
-              {Platform.OS === 'web' && hasPlayStore() ? (
-                <Text accessibilityRole="link" {...({ href: PLAY_STORE_URL } as object)} style={[type.label, { color: color.textSecondary }]}>
-                  Get the app →
-                </Text>
-              ) : null}
+            </View>
+          </Panel>
+        ) : null}
+        {/* Its own card under the sign-in card, for an Android phone's browser, once there is a Play listing (lib/launch.ts). */}
+        {auth.status === 'signedOut' && offersApp(Platform.OS, typeof navigator === 'undefined' ? undefined : navigator.userAgent) ? (
+          <Panel style={styles.guest}>
+            <Eyebrow>Fandex for Android</Eyebrow>
+            <Text style={[type.body, { marginTop: 6, marginBottom: 12 }]}>Reminders on release day, and it works offline.</Text>
+            <View style={styles.guestActions}>
+              <Button label="Get it on Google Play" variant="primary" pill href={PLAY_STORE_URL} />
             </View>
           </Panel>
         ) : null}

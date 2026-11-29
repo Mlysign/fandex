@@ -16,7 +16,8 @@ export const LAUNCHED: boolean = false;
 
 export const PLAY_STORE_URL: string = '';
 
-/** The three messages, one constant each so each can be swapped alone (wording is provisional). */
+/** The slogan and the three messages, as Nils picked them on 2026-11-29 (docs/decisions.md). One constant each. */
+export const SLOGAN = "Know what's next.";
 export const MESSAGE_TASTE = 'Rate your shows. Find your next book.';
 export const MESSAGE_CALENDAR = "Everything you're waiting for, on one calendar.";
 export const MESSAGE_NUMBERS = 'Your taste, in numbers.';
@@ -34,6 +35,15 @@ export const LAUNCH_PAGES: { path: string; label: string }[] = [
 /** The footer links: the launch pages once launched, nothing before. */
 export function launchLinks(launched: boolean = LAUNCHED): { path: string; label: string }[] {
   return launched ? LAUNCH_PAGES : [];
+}
+
+/**
+ * Whether Home shows the "Fandex for Android" card: in an Android phone's
+ * browser, once there is a listing. Not in the app, not on an iPhone or a
+ * computer (Nils's pick A on the launch plan, 2026-11-29).
+ */
+export function offersApp(os: string, userAgent: string | undefined, url: string = PLAY_STORE_URL): boolean {
+  return os === 'web' && hasPlayStore(url) && /Android/i.test(userAgent ?? '');
 }
 
 /** Is there a Play listing to point at? */
