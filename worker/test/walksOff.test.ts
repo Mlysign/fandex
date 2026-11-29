@@ -1,10 +1,15 @@
 // WALKS_OFF parks the cron's catalog walks for a day the limits are tight.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvGet } from "../src/budget";
 import { runFastScheduled, runScheduled, walksOff } from "../src/cron";
 import { db, env, wipe } from "./helpers";
 
-beforeEach(wipe);
+beforeEach(async () => {
+  await wipe();
+  // The calendar step asks providers. Nothing here is about their answers.
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 503 }));
+});
+afterEach(() => vi.restoreAllMocks());
 
 /** Every key the cron has written to kv: a walk leaves its cursor or a "done" there. */
 const kvKeys = async () =>
@@ -27,10 +32,8 @@ describe("the cron with WALKS_OFF", () => {
   it("the ten-minute trigger still runs housekeeping and leaves every walk's cursor alone", async () => {
     const off = { ...env, WALKS_OFF: "1" } as typeof env;
     await runScheduled(off);
-    const withSwitch = await kvKeys();
     expect(await kvGet(db, "housekeeping_day")).not.toBeNull();
-    await runScheduled(env);
-    // Without the switch the walks run and park themselves, which writes more keys.
-    expect((await kvKeys()).length).toBeGreaterThan(withSwitch.length);
+    // A walk that runs leaves its cursor in kv, even one with nothing to do. Only the backup's is there.
+    expect((await kvKeys()).filter((k) => k.endsWith("_cursor"))).toEqual(["export_cursor"]);
   });
 });

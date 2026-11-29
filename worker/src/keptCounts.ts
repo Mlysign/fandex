@@ -116,6 +116,25 @@ const POOL_COUNT_TTL_SECONDS = 86_400;
 export const DROP_POOL_COUNT_SQL = `DELETE FROM kv WHERE key = '${POOL_COUNT_KEY}'`;
 
 /**
+ * The statement that makes the pool's kept size larger by `howMany` (SQL that
+ * yields a whole number), for a writer that knows exactly how many titles its
+ * batch puts in. All three ways into the pool do: a create is one title, and a
+ * promotion can count the rows it is about to flip, ahead of flipping them, in
+ * the same batch. So the count stays kept and the next catalog sync reads one
+ * row, where a drop made it count the whole pool again (11,500 rows a new
+ * title on 2026-11-22, and a launch day creates titles all day).
+ *
+ * ⚠️ It must sit in the batch AHEAD of the statement that changes `browsed`,
+ * and the batch is what makes it exact: adding too few leaves the size too LOW,
+ * the direction `poolSize` forbids. With no count kept it changes nothing, and
+ * the next ask counts. The state counts above cannot work this way: an upsert
+ * does not say whether it inserted. A writer that cannot say how many still
+ * uses DROP_POOL_COUNT_SQL.
+ */
+export const addToPoolCountSql = (howMany: string): string =>
+  `UPDATE kv SET value = CAST(value AS INTEGER) + (${howMany}) WHERE key = '${POOL_COUNT_KEY}'`;
+
+/**
  * Count the pool and keep the answer, in one statement, so no change can land between the two.
  *
  * It counts pool rows, not pool rows WITH an `item_doc`, which is what the delta

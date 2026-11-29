@@ -18,7 +18,7 @@
 import { capFrom, kvGet, kvSet, spend } from "./budget";
 import { all, first, stmt } from "./d1";
 import type { Env } from "./env";
-import { DROP_POOL_COUNT_SQL } from "./keptCounts";
+import { addToPoolCountSql } from "./keptCounts";
 import { resolveItem } from "./catalog/resolve";
 import { weakEtag } from "./catalog/read";
 
@@ -113,15 +113,15 @@ export async function runBaselineStep(env: Env, batch = BASELINE_PER_RUN): Promi
       continue;
     }
     // One batch, in this order: the row first, so `added` reads whether the
-    // title was in the pool before this walk; then the pool's kept size, dropped
-    // only when this promotion changes it; then the promotion itself.
+    // title was in the pool before this walk; then the pool's kept size, one
+    // larger only when this promotion changes it; then the promotion itself.
     await env.DB.batch([
       stmt(env.DB,
         `UPDATE baseline_items SET state = 'in', media_item_id = ?4,
                 added = COALESCE((SELECT browsed FROM media_items WHERE id = ?4), 1)
           WHERE source = ?1 AND source_id = ?2 AND media_type = ?3`,
         [...key, res.id]),
-      stmt(env.DB, `${DROP_POOL_COUNT_SQL} AND EXISTS (SELECT 1 FROM media_items WHERE id = ?1 AND browsed = 1)`, [res.id]),
+      stmt(env.DB, `${addToPoolCountSql("1")} AND EXISTS (SELECT 1 FROM media_items WHERE id = ?1 AND browsed = 1)`, [res.id]),
       stmt(env.DB, "UPDATE media_items SET browsed = 0, updated_at = unixepoch() WHERE id = ? AND browsed = 1", [res.id]),
     ]);
     out.in++;

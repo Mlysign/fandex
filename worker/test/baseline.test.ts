@@ -71,9 +71,9 @@ describe("the baseline walk", () => {
     expect(await rowOf("604")).toEqual({ state: "in", media_item_id: looked.id, added: 1 });
     expect((await rowOf("605"))!.added).toBe(1);
     expect((await rowOf("999"))!.state).toBe("missing");
-    // Every title is in the pool, and the kept size was dropped so nobody is told 1.
+    // Every title is in the pool, and the kept size grew with them so nobody is told 1.
     expect(await count("media_items", "browsed = 1")).toBe(0);
-    expect(await kvGet(db, POOL_COUNT_KEY)).toBeNull();
+    expect(await kvGet(db, POOL_COUNT_KEY)).toBe("3");
     expect(await poolSize(db)).toBe(3);
 
     // The next run finds the pass through, parks, and starts the game-tagging walks again.

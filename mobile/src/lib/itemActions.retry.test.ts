@@ -33,7 +33,6 @@ function device(rows: HeldRow[] = []) {
     getFirstAsync: async () => ({ n: 0 }),
   };
 }
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const asDb = (d: ReturnType<typeof device>) => d as any;
 const plays = () => posts.filter((p) => p === '/sync/history').length;
 

@@ -18,7 +18,7 @@ import { upsertMediaItem } from "../src/catalog/ingest";
 import { catalogDeltaJson, parseCursor } from "../src/catalog/read";
 import { runExportStep } from "../src/cron";
 import {
-  DROP_POOL_COUNT_SQL, dropStateCounts, POOL_COUNT_KEY, POOL_RECOUNT_SQL, STATE_COUNTED_SQL, STATE_RECOUNT_SQL, stateCounts,
+  addToPoolCountSql, DROP_POOL_COUNT_SQL, dropStateCounts, POOL_COUNT_KEY, POOL_RECOUNT_SQL, STATE_COUNTED_SQL, STATE_RECOUNT_SQL, stateCounts,
 } from "../src/keptCounts";
 import { applyStateWrite, parseStateWrite } from "../src/me";
 import { db, env, gameItem, movieItem, showItem, wipe } from "./helpers";
@@ -285,12 +285,32 @@ describe("the pool count", () => {
 
     // A title created straight into the pool.
     await upsertMediaItem(db, another(1));
-    expect(await kvGet(db, POOL_COUNT_KEY)).toBeNull();
+    expect(await kvGet(db, POOL_COUNT_KEY)).toBe("3");
     expect(await sync()).toBe(3);
     // Somebody acts on a title that was only looked at.
     await write({ items: { upsert: [{ mediaItemId: game, source: "local", relation: "wishlist" }] } });
-    expect(await kvGet(db, POOL_COUNT_KEY)).toBeNull();
+    expect(await kvGet(db, POOL_COUNT_KEY)).toBe("4");
     expect(await sync()).toBe(4);
+    expect(await sync()).toBe(await truth());
+  });
+
+  it("is added to by exactly the titles a write promotes, however many it names", async () => {
+    const looked: string[] = [];
+    for (let i = 0; i < 3; i++) looked.push((await upsertMediaItem(db, another(10 + i), { browsed: 1 })).id);
+    expect(await sync()).toBe(2);
+    // Two looked-at titles, one of them named twice, and one already in the pool.
+    await write({ items: { upsert: [
+      { mediaItemId: looked[0], source: "local", relation: "wishlist" },
+      { mediaItemId: looked[0], source: "local", relation: "library" },
+      { mediaItemId: looked[1], source: "local", relation: "wishlist" },
+      { mediaItemId: film, source: "local", relation: "wishlist" },
+    ] } });
+    expect(await kvGet(db, POOL_COUNT_KEY)).toBe("4");
+    expect(await truth()).toBe(4);
+    // With no count kept, a promotion writes none: the next ask counts.
+    await db.prepare(DROP_POOL_COUNT_SQL).run();
+    await write({ items: { upsert: [{ mediaItemId: looked[2], source: "local", relation: "wishlist" }] } });
+    expect(await kvGet(db, POOL_COUNT_KEY)).toBeNull();
     expect(await sync()).toBe(await truth());
   });
 
@@ -308,9 +328,9 @@ describe("the pool count", () => {
     await write({ items: { upsert: [{ mediaItemId: film, source: "local", relation: "wishlist" }] }, hidden: { add: [game] } });
     expect(await sync()).toBe(999);
 
-    // This one does.
+    // This one puts a title in the pool, and the kept number grows by it without a count.
     await write({ items: { upsert: [{ mediaItemId: game, source: "local", relation: "wishlist" }] } });
-    expect(await sync()).toBe(3);
+    expect(await sync()).toBe(1000);
   });
 
   it("is never lower than what a device that just caught up holds", async () => {
@@ -341,7 +361,7 @@ describe("the pool count", () => {
       db.prepare("INSERT INTO media_items (id, type, title, browsed) VALUES ('eeeeeeee-0000-4000-8000-000000000001', 'movie', 'Lost', 0)"),
       db.prepare("INSERT INTO media_links (source, source_id, media_type, media_item_id, raw_data) VALUES (?, ?, ?, 'eeeeeeee-0000-4000-8000-000000000001', '{}')")
         .bind(taken!.source, taken!.source_id, taken!.media_type),
-      db.prepare(DROP_POOL_COUNT_SQL),
+      db.prepare(addToPoolCountSql("1")),
     ])).rejects.toThrow();
     expect(await kvGet(db, POOL_COUNT_KEY)).toBe("2");
   });
@@ -365,7 +385,8 @@ describe("the pool count", () => {
     for (let i = 0; i < 40; i++) ids.push((await upsertMediaItem(db, another(i), { browsed: i < 30 ? 1 : 0 })).id);
     await sync();
     const pooled = JSON.stringify(ids.slice(30, 33).map((id) => ({ mediaItemId: id })));
-    const sql = `${DROP_POOL_COUNT_SQL} AND EXISTS (SELECT 1 FROM media_items WHERE browsed = 1 AND id IN (SELECT j.value ->> 'mediaItemId' FROM json_each(?1) j))`;
+    const notYet = "browsed = 1 AND id IN (SELECT j.value ->> 'mediaItemId' FROM json_each(?1) j)";
+    const sql = `${addToPoolCountSql(`SELECT COUNT(*) FROM media_items WHERE ${notYet}`)} AND EXISTS (SELECT 1 FROM media_items WHERE ${notYet})`;
 
     const plan = await db.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(pooled).all<{ detail: string }>();
     const detail = plan.results.map((r) => r.detail).join(" | ");
@@ -373,11 +394,18 @@ describe("the pool count", () => {
     expect(detail).toContain("SEARCH media_items USING PRIMARY KEY (id=?)");
     expect(detail).not.toMatch(/SCAN media_items/);
 
-    // Three titles that are all in the pool already: nothing is dropped, and forty-three are not read.
+    // Three titles that are all in the pool already: nothing is written, and forty-three are not read.
+    const kept = await kvGet(db, POOL_COUNT_KEY);
     const res = await db.prepare(sql).bind(pooled).run();
     expect(res.meta.changes).toBe(0);
     expect(res.meta.rows_read).toBeLessThanOrEqual(10);
-    expect(await kvGet(db, POOL_COUNT_KEY)).not.toBeNull();
+    expect(await kvGet(db, POOL_COUNT_KEY)).toBe(kept);
+
+    // Three that are not: one row written, the number three larger, and still a look-up per title.
+    const fresh = await db.prepare(sql).bind(JSON.stringify(ids.slice(0, 3).map((id) => ({ mediaItemId: id })))).run();
+    expect(fresh.meta.changes).toBe(1);
+    expect(fresh.meta.rows_read).toBeLessThanOrEqual(20);
+    expect(await kvGet(db, POOL_COUNT_KEY)).toBe(String(Number(kept) + 3));
   });
 
   it("reads one row for a pool of 4,561, where it read every one", async () => {
@@ -433,7 +461,7 @@ describe("who has to drop a kept count", () => {
     expect(sources["../src/account.ts"].match(/dropStateCounts\(/g)).toHaveLength(2);
   });
 
-  it("the pool is written in three files, and every way into it drops its size", () => {
+  it("the pool is written in three files, and every way into it adds to its size", () => {
     expect(writes("media_items")).toEqual({
       // The baseline walk's promotion (2026-10-26). Its drop asks the promotion's own question ahead of it.
       "baseline.ts": 1,
@@ -442,9 +470,9 @@ describe("who has to drop a kept count", () => {
       // The promotion. Its drop asks the promotion's own question ahead of it.
       "me.ts": 1,
     });
-    expect(sources["../src/catalog/ingest.ts"]).toContain("if (browsed === 0) statements.push(db.prepare(DROP_POOL_COUNT_SQL))");
-    expect(sources["../src/me.ts"]).toContain("${DROP_POOL_COUNT_SQL} AND EXISTS (SELECT 1 FROM media_items WHERE ${NOT_YET_IN_POOL})");
-    expect(sources["../src/baseline.ts"]).toContain("${DROP_POOL_COUNT_SQL} AND EXISTS (SELECT 1 FROM media_items WHERE id = ?1 AND browsed = 1)");
+    expect(sources["../src/catalog/ingest.ts"]).toContain('if (browsed === 0) statements.push(db.prepare(addToPoolCountSql("1")))');
+    expect(sources["../src/me.ts"]).toContain("${addToPoolCountSql(`SELECT COUNT(*) FROM media_items WHERE ${NOT_YET_IN_POOL}`)} AND EXISTS (SELECT 1 FROM media_items WHERE ${NOT_YET_IN_POOL})");
+    expect(sources["../src/baseline.ts"]).toContain('${addToPoolCountSql("1")} AND EXISTS (SELECT 1 FROM media_items WHERE id = ?1 AND browsed = 1)');
     // Nothing takes a title out of the pool. The day somebody writes that, it drops the size too.
     const browsed = Object.entries(sources).filter(([, t]) => /SET[^;`]*\bbrowsed\s*=/.test(t)).map(([f]) => f).sort();
     expect(browsed).toEqual(["../src/baseline.ts", "../src/me.ts"]);

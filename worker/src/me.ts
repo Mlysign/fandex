@@ -20,7 +20,7 @@ import { normalizeCountry } from "@/lib/countries";
 import { capFrom, spend } from "./budget";
 import { first, run } from "./d1";
 import type { Env } from "./env";
-import { DROP_POOL_COUNT_SQL, dropStateCounts, type StateKind } from "./keptCounts";
+import { addToPoolCountSql, dropStateCounts, type StateKind } from "./keptCounts";
 
 export const MAX_ROWS_PER_WRITE = 2000;
 export const STATE_PAGE_DEFAULT = 3000;
@@ -459,12 +459,15 @@ export async function applyStateWrite(env: Env, userId: string, w: StateWrite): 
       name: "promoted", sent: 0,
       stmt: db.prepare(`UPDATE media_items SET browsed = 0, updated_at = unixepoch() WHERE ${NOT_YET_IN_POOL}`).bind(json),
     });
-    // The pool is about to grow, so its kept size goes, and only then: rating a
-    // film that is already in the pool must not cost the next sync a count. It
-    // asks the promotion's own question, ahead of it, while the answer is still
-    // "yes". ⚠️ A promotion that did not drop the count would leave it too low,
-    // which is the one direction that is not allowed (poolSize in keptCounts.ts).
-    before.push(db.prepare(`${DROP_POOL_COUNT_SQL} AND EXISTS (SELECT 1 FROM media_items WHERE ${NOT_YET_IN_POOL})`).bind(json));
+    // The pool is about to grow, so its kept size grows by the titles about to
+    // be promoted, and only then: rating a film that is already in the pool
+    // writes nothing here. It asks the promotion's own question, ahead of it,
+    // while the answer is still "yes". ⚠️ A promotion that did not add to the
+    // count would leave it too low, which is the one direction that is not
+    // allowed (poolSize in keptCounts.ts).
+    before.push(db.prepare(
+      `${addToPoolCountSql(`SELECT COUNT(*) FROM media_items WHERE ${NOT_YET_IN_POOL}`)} AND EXISTS (SELECT 1 FROM media_items WHERE ${NOT_YET_IN_POOL})`,
+    ).bind(json));
   }
   if (w.episodeDeletes.length) {
     statements.push({
