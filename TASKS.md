@@ -11,7 +11,7 @@
 
 ## ⚠️ Needs Nils: this is the whole list
 
-Eleven items. Everything else in this file is work I can do without him, and every settled call moved to [docs/decisions.md](docs/decisions.md).
+Twelve items. Everything else in this file is work I can do without him, and every settled call moved to [docs/decisions.md](docs/decisions.md).
 
 0. **🔵 APP + WEBSITE ON CLOUDFLARE: online since 2026-10-10.** The plan is [docs/app-plan.md](docs/app-plan.md); the references are [docs/website.md](docs/website.md), [docs/worker.md](docs/worker.md) and [docs/app.md](docs/app.md).
    - **(a) Keep using the app and the site, and say what is off.** **Asked of him and not answered yet:** only **0.3.45's first run** (a new account's two windows: run end to end on the local stack in a browser 2026-11-07, never on the phone, and a real new account through Trakt, Google or Discord has not been made). Feedback on feel goes into numbers in `mobile/src/lib/feel.ts` and `components/pressFeel.ts`, never back to him as a question (memory `rating-feel-from-bubblewrap`). Everything else asked here was checked by Nils on 2026-11-13 (archive: grep `2026-11-13`). The episode sheet, the Harry Potter rails and the type filter's one tap were checked over adb on 2026-11-06 (archive: grep `2026-11-06`). Every admin write, Review's Add and disconnecting one of two sign-ins were run on the local stack on 2026-10-23 and work (archive: grep "the open tasks").
@@ -23,6 +23,8 @@ Eleven items. Everything else in this file is work I can do without him, and eve
 7. **✅ The legal texts are approved and in `src/lib/legal` (2026-11-29, both languages; his answers are in [docs/decisions.md](docs/decisions.md)).** `USAGE_COUNTS_LIVE` is true in the app. **Open, mine:** `USAGE_COUNTERS=1` on the Worker once the site with the new policy is published, and an APK. **Not re-checked:** Cloudflare's Data Privacy Framework entry (the policy still says "Checked August 2026").
 
 8. **🔵 The app additions he picked (2026-11-29; [docs/decisions.md](docs/decisions.md)).** Built: Send feedback on the You page and the About part in Settings with the version and the provider notices (`lib/about.ts`). Also built that day: TMDB's logo above its notice (`components/TmdbMark.tsx`, from `mobile/assets/brand/tmdb-logo.svg`, downloaded on his word), the Play rating sheet after the tenth rated title (`lib/ratePrompt.ts`, `expo-store-review`; it shows only on an install from Play), and "Fandex for Android" as a card under the sign-in card (hidden until `PLAY_STORE_URL` is set). **Open, mine:** an APK with all of it, and mockups of the two extra first-start steps before they are built. Dropped: the Why sheet naming the media (`pr-crosswhy`).
+
+8b. **🔵 Look at the series rails on the phone (0.3.77, 2026-11-29).** "More from" is in order with "Part 2", "Novella", "Spin-off" in the card's chip, the title you are on sits in its rail, and an author's page has a rail per series (Brandon Sanderson). Open: whether the wording suits him, and one thing he has not seen: on an author's page The Alloy of Law is "Part 1" (of Wax & Wayne, Hardcover's featured series), on its own page "Part 4" (of The Mistborn Saga). Mine, not done: Mistborn was not re-checked on the phone after its kept answer expired (the session was stopped there); games get no part label (IGDB states no order).
 
 9. **🔵 One real Steam connect, by him** (Settings, "Connect Steam", on the phone and once in a browser). Built and covered by tests; the real Steam page has not been through it.
 
