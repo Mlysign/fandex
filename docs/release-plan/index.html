@@ -275,6 +275,25 @@ section>h2{font-size:34px;margin-bottom:8px}
 .optl li{border:1px solid var(--line2);border-radius:10px;padding:8px 11px;font-size:13.5px;color:var(--tx2);line-height:1.45}
 .optl li b{color:var(--tx)}
 .optl li.rec{border-color:rgba(200,162,75,.7);background:var(--gold-s)}
+/* A choice Nils can click (data-pick) and a list he can sort (data-sort). */
+[data-pick]{cursor:pointer}
+[data-pick]:hover{border-color:var(--tx2)}
+[data-pick]:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.optl li.picked,.opt.picked{border-color:var(--ok);border-style:solid;background:rgba(95,227,154,.12);color:var(--tx)}
+.optl.has-pick li.rec:not(.picked){background:transparent;border-color:var(--line2)}
+.picked::after{content:"✓ your pick";font:400 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ok);margin-left:8px;white-space:nowrap}
+[data-multi].picked::after{content:"✓ selected"}
+.sty.picked .mk,.picked>.fg{outline:2px solid var(--ok)!important;outline-offset:3px}
+.sty.picked::after,[data-pick="as-banner"].picked::after{display:block;margin:6px 0 0}
+.aud{position:relative}
+[data-sortitem]{padding-right:104px}
+.sorth{position:absolute;top:8px;right:8px;display:flex;gap:2px;opacity:.55}
+[data-sortitem]:hover .sorth{opacity:1}
+.sorth button{background:transparent;border:1px solid var(--line2);border-radius:6px;color:var(--tx2);font-size:11px;line-height:1;padding:4px 6px;cursor:pointer}
+.sorth button:hover{border-color:var(--tx2);color:var(--tx)}
+.sorth .grip{cursor:grab;font-size:13px}
+.dragging{opacity:.45;outline:1px dashed var(--gold)}
+@media print{.sorth{display:none}}
 .optl li em{font-style:normal;font:400 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--gold);margin-left:6px;white-space:nowrap}
 dl.facts{margin:0;display:grid;gap:10px}
 dl.facts dt{font:400 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin-bottom:3px}
@@ -455,12 +474,12 @@ details.srcs summary{cursor:pointer;color:var(--gold);font-size:14px;margin-top:
     <div class="card" data-cid="g-areas"><div class="k2">Tasks done, per area</div><div id="areas"></div></div>
   </div>
 
-  <h4>Decisions still open <span class="cnt">comment on a card, or set it to Done once decided</span></h4>
+  <h4>Decisions still open <span class="cnt">click the option you want. Click it again to take it back</span></h4>
   <div class="grid g2">
     <div class="card dec" data-cid="d-line" data-label="Decision: the slogan">
       <h3>Which sentence is the main slogan?</h3><button class="pill" data-key="d-line" data-default="doing"></button>
       <p class="ctx">One sentence that goes on the store page, in posts and in the video. You chose A for now and said its list of verbs is not clean. The video you linked gave me a better candidate, E. Why is explained in "Marketing messages".</p>
-      <ul class="optl">
+      <ul class="optl" data-group="slogan">
         <li class="rec"><b>E.</b> "Know what's next." <em>My recommendation</em></li>
         <li><b>A.</b> "One taste. Everything you watch, play and read." <em>Your choice for now</em></li>
         <li><b>F.</b> "Your shows know your next book."</li>
@@ -488,6 +507,82 @@ details.srcs summary{cursor:pointer;color:var(--gold);font-size:14px;margin-top:
         <li><b>B. Keep it as it is.</b> Two steps, then straight into the app.</li>
       </ul>
       <p class="ctx">Either way, the existing two steps have never been run on a real phone with a new account. That check is your task.</p></div>
+
+    <div class="card dec" data-cid="d-crosswhy" data-label="Decision: the Why sheet names the media">
+      <h3>Should the "Why?" sheet say which kinds of media a score was learned from?</h3><button class="pill" data-key="d-crosswhy" data-default="todo"></button>
+      <p class="ctx">One line such as "Learned from 30 shows, 9 films, 2 games." It puts message 1 on screen, and store image 1 needs it. You parked this on 22 Nov.</p>
+      <ul class="optl">
+        <li class="rec"><b>A. Yes.</b> Add the line. <em>My recommendation</em></li>
+        <li><b>B. No.</b> Leave the sheet as it is.</li>
+      </ul></div>
+  </div>
+
+  <h4>The legal texts: your answers <span class="cnt">click the option you want</span></h4>
+  <p class="sub" style="margin-bottom:10px" data-cid="lg-intro">The drafts are in <span class="mono">drafts/legal-texts.md</span>. The last card is the one that lets me publish them. Until then the usage counts stay off and the provider notices are not built.</p>
+  <div class="grid g2">
+    <div class="card dec" data-cid="d-lg-counts" data-label="Decision: usage counts, on by default or ask">
+      <h3>Usage counts in the app: on by default, or ask first?</h3><button class="pill" data-key="d-lg-counts" data-default="todo"></button>
+      <p class="ctx">The app would send day totals with no account and no device id. German law may still want consent for reading anything from a phone; the draft explains why I think it does not apply here. I am not a lawyer.</p>
+      <ul class="optl">
+        <li class="rec"><b>A. On by default.</b> A switch in Settings turns it off. <em>Your choice on 22 Nov</em></li>
+        <li><b>B. Ask on first start.</b> Removes the legal doubt. Fewer people are counted.</li>
+      </ul></div>
+
+    <div class="card dec" data-cid="d-lg-name" data-label="Decision: the business name in the Impressum">
+      <h3>Add the business name "InFlucx (Einzelunternehmen)" to the Impressum?</h3><button class="pill" data-key="d-lg-name" data-default="todo"></button>
+      <p class="ctx">Google Play will show the business behind the app. The Impressum and the store page should name the same person and business.</p>
+      <ul class="optl">
+        <li class="rec"><b>A. Yes.</b> <em>My recommendation</em></li>
+        <li><b>B. No.</b> Keep your name only.</li>
+      </ul></div>
+
+    <div class="card dec" data-cid="d-lg-phone" data-label="Decision: the phone number in the Impressum">
+      <h3>Add your phone number to the Impressum once Google Play shows it?</h3><button class="pill" data-key="d-lg-phone" data-default="todo"></button>
+      <p class="ctx">As a trader, Google Play shows your phone number on the store page from 1 March 2027. The law does not force it into the Impressum.</p>
+      <ul class="optl">
+        <li class="rec"><b>A. Yes, from March.</b> It is public then anyway. <em>My recommendation</em></li>
+        <li><b>B. No.</b> Email only in the Impressum.</li>
+      </ul></div>
+
+    <div class="card dec" data-cid="d-lg-vat" data-label="Decision: which tax number in the Impressum">
+      <h3>Which tax number goes into the Impressum?</h3><button class="pill" data-key="d-lg-vat" data-default="todo"></button>
+      <p class="ctx">The law asks for the VAT ID (USt-IdNr) or the business ID (W-IdNr). One is enough. I still need the number itself from you.</p>
+      <ul class="optl">
+        <li class="rec"><b>A. The VAT ID only.</b> <em>My recommendation</em></li>
+        <li><b>B. Both numbers.</b></li>
+      </ul></div>
+
+    <div class="card dec" data-cid="d-lg-review" data-label="Decision: the 'under review' sentence">
+      <h3>Remove "under review pending legal advice" from the privacy policy and the terms?</h3><button class="pill" data-key="d-lg-review" data-default="todo"></button>
+      <p class="ctx">Both pages open with that sentence today. It tells a reader the text is not final.</p>
+      <ul class="optl">
+        <li class="rec"><b>A. Remove it.</b> A launched product should not say its policy is a draft. <em>My recommendation</em></li>
+        <li><b>B. Keep it</b> until a lawyer has read the pages.</li>
+      </ul></div>
+
+    <div class="card dec" data-cid="d-lg-tmdb" data-label="Decision: the TMDB logo">
+      <h3>Show the TMDB logo in the app's About part and on the website?</h3><button class="pill" data-key="d-lg-tmdb" data-default="todo"></button>
+      <p class="ctx">TMDB's terms require their logo wherever their data is used. It is shown nowhere today.</p>
+      <ul class="optl">
+        <li class="rec"><b>A. Yes.</b> <em>My recommendation</em></li>
+        <li><b>B. No.</b> Text credit only, against their terms.</li>
+      </ul></div>
+
+    <div class="card dec" data-cid="d-lg-terms" data-label="Decision: publish today's terms">
+      <h3>Publish the terms as they are true today?</h3><button class="pill" data-key="d-lg-terms" data-default="todo"></button>
+      <p class="ctx">Today's version says: free, no ads, no affiliate links, donations only. A second version for the day an affiliate link goes live stays in the drawer.</p>
+      <ul class="optl">
+        <li class="rec"><b>A. Yes, publish today's version.</b> <em>My recommendation</em></li>
+        <li><b>B. Wait.</b></li>
+      </ul></div>
+
+    <div class="card dec" data-cid="d-lg-ok" data-label="Decision: the legal drafts are OK to publish">
+      <h3>Are the drafted legal texts OK to publish?</h3><button class="pill" data-key="d-lg-ok" data-default="todo"></button>
+      <p class="ctx">This is the gate. With a yes I put the texts on the legal pages in both languages, switch the usage counts on, and build the provider notices.</p>
+      <ul class="optl">
+        <li><b>A. Yes, publish them</b> with my answers on the cards beside this one.</li>
+        <li><b>B. Not yet.</b> I have changes. Comment on this card with what to change.</li>
+      </ul></div>
   </div>
 
   <h4>Decisions made</h4>
@@ -726,7 +821,7 @@ details.srcs summary{cursor:pointer;color:var(--gold);font-size:14px;margin-top:
         <dt>What it means</dt><dd data-cid="st-2-means">One calendar with the release dates of films, shows, games and books, and a notification on the day one comes out.</dd>
         <dt>Why it is true</dt><dd data-cid="st-2-proof">The app sends a reminder at 09:00 for a wishlisted release, a new season and the next episode.</dd>
         <dt>Status</dt><dd data-cid="st-2-chosen" class="okt">Wording chosen by you on 22 Nov. Use it on store images.</dd>
-        <dt>Other wordings</dt><dd><span class="opt" data-cid="st-2-b">"A nudge the morning it's out."</span><span class="opt" data-cid="st-2-c">"Book, show, game or film: never miss release day."</span></dd>
+        <dt>Other wordings</dt><dd><span class="opt" data-cid="st-2-b" data-pick="st-2" data-opt="B">"A nudge the morning it's out."</span><span class="opt" data-cid="st-2-c" data-pick="st-2" data-opt="C">"Book, show, game or film: never miss release day."</span></dd>
       </dl>
     </div>
     <div class="card story" data-cid="st-3" data-label="Message 3">
@@ -748,7 +843,7 @@ details.srcs summary{cursor:pointer;color:var(--gold);font-size:14px;margin-top:
   <h4>The slogan</h4>
   <div class="card" data-cid="s-roof" data-label="The slogan">
     <p class="ctx">One sentence above the three messages, for the store page, posts and the video. You chose A for now. After the video you linked, I recommend E instead. The website keeps its current line, "Your index of every game, movie, show &amp; book."</p>
-    <ul class="optl">
+    <ul class="optl" data-group="slogan">
       <li class="rec" data-cid="s-roof-e"><b>E.</b> "Know what's next." <em>My recommendation</em></li>
       <li data-cid="s-roof-a"><b>A.</b> "One taste. Everything you watch, play and read." <em>Your choice for now</em></li>
       <li data-cid="s-roof-f"><b>F.</b> "Your shows know your next book."</li>
@@ -797,8 +892,8 @@ details.srcs summary{cursor:pointer;color:var(--gold);font-size:14px;margin-top:
   </div>
 
   <h4>Who it is for, in order</h4>
-  <p class="sub" style="margin-bottom:10px">The groups of people to reach, most important first, and which message to use for each.</p>
-  <div class="auds" data-cid="s-auds" data-label="Target groups">
+  <p class="sub" style="margin-bottom:10px">The groups of people to reach, most important first, and which message to use for each. Drag a group by its handle (top right), or use the arrows, to put them in your order.</p>
+  <div class="auds" data-cid="s-auds" data-sort="s-auds" data-label="Target groups">
     <div class="card aud" data-cid="s-a1" data-label="Target group 1">
       <div class="who"><div class="rank">Group 1 · most important</div><h3>People who lost their show tracker</h3></div>
       <div class="f"><b>Who</b>Former TV Time users, and Trakt users who hit the free limit.</div>
@@ -855,48 +950,48 @@ details.srcs summary{cursor:pointer;color:var(--gold);font-size:14px;margin-top:
   <h2>Assets to produce</h2>
   <p class="sub" data-cid="as-what">Everything we have to make before launch: the store images, the banner, the video, the store texts and the website pages. The store images come first, because their look is a design decision you have to make.</p>
 
-  <h4>1. Which style should the store images have?</h4>
+  <h4>1. Which style should the store images have? <span class="cnt">click one</span></h4>
   <p class="sub" style="margin-bottom:12px">Google Play shows up to eight upright images on the store page. Here is the same screen in four styles. These are rough. The fine-tuning and the final call happen in a Claude design session, next to screenshots of the competitors' store pages.</p>
   <div class="grid g4" data-label="Store image styles">
-    <div class="sty" data-cid="as-sty-a" data-label="Style A: screenshot only">
+    <div class="sty" data-cid="as-sty-a" data-pick="as-style" data-opt="A" data-label="Style A: screenshot only">
       <div class="mk a"><img src="img/calendar.jpg" alt="Style A: the calendar screenshot filling the whole image"></div>
       <h3>A. Screenshot only</h3>
       <ul class="pc"><li class="pro">No design work.</li><li class="con">No message. A stranger does not know what the screen is for.</li></ul></div>
-    <div class="sty" data-cid="as-sty-b" data-label="Style B: phone frame">
+    <div class="sty" data-cid="as-sty-b" data-pick="as-style" data-opt="B" data-label="Style B: phone frame">
       <div class="mk b"><div class="hd">Everything you're waiting for, on one calendar.</div><div class="ph2"><img src="img/calendar.jpg" alt="Style B: the screenshot inside a drawn phone, with a slogan above"></div></div>
       <h3>B. Slogan and a phone frame</h3>
       <ul class="pc"><li class="pro">Clearly an app. Has a message.</li><li class="con">The screen gets small. Google advises against phone frames for apps it features.</li></ul></div>
-    <div class="sty rec" data-cid="as-sty-c" data-label="Style C: slogan and screenshot">
+    <div class="sty rec" data-cid="as-sty-c" data-pick="as-style" data-opt="C" data-label="Style C: slogan and screenshot">
       <div class="mk c"><div class="hd">Everything you're waiting for, on one calendar.</div><div class="scr"><img src="img/calendar.jpg" alt="Style C: a slogan on top and the screenshot below on a dark background, without a phone frame"></div></div>
       <h3>C. Slogan and screenshot, no frame <span class="recb">recommended</span></h3>
       <ul class="pc"><li class="pro">Message on top, big screen below. Background is the app's own dark colour. What Letterboxd, Trakt and JustWatch do.</li><li class="con">The screen is cut off at the bottom.</li></ul></div>
-    <div class="sty" data-cid="as-sty-d" data-label="Style D: photo background">
+    <div class="sty" data-cid="as-sty-d" data-pick="as-style" data-opt="D" data-label="Style D: photo background">
       <div class="mk d"><div class="hd">Everything you're waiting for, on one calendar.</div><div class="ph2"><img src="img/calendar.jpg" alt="Style D: a tilted phone on a photo-like background"></div></div>
       <h3>D. Phone on a photo background</h3>
       <ul class="pc"><li class="pro">Looks like an advert.</li><li class="con">Most work. Needs photos. Reads as stock imagery, and hides the app.</li></ul></div>
   </div>
   <p class="small" style="margin-top:10px" data-cid="as-bench">Google's rules for these images: 1080 x 1920 pixels, at least four, no words like "best" or "free", no store badges. The coloured background in D is only a stand-in for a photo.</p>
 
-  <h4>2. The eight store images</h4>
+  <h4>2. The eight store images <span class="cnt">click the ones to make</span></h4>
   <p class="sub" style="margin-bottom:12px">Shown in style C. Each has one sentence. Four screens still have to be captured on the phone.</p>
   <div class="grid g4" data-label="The eight store images">
-    <div class="sty" data-cid="sb-1" data-label="Store image 1"><div class="mk c"><div class="hd">Rate your shows. Find your next book.</div><div class="scr need">To capture: the Recommended row with books in it</div></div><p class="cap2">1 · message 1</p></div>
-    <div class="sty" data-cid="sb-2" data-label="Store image 2"><div class="mk c"><div class="hd">Everything you're waiting for, on one calendar.</div><div class="scr"><img src="img/calendar.jpg" alt="The calendar for one month"></div></div><p class="cap2">2 · message 2</p></div>
-    <div class="sty" data-cid="sb-3" data-label="Store image 3"><div class="mk c"><div class="hd">A reminder on the day it comes out.</div><div class="scr need">To capture: a reminder on the lock screen</div></div><p class="cap2">3 · message 2</p></div>
-    <div class="sty" data-cid="sb-4" data-label="Store image 4"><div class="mk c"><div class="hd">Know if you'll like it before you start.</div><div class="scr"><img src="img/title.jpg" alt="A title page with the score"></div></div><p class="cap2">4 · message 3</p></div>
-    <div class="sty" data-cid="sb-5" data-label="Store image 5"><div class="mk c"><div class="hd">And see why.</div><div class="scr need">To capture: the "Why?" sheet</div></div><p class="cap2">5 · message 3</p></div>
-    <div class="sty" data-cid="sb-6" data-label="Store image 6"><div class="mk c"><div class="hd">Your taste, in numbers.</div><div class="scr need">To capture: Insights</div></div><p class="cap2">6 · message 3</p></div>
-    <div class="sty" data-cid="sb-7" data-label="Store image 7"><div class="mk c"><div class="hd">Films, shows, games and books in one app.</div><div class="scr"><img src="img/home.jpg" alt="The home screen"></div></div><p class="cap2">7 · what it is</p></div>
-    <div class="sty" data-cid="sb-8" data-label="Store image 8"><div class="mk c"><div class="hd">Bring your Trakt and Letterboxd history.</div><div class="scr need">To capture: the import screen</div></div><p class="cap2">8 · switching</p></div>
+    <div class="sty" data-cid="sb-1" data-pick="as-shots" data-multi data-opt="1" data-label="Store image 1"><div class="mk c"><div class="hd">Rate your shows. Find your next book.</div><div class="scr need">To capture: the Recommended row with books in it</div></div><p class="cap2">1 · message 1</p></div>
+    <div class="sty" data-cid="sb-2" data-pick="as-shots" data-multi data-opt="2" data-label="Store image 2"><div class="mk c"><div class="hd">Everything you're waiting for, on one calendar.</div><div class="scr"><img src="img/calendar.jpg" alt="The calendar for one month"></div></div><p class="cap2">2 · message 2</p></div>
+    <div class="sty" data-cid="sb-3" data-pick="as-shots" data-multi data-opt="3" data-label="Store image 3"><div class="mk c"><div class="hd">A reminder on the day it comes out.</div><div class="scr need">To capture: a reminder on the lock screen</div></div><p class="cap2">3 · message 2</p></div>
+    <div class="sty" data-cid="sb-4" data-pick="as-shots" data-multi data-opt="4" data-label="Store image 4"><div class="mk c"><div class="hd">Know if you'll like it before you start.</div><div class="scr"><img src="img/title.jpg" alt="A title page with the score"></div></div><p class="cap2">4 · message 3</p></div>
+    <div class="sty" data-cid="sb-5" data-pick="as-shots" data-multi data-opt="5" data-label="Store image 5"><div class="mk c"><div class="hd">And see why.</div><div class="scr need">To capture: the "Why?" sheet</div></div><p class="cap2">5 · message 3</p></div>
+    <div class="sty" data-cid="sb-6" data-pick="as-shots" data-multi data-opt="6" data-label="Store image 6"><div class="mk c"><div class="hd">Your taste, in numbers.</div><div class="scr need">To capture: Insights</div></div><p class="cap2">6 · message 3</p></div>
+    <div class="sty" data-cid="sb-7" data-pick="as-shots" data-multi data-opt="7" data-label="Store image 7"><div class="mk c"><div class="hd">Films, shows, games and books in one app.</div><div class="scr"><img src="img/home.jpg" alt="The home screen"></div></div><p class="cap2">7 · what it is</p></div>
+    <div class="sty" data-cid="sb-8" data-pick="as-shots" data-multi data-opt="8" data-label="Store image 8"><div class="mk c"><div class="hd">Bring your Trakt and Letterboxd history.</div><div class="scr need">To capture: the import screen</div></div><p class="cap2">8 · switching</p></div>
   </div>
   <p class="small" style="margin-top:10px" data-cid="sb-note">The screens shown here are from the live website with real covers. The final images depend on your decision about covers (see "Decisions").</p>
 
   <h4>3. The banner at the top of the store page</h4>
   <p class="sub" style="margin-bottom:12px">Google calls it the feature graphic: 1024 x 500 pixels. You liked this layout. One version per message, as you asked. The real Fandex logo replaces the plain name in the design session.</p>
   <div class="grid g3" data-label="Banner versions">
-    <div data-cid="as-fg" data-label="Banner: message 2"><div class="fg"><div class="fgt"><b>Fandex</b><span>Everything you're waiting for, on one calendar.</span></div><div class="fgi"><img src="img/calendar.jpg" alt="Banner with the calendar sentence and a tilted calendar screenshot"></div></div><p class="cap2">Message 2 · wording chosen</p></div>
-    <div data-cid="as-fg-1" data-label="Banner: message 1"><div class="fg"><div class="fgt"><b>Fandex</b><span>Rate your shows. Find your next book.</span></div><div class="fgi"><img src="img/home.jpg" alt="Banner with the recommendation sentence and a tilted home screenshot"></div></div><p class="cap2">Message 1 · wording open</p></div>
-    <div data-cid="as-fg-3" data-label="Banner: message 3"><div class="fg"><div class="fgt"><b>Fandex</b><span>Your taste, in numbers.</span></div><div class="fgi"><img src="img/title.jpg" alt="Banner with the taste sentence and a tilted title page screenshot"></div></div><p class="cap2">Message 3 · wording open</p></div>
+    <div data-cid="as-fg" data-pick="as-banner" data-opt="2" data-label="Banner: message 2"><div class="fg"><div class="fgt"><b>Fandex</b><span>Everything you're waiting for, on one calendar.</span></div><div class="fgi"><img src="img/calendar.jpg" alt="Banner with the calendar sentence and a tilted calendar screenshot"></div></div><p class="cap2">Message 2 · wording chosen</p></div>
+    <div data-cid="as-fg-1" data-pick="as-banner" data-opt="1" data-label="Banner: message 1"><div class="fg"><div class="fgt"><b>Fandex</b><span>Rate your shows. Find your next book.</span></div><div class="fgi"><img src="img/home.jpg" alt="Banner with the recommendation sentence and a tilted home screenshot"></div></div><p class="cap2">Message 1 · wording open</p></div>
+    <div data-cid="as-fg-3" data-pick="as-banner" data-opt="3" data-label="Banner: message 3"><div class="fg"><div class="fgt"><b>Fandex</b><span>Your taste, in numbers.</span></div><div class="fgi"><img src="img/title.jpg" alt="Banner with the taste sentence and a tilted title page screenshot"></div></div><p class="cap2">Message 3 · wording open</p></div>
   </div>
   <p class="small" style="margin-top:8px" data-cid="as-fg-note">Google Play shows one banner at a time. The other versions can be tested against it in Play Console (a "store listing experiment"), and all of them work as images for posts.</p>
 
@@ -974,7 +1069,7 @@ details.srcs summary{cursor:pointer;color:var(--gold);font-size:14px;margin-top:
   <div data-list="product"></div>
 
   <h3 data-cid="mk-head" data-label="Mockups of the small app additions">Mockups: five small additions, waiting for your OK</h3>
-  <p class="sub" data-cid="mk-intro">None of these is built until you say so. Each card shows what it is and asks one question. Comment on the card, or answer with the letter.</p>
+  <p class="sub" data-cid="mk-intro">None of these is built until you say so. Each card shows what it is and asks one question. Click the option you want.</p>
 <style>
 /* Mockups of five small additions. App colours copied from mobile/src/theme.ts. */
 .am-item{
@@ -1578,9 +1673,12 @@ function merge(a, b) {
     if (!merged.deleted) merged.replies = [...replies.values()].sort((x, y) => x.created.localeCompare(y.created));
     byId.set(c.id, merged);
   }
-  const status = { ...(a.status || {}) };
-  for (const [k, v] of Object.entries(b.status || {})) if (!status[k] || (v.t || '') > (status[k].t || '')) status[k] = v;
-  return { comments: [...byId.values()].sort((x, y) => (x.created || '').localeCompare(y.created || '')), status };
+  // Statuses, picks and sort orders are each one value per key: the one set last wins.
+  const newest = (x = {}, y = {}) => { const out = { ...x }; for (const [k, v] of Object.entries(y)) if (!out[k] || (v.t || '') > (out[k].t || '')) out[k] = v; return out; };
+  return {
+    comments: [...byId.values()].sort((x, y) => (x.created || '').localeCompare(y.created || '')),
+    status: newest(a.status, b.status), picks: newest(a.picks, b.picks), order: newest(a.order, b.order),
+  };
 }
 // Storage can be off (a private window with it blocked, a preview pane). The page
 // still works then, it just forgets, and says so.
@@ -1606,6 +1704,11 @@ const HEADER = `// The release plan's comments and status clicks. index.html wri
 // to a comment's "replies" and set that comment's "updated" to now. Resolving one is
 // "status": "resolved" with a new "updated". Leave "touched" alone: it is his.
 // A status Claude changes is { "s": "done", "t": "<ISO time>", "by": "Claude" }.
+// An option Nils clicked is in "picks": { "<group>": { "v": "<option>", "t": "<ISO time>", "by": "Nils" } }.
+// The group is the data-cid of the block the options sit in (or its data-group), the
+// option its letter; "v" is a list where several can be ticked, and null is "taken back".
+// A list he sorted by dragging is in "order": { "<list>": { "v": ["<data-cid>", ...] } }.
+// Both are his decisions: read them, and write one only for a choice he gave in words.
 // Keep what follows the = strict JSON. The page merges, it never drops a comment.
 `;
 const HERE = 'dir:' + location.pathname; // a copy of the folder elsewhere asks again
@@ -1635,7 +1738,7 @@ async function pullFile() {
 }
 async function pushFile() {
   if (await pullFile()) { LS.set(KEY, JSON.stringify(store)); draw(); }
-  const body = HEADER + 'window.PLAN_COMMENTS = ' + JSON.stringify({ comments: store.comments, status: store.status }, null, 2) + ';\n';
+  const body = HEADER + 'window.PLAN_COMMENTS = ' + JSON.stringify({ comments: store.comments, status: store.status, picks: store.picks, order: store.order }, null, 2) + ';\n';
   if (body === fileText) return;
   const w = await (await dir.getFileHandle(FILE, { create: true })).createWritable();
   await w.write(body); await w.close();
@@ -1708,6 +1811,95 @@ function save() {
 }
 let tab = 'open', draft = null;
 const doc = $('#doc');
+
+/* ----------------------------------------------------------- choices */
+// Everything Nils decides on this page he decides by clicking it. An element with
+// data-pick="<group>" data-opt="<key>" is one option of a group: a click picks it,
+// a second click takes it back, and with data-multi several of a group can be on.
+// Every <ul class="optl"> is a group without being told (its group is the data-cid
+// it sits in, each option its letter). A container with data-sort="<key>" lets its
+// children be dragged into an order. Both are kept like a status: in this browser,
+// and in comments.js once the folder is connected. "My recommendation" stays where
+// it is; his pick is what counts.
+let dragEl = null;
+function annotateChoices() {
+  const seen = {};
+  for (const ul of $$('ul.optl', doc)) {
+    let g = ul.dataset.group;
+    if (!g) { const base = ul.closest('[data-cid]')?.dataset.cid || 'doc'; seen[base] = (seen[base] || 0) + 1; g = seen[base] > 1 ? base + '#' + seen[base] : base; }
+    [...ul.children].forEach((li, i) => {
+      li.dataset.pick = g;
+      li.dataset.opt = (li.querySelector('b')?.textContent.match(/^\s*([A-Za-z0-9]+)/)?.[1] || String(i + 1)).toUpperCase();
+    });
+  }
+  for (const el of $$('[data-pick]', doc)) { el.tabIndex = 0; el.setAttribute('role', 'button'); }
+  for (const box of $$('[data-sort]', doc)) for (const it of box.children) {
+    it.dataset.sortitem = '1';
+    it.insertAdjacentHTML('beforeend', '<span class="sorth"><button class="grip" title="Drag to reorder" aria-label="Drag to reorder">⠿</button><button data-move="-1" title="Move up" aria-label="Move up">▲</button><button data-move="1" title="Move down" aria-label="Move down">▼</button></span>');
+  }
+}
+function paintChoices() {
+  for (const el of $$('[data-pick]', doc)) {
+    const v = store.picks[el.dataset.pick]?.v;
+    const on = el.hasAttribute('data-multi') ? Array.isArray(v) && v.includes(el.dataset.opt) : v === el.dataset.opt;
+    el.classList.toggle('picked', on);
+    el.setAttribute('aria-pressed', String(on));
+  }
+  for (const ul of $$('ul.optl', doc)) ul.classList.toggle('has-pick', !!$('.picked', ul));
+  if (dragEl) return;
+  for (const box of $$('[data-sort]', doc)) {
+    const want = store.order[box.dataset.sort]?.v;
+    if (Array.isArray(want)) {
+      const items = [...box.children];
+      const rank = (el) => { const i = want.indexOf(el.dataset.cid); return i < 0 ? want.length + items.indexOf(el) : i; };
+      const sorted = [...items].sort((x, y) => rank(x) - rank(y));
+      if (sorted.some((el, i) => el !== items[i])) for (const el of sorted) box.appendChild(el);
+    }
+    [...box.children].forEach((el, i) => { const r = $('.rank', el); if (r) r.textContent = 'Group ' + (i + 1) + (i === 0 ? ' · most important' : ''); });
+  }
+}
+function setPick(el) {
+  const g = el.dataset.pick, opt = el.dataset.opt, cur = store.picks[g]?.v, t = now();
+  let v;
+  if (el.hasAttribute('data-multi')) { const list = Array.isArray(cur) ? cur : []; v = list.includes(opt) ? list.filter((x) => x !== opt) : [...list, opt].sort(); }
+  else v = cur === opt ? null : opt;
+  store.picks[g] = { v, t, by: 'Nils' };
+  // A decision card with an answer is decided.
+  const pill = el.closest('.dec')?.querySelector('.pill[data-key]');
+  if (pill && v) store.status[pill.dataset.key] = { s: 'done', t, by: 'Nils' };
+  save();
+}
+function commitOrder(box) {
+  store.order[box.dataset.sort] = { v: [...box.children].map((el) => el.dataset.cid), t: now(), by: 'Nils' };
+  save();
+}
+// Dragging starts at the handle only, so text in a card can still be selected for a comment.
+doc.addEventListener('mousedown', (e) => { const it = e.target.closest('.grip')?.closest('[data-sortitem]'); if (it) it.draggable = true; });
+doc.addEventListener('mouseup', () => { if (!dragEl) for (const it of $$('[data-sortitem][draggable="true"]', doc)) it.draggable = false; });
+doc.addEventListener('dragstart', (e) => {
+  const it = e.target.closest?.('[data-sortitem]');
+  if (!it || !it.draggable) return;
+  dragEl = it; it.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', it.dataset.cid || '');
+});
+doc.addEventListener('dragover', (e) => {
+  if (!dragEl) return;
+  e.preventDefault();
+  const over = e.target.closest('[data-sortitem]');
+  if (!over || over === dragEl || over.parentNode !== dragEl.parentNode) return;
+  const r = over.getBoundingClientRect();
+  over.parentNode.insertBefore(dragEl, e.clientY > r.top + r.height / 2 ? over.nextSibling : over);
+});
+doc.addEventListener('drop', (e) => { if (dragEl) e.preventDefault(); });
+doc.addEventListener('dragend', () => {
+  if (!dragEl) return;
+  const it = dragEl; dragEl = null;
+  it.classList.remove('dragging'); it.draggable = false;
+  commitOrder(it.parentNode);
+});
+doc.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-pick]')) { e.preventDefault(); setPick(e.target); }
+});
 
 /* ------------------------------------------------------------ status */
 const defaults = Object.fromEntries(P.items.map((i) => [i.id, i.status]));
@@ -1933,10 +2125,11 @@ function renderPanel() {
 // What Nils wrote or changed since he last pressed "Copy for Claude".
 function newCount() {
   const since = LS.get(KEY + ':copied') || '';
-  return store.comments.filter((c) => (c.touched || '') > since).length + Object.values(store.status).filter((v) => v.by === 'Nils' && (v.t || '') > since).length;
+  const mine = (m) => Object.values(m).filter((v) => v.by === 'Nils' && (v.t || '') > since).length;
+  return store.comments.filter((c) => (c.touched || '') > since).length + mine(store.status) + mine(store.picks) + mine(store.order);
 }
 function refresh() {
-  clearMarks(); paint(); applyMarks(); renderPanel();
+  clearMarks(); paint(); paintChoices(); applyMarks(); renderPanel();
   const n = newCount(); $('#new-n').textContent = n || ''; $('#btn-copy').classList.toggle('on', n > 0);
 }
 
@@ -2001,6 +2194,15 @@ doc.addEventListener('click', (e) => {
     store.status[k] = { s: next, t: now(), by: 'Nils' }; save();
     return;
   }
+  const mv = e.target.closest('[data-move]');
+  if (mv) {
+    const it = mv.closest('[data-sortitem]'), up = mv.dataset.move === '-1', sib = up ? it.previousElementSibling : it.nextElementSibling;
+    if (sib) { it.parentNode.insertBefore(it, up ? sib : sib.nextSibling); commitOrder(it.parentNode); }
+    return;
+  }
+  if (e.target.closest('.sorth')) return;
+  const o = e.target.closest('[data-pick]');
+  if (o && getSelection().isCollapsed && !e.target.closest('a, button')) { setPick(o); return; }
   // A click on a list row's title opens its detail line (not while selecting text).
   const title = e.target.closest('.row[data-cid] .rt');
   if (title && getSelection().isCollapsed) title.closest('.row').classList.toggle('open');
@@ -2042,7 +2244,7 @@ $('#cp-body').addEventListener('click', (e) => {
 
 // Hand the comments to Claude: one click, then paste into the chat.
 $('#btn-copy').addEventListener('click', async () => {
-  const text = 'Fandex release plan, my comments and statuses:\n' + JSON.stringify({ exported: now(), comments: store.comments, status: store.status });
+  const text = 'Fandex release plan, my comments and statuses:\n' + JSON.stringify({ exported: now(), comments: store.comments, status: store.status, picks: store.picks, order: store.order });
   try { await navigator.clipboard.writeText(text); } catch {
     const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
   }
@@ -2051,7 +2253,7 @@ $('#btn-copy').addEventListener('click', async () => {
 // Another tab of this page changed something.
 addEventListener('storage', (e) => { if (e.key === KEY) { store = merge(store, readLocal()); draw(); } });
 $('#btn-folder').addEventListener('click', folderClick);
-window.__planTest = { useFolder }; // lets a test hand the page a folder without the picker
+window.__planTest = { useFolder, store: () => store }; // lets a test hand the page a folder without the picker
 // This page predates the review-page skill. These three names let that skill's check
 // script (scripts/check-page.mjs) test it; nothing on the page reads them.
 window.__reviewPageTest = window.__planTest; window.PAGE = { id: KEY }; window.REVIEW_COMMENTS = window.PLAN_COMMENTS || {};
@@ -2063,6 +2265,7 @@ if (LS.get('fx-plan-details') === '1') { document.body.classList.add('details');
 renderLists(); renderCharts(); renderGantt(); renderTelemetry();
 // A draft with a length limit says how long it is: <b data-max="30">text</b>.
 for (const el of $$('[data-max]')) el.insertAdjacentHTML('afterend', `<small class="cc">${el.textContent.length} of ${el.dataset.max} characters</small>`);
+annotateChoices();
 save(); // writes the merge with comments.js back to this browser, then draws
 if (location.hash) $(location.hash)?.scrollIntoView();
 restoreFolder();
