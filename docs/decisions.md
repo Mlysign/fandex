@@ -357,6 +357,8 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
 - **"More from" reads in order: the numbered parts, then what sits between them, then the rest
   oldest first.** This replaces newest first (2026-08-23) and "Both stand" (2026-10-18). Nils:
   the entries were "in a seemingly random order", with nothing saying which part comes first.
+- **The rail holds the title you are on too, at its place** (0.3.76, Nils the same day: "I just
+  want to see the entire thing, Dune 1, 2, and 3").
 - **A card says its part in the type chip**, where a new season says "Season 3": "Part 2",
   "Novella", "Short story", "Collection", "Side story", "Spin-off". The place was already his
   (C2, 2026-11-07); the wording is mine and his to change.

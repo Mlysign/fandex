@@ -16,6 +16,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.76',
+    date: '2026-11-29',
+    lines: ['"More from" now holds the title you are looking at too, at its place, so you see the whole series: part 1, 2 and 3.'],
+  },
+  {
     version: '0.3.75',
     date: '2026-11-29',
     lines: [

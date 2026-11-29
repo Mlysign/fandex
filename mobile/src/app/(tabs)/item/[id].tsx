@@ -56,8 +56,10 @@ const PUBLIC_TYPES = new Set(['movie', 'show', 'game', 'book', 'boardgame']);
  * all for a title with no franchise and too few titles like it: an empty shelf
  * reads as a broken one.
  */
-function Related({ itemId, facets, tmdbMovieId, igdbId, bookSeries }: {
+function Related({ itemId, self, facets, tmdbMovieId, igdbId, bookSeries }: {
   itemId: string; facets: ScoreFacet[]; tmdbMovieId: string | null; igdbId: string | null;
+  /** The page's own title as a card: it sits in its franchise's rails too, at its place. */
+  self: CardItem;
   /** A book's series name: its other books come from Open Library. */
   bookSeries?: string | null;
 }) {
@@ -74,6 +76,9 @@ function Related({ itemId, facets, tmdbMovieId, igdbId, bookSeries }: {
   const railsFor = useRef<string | null>(null);
   /** The title whose rails are on screen now, held-only or complete. */
   const shownFor = useRef<string | null>(null);
+  // Read when the rails are made, never a reason to make them again: the card is a new object every render.
+  const selfRef = useRef(self);
+  selfRef.current = self;
   useEffect(() => {
     let live = true;
     const fresh = railsFor.current !== itemId;
@@ -82,13 +87,25 @@ function Related({ itemId, facets, tmdbMovieId, igdbId, bookSeries }: {
       setRails(null);
     }
     if (!taxonomy) return;
+    // The page's own title is in its franchise's rails, at its place (Nils, 2026-11-29: on Dune: Part Two
+    // "that part is currently missing in the rail, and I just want to see the entire thing"). Never a rail
+    // of that one card alone.
+    const withSelf = (items: CardItem[], part?: CardPart): CardItem[] => {
+      const me = selfRef.current.id === itemId ? selfRef.current : null;
+      return me && items.length ? orderByPart([...items, part ? { ...me, part } : me]) : items;
+    };
+    const selfIn = (rr: RelatedRails): RelatedRails => ({
+      ...rr,
+      series: rr.series ? { ...rr.series, items: withSelf(rr.series.items) } : null,
+      franchise: rr.franchise ? { ...rr.franchise, items: withSelf(rr.franchise.items) } : null,
+    });
     relatedRails(db, catalog.revision, taxonomy, itemId, facets)
       .then(async (r) => {
         // A new title shows what the device holds at once. The same title re-picked
         // keeps its old rails until the provider extras are back too: setting the
         // held-only rails first dropped "More from" for a moment on every rating,
         // and the page jumped (2026-10-23 review).
-        if (live && shownFor.current !== itemId) { shownFor.current = itemId; setRails(r); }
+        if (live && shownFor.current !== itemId) { shownFor.current = itemId; setRails(selfIn(r)); }
         // The titles of its franchise the catalog does not hold, after the ones
         // it does: the site's franchise_members, which D1 does not have. A film's
         // TMDB collection; a game's IGDB franchise or collection, by its name.
@@ -137,7 +154,7 @@ function Related({ itemId, facets, tmdbMovieId, igdbId, bookSeries }: {
         }
         if (!live) return;
         const extra = label ? parts.filter((p) => !have.has(p)) : [];
-        if (!label) { setRails(r); return; }
+        if (!label) { setRails(selfIn(r)); return; }
         // A part Fandex holds outside the device's copy is scored from Fandex's facets, as its page is.
         if (extra.length) await holdCards(extra, (ids) => catalogHas(db, ids));
         if (!live) return;
@@ -150,11 +167,11 @@ function Related({ itemId, facets, tmdbMovieId, igdbId, bookSeries }: {
         };
         // A book's own place is on the series' card of it, which the lookup has just named.
         own ??= extra.find((c) => c.id === itemId)?.part;
-        // The page's own title is never in its franchise rail, held or not.
+        // The provider's card of the page's own title is dropped: the page's own card stands for it (`withSelf`).
         // A part the lookup named is dropped when the rail already holds that id under another name or year.
         // The numbered parts first, then what sits between them, then the rest oldest first (2026-11-29).
-        const items = orderByPart([...(r.franchise?.items ?? []).map(mark), ...extra.filter((c) => c.id !== itemId && !have.has(c))]);
-        const series = r.series ? { ...r.series, items: orderByPart(r.series.items.map(mark)) } : null;
+        const items = withSelf(orderByPart([...(r.franchise?.items ?? []).map(mark), ...extra.filter((c) => c.id !== itemId && !have.has(c))]), own);
+        const series = r.series ? { ...r.series, items: withSelf(orderByPart(r.series.items.map(mark)), own) } : null;
         setRails({
           ...r,
           // Every one of its titles a placed part: the franchise rail opens with exactly these, in the same order.
@@ -497,6 +514,12 @@ export default function ItemScreen() {
         yourRating={auth.status === 'signedIn' ? mine?.rating ?? null : null}
         progress={item.type === 'show' ? <EpisodeTracker mediaItemId={item.id} sources={item.vector.sources} onSignIn={() => router.push('/profile' as never)} /> : undefined}
         related={<Related itemId={item.id} facets={item.facets}
+          self={{
+            key: item.id, id: item.id, type: item.type, title: item.merged.title, slug: item.slug,
+            releaseDate: item.vector.releaseDate, posterUrl: item.vector.posterUrl,
+            communityScore: item.vector.communityScore, communityVotes: item.vector.communityVotes,
+            links: item.vector.sources.map((s) => `${s.source}:${s.sourceId}`),
+          }}
           tmdbMovieId={item.type === 'movie' ? item.vector.sources.find((s) => s.source === 'tmdb')?.sourceId ?? null : null}
           igdbId={item.type === 'game' ? item.vector.sources.find((s) => s.source === 'igdb')?.sourceId ?? null : null}
           bookSeries={item.type === 'book' ? item.merged.collection ?? null : null} />}
