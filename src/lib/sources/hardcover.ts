@@ -129,7 +129,11 @@ async function graphql(query: string, variables: Record<string, unknown>, budget
 const TITLE_FIELDS = `title_editions: editions(distinct_on: language_id, limit: 60) { title isbn_13 language { language } }`;
 
 /**
- * The newest PRINT edition per language that has an ISBN-10 (2026-11-29): what
+ * The most-read PRINT edition per language that has an ISBN-10 (2026-11-29).
+ * `users_count` is a sort key only, as in the upcoming query: it is never
+ * asked for as a field and never stored. The NEWEST edition was tried first
+ * and was Nevernight's German advance reading copy and Project Hail Mary's
+ * 2026 reprint; the most-read one is the edition a shop still sells. It is what
  * "Where to buy" opens at Amazon, whose product id for a book is its ISBN-10
  * (src/lib/buyLinks.ts). Probed that day on The Way of Kings, The Dwarves and
  * Project Hail Mary: `distinct_on` with the language first in `order_by` is
@@ -137,7 +141,7 @@ const TITLE_FIELDS = `title_editions: editions(distinct_on: language_id, limit: 
  * an "Audiobook" filed as print, whose ISBN Amazon answers 404 for), so the
  * free-text format is asked too and read in `printIsbnsByLanguage`.
  */
-const BUY_FIELDS = `buy_editions: editions(where: {reading_format_id: {_eq: 1}, isbn_10: {_is_null: false}}, distinct_on: language_id, order_by: [{language_id: asc}, {release_date: desc_nulls_last}], limit: 60) { isbn_10 edition_format language { language } }`;
+const BUY_FIELDS = `buy_editions: editions(where: {reading_format_id: {_eq: 1}, isbn_10: {_is_null: false}}, distinct_on: language_id, order_by: [{language_id: asc}, {users_count: desc_nulls_last}, {release_date: desc_nulls_last}], limit: 60) { isbn_10 edition_format language { language } }`;
 
 /** A format that is not a printed book, whatever Hardcover's format id says. */
 const NOT_PRINT = /kindle|e-?book|epub|audio|\bcd\b|mp3|digital/i;
