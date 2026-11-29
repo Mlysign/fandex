@@ -42,12 +42,16 @@ const BASELINE_ETAG_KEY = 'baseline_etag';
 const BASELINE_AT_KEY = 'baseline_at';
 const BASELINE_CHECK_GAP_MS = 24 * 60 * 60 * 1000;
 /**
- * Asked on every start and every return to the app, at most once a minute (a
- * browser fires "active" on every tab switch). An unchanged taxonomy is a 304
- * off one kept row on the Worker (worker/src/catalog/read.ts), so asking often
- * is cheap; asking twice a day left a sweep invisible for up to twelve hours.
+ * Asked on a start or a return to the app, at most once in six hours. It was
+ * once a minute: an unchanged taxonomy is a 304 off one kept row on the
+ * Worker, cheap in rows, but each ask is still one of the free plan's 100,000
+ * requests a day, one per start and per return of every device (the launch
+ * audit, 2026-11-22). The taxonomy changes with the weekly sweep and with an
+ * admin edit, and the admin's own device takes an edit at once
+ * (`reloadTaxonomy`, `adoptTaxonomy`). Twice a day left a sweep invisible for
+ * up to twelve hours, which is why it is not longer than this.
  */
-const TAXONOMY_CHECK_GAP_MS = 60_000;
+const TAXONOMY_CHECK_GAP_MS = 6 * 60 * 60 * 1000;
 /**
  * A stored pull fit is used for at most this long. Its key holds the picks,
  * the baseline and the taxonomy, but not the facets the catalog copy carries

@@ -18,8 +18,10 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { api, type SeasonPremiere } from '~/lib/api';
 import type { CatalogRow } from '~/lib/db';
+import { readKept, writeKept } from '~/lib/keptAnswer';
 
 const TTL_MS = 60 * 60 * 1000;
+const KEPT_MS = 24 * 60 * 60 * 1000;
 const DAY = 86_400;
 
 /** Per month: the Worker's answer, kept an hour. A failed call is not kept. */
@@ -27,11 +29,22 @@ const known = new Map<string, { at: number; seasons: Promise<SeasonPremiere[]> }
 
 type Ask = (month: string) => Promise<{ seasons: SeasonPremiere[] }>;
 
-export function seasonPremieres(month: string, ask: Ask = api.seasonPremieres): Promise<SeasonPremiere[]> {
+/**
+ * With `db`, the answer is also kept on the device for a day (lib/keptAnswer.ts):
+ * the list is the same for everybody and changes when a season is announced, and
+ * asking on every cold start was four to six of a start's twenty requests.
+ */
+export function seasonPremieres(month: string, ask: Ask = api.seasonPremieres, db?: SQLiteDatabase): Promise<SeasonPremiere[]> {
   const held = known.get(month);
   if (held && Date.now() - held.at < TTL_MS) return held.seasons;
   // Inside a promise, so even a call that throws before it starts is a rejection the callers' catch sees.
-  const seasons = Promise.resolve().then(() => ask(month)).then((r) => r.seasons);
+  const seasons = Promise.resolve().then(async () => {
+    const kept = db ? await readKept<SeasonPremiere[]>(db, `premieres:${month}`, '', KEPT_MS) : null;
+    if (kept) return kept.value;
+    const fresh = (await ask(month)).seasons;
+    if (db) await writeKept(db, `premieres:${month}`, '', fresh);
+    return fresh;
+  });
   known.set(month, { at: Date.now(), seasons });
   seasons.catch(() => known.delete(month));
   return seasons;
@@ -64,7 +77,11 @@ export function premieresYouWaitFor(premieres: SeasonPremiere[], progress: Map<s
 
 /** The calendar's rows for those premieres: the show's catalog row, dated and keyed by the season. */
 export async function premiereRows(db: SQLiteDatabase, month: string): Promise<(CatalogRow & { season: number })[]> {
-  const [premieres, progress] = await Promise.all([seasonPremieres(month), showProgress(db)]);
+  // The device first: an account that follows no show waits for no season, and
+  // then the server is not asked at all.
+  const progress = await showProgress(db);
+  if (!progress.size) return [];
+  const premieres = await seasonPremieres(month, undefined, db);
   const mine = premieresYouWaitFor(premieres, progress);
   if (!mine.length) return [];
   const ids = [...new Set(mine.map((p) => p.id))];

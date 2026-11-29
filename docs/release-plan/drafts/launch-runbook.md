@@ -78,6 +78,7 @@ npx wrangler login
 
 - [ ] Remember: the nightly task publishes only the newest commit on `origin/main` whose CI passed. A fix that is not pushed, or pushed with red CI, is not on the site.
 - [ ] Do not let the PC sleep through 06:30 on launch day. The site is rebuilt by that task on this PC.
+- [ ] **On launch morning, after 02:00 our time (01:00 UTC):** `node worker/scripts/warm-lineups.mjs`. It builds the where-to-watch list of all 31 countries, one every three seconds, so no visitor pays for a build. The lists are kept for a day. Tried on 29 Nov 2026 for DE, US and GB: each answer about 950 KB, under half of the 2 MB a kept value may hold. Run it once in January too and read the sizes again: they grow with the catalog.
 
 ### Tabs to have open
 

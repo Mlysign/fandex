@@ -27,7 +27,7 @@ export function useHomeRails({ recommended = RAIL_SIZE }: { recommended?: number
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => {
     setFailed(false);
-    loadHomeFeed(region, (ids) => catalogHas(db, ids)).then(setFeed).catch(() => setFailed(true));
+    loadHomeFeed(region, (ids) => catalogHas(db, ids), db).then(setFeed).catch(() => setFailed(true));
   }, [region, db]);
   useEffect(load, [load]);
 

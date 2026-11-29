@@ -18,12 +18,14 @@
 // The rotation is the site's own (src/lib/dailyRotation.ts): a rail is the
 // same all day and different tomorrow, with its top three kept.
 
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { dayISO, rotateRail, seedFor } from '@/lib/dailyRotation';
 import { tagKey } from '@/lib/facets';
 import { boardgamesOn } from '~/lib/features';
 import { api, type CalendarCard } from '~/lib/api';
 import type { CardItem } from '~/lib/cards';
 import { currentMonth, shiftMonth, todayIso } from '~/lib/dates';
+import { readKept, writeKept } from '~/lib/keptAnswer';
 import { tmdbTrending } from '~/lib/tmdb';
 import type { ScoreBand, ScoreFacet } from '~/lib/fandexScore';
 
@@ -191,12 +193,33 @@ async function trendingPool(region: string): Promise<FeedCard[] | null> {
   return out;
 }
 
-let cached: { at: number; region: string; feed: HomeFeed } | null = null;
-const TTL_MS = 10 * 60 * 1000;
+let cached: { at: number; tag: string; feed: HomeFeed } | null = null;
+/**
+ * How long one answer serves, in memory and on the device (lib/keptAnswer.ts).
+ * The rails are the same all day by design (the rotation's seed is the day),
+ * and the months behind them are rebuilt by the Worker a few times a day, so
+ * three hours loses nothing a person sees. Ten minutes in memory only meant
+ * every cold start asked for all of it again: eight or nine requests.
+ */
+export const HOME_FEED_TTL_MS = 3 * 60 * 60 * 1000;
+/** One kept answer per country: a start often loads Home for the device's country and then for the account's. */
+const homeFeedKept = (region: string) => 'home_feed:' + region;
 
-/** `inCopy`: which of these ids the device's catalog copy holds; with it, the cards it lacks get Fandex's facets (`attachFacets`). */
-export async function loadHomeFeed(region: string, inCopy?: (ids: string[]) => Promise<Set<string>>): Promise<HomeFeed> {
-  if (cached && cached.region === region && Date.now() - cached.at < TTL_MS) return cached.feed;
+/**
+ * `inCopy`: which of these ids the device's catalog copy holds; with it, the cards it lacks get Fandex's facets (`attachFacets`).
+ * `db`: where the answer is kept across starts. Nothing in it is the account's: popular and upcoming titles for a country.
+ */
+export async function loadHomeFeed(region: string, inCopy?: (ids: string[]) => Promise<Set<string>>, db?: SQLiteDatabase): Promise<HomeFeed> {
+  // A new day is a new feed: what is "upcoming" and the rails' rotation both turn at midnight.
+  const tag = `${region}|${dayISO()}|${todayIso()}`;
+  if (cached && cached.tag === tag && Date.now() - cached.at < HOME_FEED_TTL_MS) return cached.feed;
+  if (db) {
+    const kept = await readKept<HomeFeed>(db, homeFeedKept(region), tag, HOME_FEED_TTL_MS);
+    if (kept) {
+      cached = { at: kept.at, tag, feed: kept.value };
+      return kept.value;
+    }
+  }
 
   const now = currentMonth();
   const months = [shiftMonth(now, -1), now, shiftMonth(now, 1), shiftMonth(now, 2)];
@@ -224,7 +247,8 @@ export async function loadHomeFeed(region: string, inCopy?: (ids: string[]) => P
   if (inCopy) await attachFacets([...trending, ...candidates], inCopy);
 
   const feed = { trending, upcoming, candidates };
-  cached = { at: Date.now(), region, feed };
+  cached = { at: Date.now(), tag, feed };
+  if (db) await writeKept(db, homeFeedKept(region), tag, feed);
   return feed;
 }
 
