@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // failed. A Worker 502 for an author's books once read as "they wrote one book",
 // with nothing on the page saying more had been asked and lost (2026-11-03).
 
-const worker = vi.hoisted(() => ({ facetBooks: vi.fn(), facetGames: vi.fn(), lookup: vi.fn(), lookupFacets: vi.fn() }));
+const worker = vi.hoisted(() => ({ facetBooks: vi.fn(), facetGames: vi.fn(), authorSeries: vi.fn(), lookup: vi.fn(), lookupFacets: vi.fn() }));
 vi.mock('~/lib/api', () => ({ api: worker }));
 const config = vi.hoisted(() => ({ key: 'k' }));
 vi.mock('~/lib/config', () => ({ get TMDB_API_KEY() { return config.key; }, tmdbConfigured: () => config.key.length > 0 }));
@@ -27,6 +27,8 @@ beforeEach(() => {
   config.key = 'k';
   worker.lookup.mockResolvedValue({ found: [] });
   worker.facetGames.mockResolvedValue({ results: [] });
+  worker.authorSeries.mockReset();
+  worker.authorSeries.mockResolvedValue({ results: [] });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); });
 
@@ -57,6 +59,37 @@ describe('providerFacet', () => {
     const p = await providerFacet('person', 'jason schreier', 'Jason Schreier', 'DE');
     expect(p.failed).toEqual(['tmdb']);
     expect(p.cards.map((c) => c.title)).toEqual(['Press Reset', 'Play Nice']);
+    // No series at Hardcover: the answer names none, and the page draws as it did.
+    expect(p.series).toBeUndefined();
+  });
+
+  it("asks for an author's series, each card with its place, and only of somebody with books (2026-11-29)", async () => {
+    tmdb(false);
+    worker.facetBooks.mockResolvedValue({ results: [book('OL1W', 'The Way of Kings')] });
+    worker.authorSeries.mockResolvedValue({ results: [{ name: 'The Stormlight Archive', books: [
+      { ...book('1', 'The Way of Kings'), source: 'hardcover', seriesPart: { position: 1, kind: 'main' } },
+      { ...book('3', 'Edgedancer'), source: 'hardcover', seriesPart: { position: 2.5, kind: 'novella' } },
+    ] }] });
+    worker.lookup.mockResolvedValue({ found: [{ source: 'hardcover', type: 'book', id: '1', mediaItemId: 'kings', slug: 'the-way-of-kings' }], missing: [] });
+    const p = await providerFacet('person', 'brandon sanderson', 'Brandon Sanderson', 'DE');
+    expect(worker.authorSeries).toHaveBeenCalledWith('Brandon Sanderson');
+    expect(p.series?.map((s) => [s.name, s.cards.map((c) => c.part?.label)])).toEqual([['The Stormlight Archive', ['Part 1', 'Novella']]]);
+    // The series' cards are looked up with the page's own, so a book Fandex holds opens its page and shows your state.
+    expect(p.series?.[0].cards[0].id).toBe('kings');
+    // A failure is the page without its rails: nothing is named as failed, the books are all still there.
+    worker.authorSeries.mockRejectedValue(new Error('provider-unavailable'));
+    const failed = await providerFacet('person', 'brandon sanderson', 'Brandon Sanderson', 'DE');
+    expect(failed.series).toBeUndefined();
+    expect(failed.failed).toEqual(['tmdb']);
+    // Somebody Open Library knows no book by is not asked about: an actor's page spends no Hardcover request.
+    worker.authorSeries.mockClear();
+    worker.facetBooks.mockResolvedValue({ results: [] });
+    await providerFacet('person', 'timothee chalamet', 'Timothée Chalamet', 'DE');
+    expect(worker.authorSeries).not.toHaveBeenCalled();
+    // And no other kind of page asks.
+    worker.facetBooks.mockResolvedValue({ results: [book('OL1W', 'The Way of Kings')] });
+    await providerFacet('tag', 'fantasy', 'Fantasy', 'DE');
+    expect(worker.authorSeries).not.toHaveBeenCalled();
   });
 
   it('reports nothing failed when every half answers, even with nothing', async () => {

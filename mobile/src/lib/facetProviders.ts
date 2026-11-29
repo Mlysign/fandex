@@ -46,6 +46,12 @@ export interface ProviderFacet {
   cards: CardItem[];
   person: FacetPerson | null;
   /**
+   * An author's book series, best known first, each in reading order with every card's place
+   * (2026-11-29, Nils: "If I go to Brandon Sanderson, I want to see the rails for all his book
+   * series"). Absent for anybody with no books, and for every other kind of page.
+   */
+  series?: { name: string; cards: CardItem[] }[];
+  /**
    * The halves that were asked and FAILED, so the page can say so and offer a
    * retry. A half that failed is not a half that found nothing: a Worker 502
    * (Open Library timing out) read as "this author wrote one book" (2026-11-03).
@@ -296,10 +302,22 @@ export async function providerFacet(
   const books = api.facetBooks(kind, label, region).then((r) => r.results.map((b) => shelfCard(b, kind)), half('books'));
   // An author TMDB does not know still gets a face and a biography.
   const author = kind === 'person' ? openLibraryAuthor(label, signal).catch(() => null) : Promise.resolve(null);
-  if (!tmdbConfigured()) {
-    const cards = unique(await books);
-    return { cards, person: await author, failed };
-  }
+  // An author's series, from Hardcover through the Worker. Asked only of somebody Open Library
+  // knows a book by: an actor's page would spend a Hardcover request to learn "none". A failure
+  // is the page without its rails, never a failed half: the books are all still there.
+  const series = kind !== 'person' ? Promise.resolve(undefined) : books.then((b) => (b.length
+    ? api.authorSeries(label).then((r) => r.results.map((s) => ({ name: s.name, cards: s.books.map((x) => shelfCard(x, 'franchise')) })), () => undefined)
+    : undefined));
+  const held = async (out: Omit<ProviderFacet, 'failed'>): Promise<ProviderFacet> => {
+    const rails = await series;
+    const all = [...out.cards, ...(rails ?? []).flatMap((s) => s.cards)];
+    // A provider can list a title under a tag its stored facets dropped (Open Library files The
+    // Windup Girl under steampunk as its 22nd subject; eight are kept). Such a card is scored from
+    // what Fandex stores, as its own page is, never from this page's facet.
+    if (all.length) await holdCards(all, inCopy);
+    return { ...out, failed, ...(rails?.length ? { series: rails } : {}) };
+  };
+  if (!tmdbConfigured()) return held({ cards: unique(await books), person: await author });
   let found: Omit<ProviderFacet, 'failed'>;
   // The games run alongside TMDB. A person's page has none (see the head of this file).
   const games = kind === 'person' ? Promise.resolve([] as CardItem[])
@@ -326,10 +344,5 @@ export async function providerFacet(
     const ol = await author;
     if (ol) found.person = found.person ? { ...ol, ...Object.fromEntries(Object.entries(found.person).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length))) } as FacetPerson : ol;
   }
-  if (!found.cards.length) return { ...found, failed };
-  // A provider can list a title under a tag its stored facets dropped (Open Library files The
-  // Windup Girl under steampunk as its 22nd subject; eight are kept). Such a card is scored from
-  // what Fandex stores, as its own page is, never from this page's facet.
-  await holdCards(found.cards, inCopy);
-  return { ...found, failed };
+  return held(found);
 }

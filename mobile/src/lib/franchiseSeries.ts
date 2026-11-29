@@ -18,6 +18,7 @@
 import { ipDisplayLabel, ipKey } from '@/lib/facets';
 import type { CardItem } from '~/lib/cards';
 import { orderByPart } from '~/lib/seriesParts';
+import { titleIndex } from '~/lib/titleIdentity';
 
 /** Fewer titles than this is not a series. The item page's series rail starts at three too. */
 export const SERIES_MIN = 3;
@@ -106,4 +107,34 @@ export function splitSeries(input: {
   const medium = (s: Series) => MEDIA_ORDER.indexOf(s.items[0]?.type ?? '');
   series.sort((a, b) => start(a).localeCompare(start(b)) || medium(a) - medium(b));
   return { series, rest };
+}
+/**
+ * An author's page split into its series (2026-11-29): one carousel per series
+ * the Worker named for the author, in the Worker's order (best known first),
+ * each in reading order; every other card stays in the grid.
+ *
+ * `cards` are the page's cards as it shows them now, narrowed and sorted, the
+ * series' own cards among them. A series' card is found on the page by title
+ * identity, so the page's card stands in the rail: the held one, with your
+ * rating on it. A card is in one rail only, the first that names it, and two
+ * cards make a rail.
+ */
+export function authorSeriesRails(cards: CardItem[], named: readonly { name: string; cards: readonly CardItem[] }[]): { series: Series[]; rest: CardItem[] } {
+  const onPage = titleIndex(cards);
+  const used = new Set<CardItem>();
+  const series: Series[] = [];
+  for (const s of named) {
+    const items: CardItem[] = [];
+    for (const c of s.cards) {
+      const hit = onPage.find(c);
+      if (!hit || used.has(hit) || items.includes(hit)) continue;
+      items.push(hit);
+    }
+    if (items.length < 2) continue;
+    for (const c of items) used.add(c);
+    // No credit line in a rail: the device's cards say "Author" and the provider's say nothing, so a
+    // rail of both had cards of two heights. The page is the author's; the line said nothing new.
+    series.push({ id: `series:${s.name}`, label: s.name, items: orderByPart(items).map((c) => (c.role ? { ...c, role: null } : c)) });
+  }
+  return { series, rest: cards.filter((c) => !used.has(c)) };
 }

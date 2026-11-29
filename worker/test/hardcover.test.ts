@@ -192,6 +192,76 @@ describe("search", () => {
     // Three Hardcover requests, counted before they are made.
     expect(await count("daily_budget", "kind = 'hardcover' AND n = 3")).toBe(1);
   });
+
+  it("answers an author's series, each in reading order, without the umbrella over them (2026-11-29)", async () => {
+    const image = { url: "https://assets.hardcover.app/editions/1/abc.jpg" };
+    const book = (id: number, title: string, editions = 50, over: Record<string, unknown> = {}) =>
+      ({ id, title, release_date: "2010-01-01", editions_count: editions, compilation: false, is_partial_book: false, canonical_id: null, book_status_id: 1, book_category_id: 1, image, ...over });
+    const featured = (id: number, editions: number, series: [number, string], position: number) =>
+      ({ id, editions_count: editions, book_category_id: 1, featured_book_series: { position, series: { id: series[0], name: series[1] } } });
+    const STORM: [number, string] = [997, "The Stormlight Archive"];
+    const TRILOGY: [number, string] = [10001, "The Mistborn Saga: The Original Trilogy"];
+    const COSMERE: [number, string] = [5497, "The Cosmere"];
+    const SPANISH: [number, string] = [77, "El Archivo de las Tormentas"];
+    providers({
+      hardcover: (query) => (query.includes('query_type: "Author"')
+        // The app says the name as it has it; the search forgives the case, and the exact name's hit is the author.
+        ? { search: { results: { hits: [{ document: { id: "151072", name: "Robert Jordan" } }, { document: { id: "204214", name: "Brandon Sanderson" } }] } } }
+        : query.includes("contributions")
+        ? { books: [
+            featured(1, 58, STORM, 1), featured(2, 61, STORM, 2),
+            featured(11, 103, TRILOGY, 1), featured(12, 89, TRILOGY, 2),
+            featured(21, 80, COSMERE, 1), featured(22, 51, COSMERE, 6),
+            featured(31, 3, SPANISH, 8), featured(32, 3, SPANISH, 9),
+          ] }
+        : { series: [
+            // Hardcover answers in its own order, and lists a translation at the place of the book it copies.
+            { id: 5497, name: COSMERE[1], book_series: [
+              { position: 1, details: "1", book: book(21, "Elantris") }, { position: 3, details: "3", book: book(11, "Mistborn: The Final Empire", 103) },
+              { position: 4, details: "4", book: book(12, "The Well of Ascension", 89) }, { position: 6, details: "6", book: book(22, "Warbreaker") },
+              { position: 7, details: "7", book: book(1, "The Way of Kings", 58) }, { position: 12, details: "12", book: book(2, "Words of Radiance", 61) },
+            ] },
+            { id: 997, name: STORM[1], book_series: [
+              { position: 1, details: "1", book: book(1, "The Way of Kings", 58) },
+              { position: 1, details: "1", book: book(9, "Der Weg der Könige", 1) },
+              { position: 1, details: "1-4", book: book(8, "The Stormlight Archive, Books 1-4", 5) },
+              { position: 2, details: "2", book: book(2, "Words of Radiance", 61) },
+              { position: 2.5, details: "2.5", book: book(3, "Edgedancer", 21, { book_category_id: 2 }) },
+              { position: null, details: null, book: book(4, "A stray with one edition", 1) },
+            ] },
+            { id: 10001, name: TRILOGY[1], book_series: [
+              { position: 1, details: "1", book: book(11, "Mistborn: The Final Empire", 103) }, { position: 2, details: "2", book: book(12, "The Well of Ascension", 89) },
+            ] },
+            { id: 77, name: SPANISH[1], book_series: [
+              { position: 8, details: "8", book: book(31, "Juramentada 1", 3) }, { position: 9, details: "9", book: book(32, "Juramentada 2", 3) },
+            ] },
+          ] }),
+    });
+    const res = await call("/v1/facet/books?kind=author-series&q=brandon%20sanderson");
+    expect(res.status).toBe(200);
+    const { results } = (await res.json()) as { results: { name: string; books: any[] }[] };
+    // Best known first. The Cosmere holds both other series' parts and more: an umbrella, left out.
+    // The Spanish numbering starts at 8: a translation's series, left out.
+    expect(results.map((s) => s.name)).toEqual([TRILOGY[1], STORM[1]]);
+    expect(results[1].books.map((b) => [b.title, b.seriesPart])).toEqual([
+      ["The Way of Kings", { position: 1, kind: "main" }],
+      ["Words of Radiance", { position: 2, kind: "main" }],
+      ["Edgedancer", { position: 2.5, kind: "novella" }],
+    ]);
+    // A cover is served from Fandex, never from Hardcover, and no ISBN goes on the wire.
+    expect(results[1].books[0].posterUrl).toContain("/v1/cover/hardcover/editions/1/abc.jpg");
+    expect(JSON.stringify(results)).not.toContain("isbns");
+    // Three Hardcover requests whatever the author, counted before they are made.
+    expect(await count("daily_budget", "kind = 'hardcover' AND n = 3")).toBe(1);
+
+    // An actor's name finds the author of a book ABOUT them: not the same name, so nothing, after one request.
+    vi.restoreAllMocks();
+    __resetBreakers();
+    const calls = providers({ hardcover: () => ({ search: { results: { hits: [{ document: { id: "1355863", name: "Nafeesah Allen" } }] } } }) });
+    const none = await call("/v1/facet/books?kind=author-series&q=Timoth%C3%A9e%20Chalamet");
+    expect(((await none.json()) as any).results).toEqual([]);
+    expect(calls.filter((c) => c.url.startsWith("https://api.hardcover.app/"))).toHaveLength(1);
+  });
 });
 
 describe("a cover", () => {

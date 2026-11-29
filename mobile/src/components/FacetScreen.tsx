@@ -41,13 +41,13 @@ import { pageCardFacets, spokenKey, type ImpactKind } from '~/lib/facetImpact';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { catalogHas, type CatalogRow } from '~/lib/db';
 import { useOfferedTypes } from '~/lib/features';
-import { seriesOfFacet, splitSeries, type SeriesKey } from '~/lib/franchiseSeries';
+import { authorSeriesRails, seriesOfFacet, splitSeries, type SeriesKey } from '~/lib/franchiseSeries';
 import { tagPageKeys } from '~/lib/tagBundles';
 import { usePageTitle } from '~/lib/pageTitle';
 import { dropFacetPrerender } from '~/lib/prerender';
 import { byPopularity, byRating } from '~/lib/sortCards';
 import { longDate } from '~/lib/dates';
-import { providerFacet, type FacetPerson, type ProviderHalf } from '~/lib/facetProviders';
+import { providerFacet, type FacetPerson, type ProviderFacet, type ProviderHalf } from '~/lib/facetProviders';
 import { PROVIDER_LINKS_COLUMN, titleIndex } from '~/lib/titleIdentity';
 import { PhotoGallery } from '~/components/PhotoGallery';
 import { count } from '~/lib/plural';
@@ -308,7 +308,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
   // What the providers have beyond the catalog copy. The device's rows show at once; these join them.
   // A provider half that fails is said under the count with a retry (`failed`), never read as "nothing more":
   // a Worker 502 from Open Library left an author's page at the one book the device held (2026-11-03).
-  const [more, setMore] = useState<{ cards: CardItem[]; person: FacetPerson | null; failed: ProviderHalf[] } | null>(null);
+  const [more, setMore] = useState<ProviderFacet | null>(null);
   const [asking, setAsking] = useState(false);
   /** Bumped by "Try again": asks the providers again without blanking what they already gave. */
   const [attempt, setAttempt] = useState(0);
@@ -355,15 +355,29 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
     // The provider's copy of a title the device holds is dropped, but its credit
     // is kept: the device knows "Cast", TMDB knows "as Tony Stark".
     const twins = titleIndex(more.cards.filter((c) => c.role));
-    // Likewise its place in a series, which only the provider's card says (lib/seriesParts.ts).
-    const placed = titleIndex(more.cards.filter((c) => c.part));
+    // Likewise its place in a series, which only the provider's card says (lib/seriesParts.ts):
+    // a franchise's own cards, and on an author's page the cards of the author's series.
+    const seriesCards = (more.series ?? []).flatMap((s) => s.cards);
+    const placed = titleIndex([...more.cards.filter((c) => c.part), ...seriesCards]);
+    const withPart = (c: CardItem): CardItem => {
+      const part = c.part ?? placed.find(c)?.part;
+      return part && part !== c.part ? { ...c, part } : c;
+    };
     const credited = own.map((c) => {
       const r = twins.find(c)?.role;
-      const part = placed.find(c)?.part;
-      const withRole = r && r !== c.role ? { ...c, role: r } : c;
-      return part ? { ...withRole, part } : withRole;
+      return withPart(r && r !== c.role ? { ...c, role: r } : c);
     });
-    return [...credited, ...more.cards.filter((c) => !held.has(c))];
+    const all = [...credited, ...more.cards.filter((c) => !held.has(c)).map(withPart)];
+    // A series holds books the author's own list may not: the volumes of a series somebody else
+    // wrote most of, or a book Open Library's list of forty left out. Cards like any other, so
+    // the type row, the filters and the sort reach them (lib/franchiseSeries.ts, `authorSeriesRails`).
+    const shown = titleIndex(all);
+    for (const c of seriesCards) {
+      if (shown.has(c)) continue;
+      all.push(c);
+      shown.add(c);
+    }
+    return all;
   }, [found, more]);
   const ids = useMemo(() => (cards ?? []).map((c) => c.id), [cards]);
   const stateOf = useCardStates(ids);
@@ -400,6 +414,8 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
   // A franchise page: a carousel per provider series, the rest in the grid (lib/franchiseSeries.ts).
   // From the narrowed list, so the type row and the filters reach the carousels too.
   const split = useMemo(() => {
+    // An author's page: a carousel per series of the author's, in reading order (2026-11-29).
+    if (kind === 'person' && more?.series?.length) return authorSeriesRails(sorted, more.series);
     if (kind !== 'franchise' || !found) return { series: [], rest: sorted };
     return splitSeries({
       cards: sorted,
@@ -415,7 +431,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
         || (c.type !== 'game' && (c.source === 'tmdb' || c.id || c.part) ? undefined : []),
       franchiseKey: key, franchiseLabel: found.label || key,
     });
-  }, [kind, found, sorted, key]);
+  }, [kind, found, sorted, key, more]);
 
   // What you rated is counted over the device's own titles only, the ones whose
   // stored facets carry this one: the set Taste counts. A provider card can be a

@@ -16,6 +16,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.77',
+    date: '2026-11-29',
+    lines: [
+      "An author's page now has a row for each of their series, in reading order: on Brandon Sanderson's page, Mistborn, The Stormlight Archive, Skyward and the rest.",
+      'A series no longer shows an old, shorter list for an hour after an update.',
+    ],
+  },
+  {
     version: '0.3.76',
     date: '2026-11-29',
     lines: ['"More from" now holds the title you are looking at too, at its place, so you see the whole series: part 1, 2 and 3.'],

@@ -242,16 +242,22 @@ export function hardcoverSeriesPart(position: unknown, categoryId: unknown, comp
   return { position: pos, kind };
 }
 
+/** Two numbers with a hyphen or an en dash between them, as Hardcover writes a range. By its code: this file holds no such dash. */
+const RANGE = new RegExp("\\d\\s*[-" + String.fromCharCode(0x2013) + "]\\s*\\d");
+
 /**
- * A box set, filed in the series at the place of its first book: a compilation
- * with a position, or one whose `details` name the books it holds ("1-3",
- * "1, 8"). Probed 2026-11-29: The Mistborn Saga holds four of them at
- * position 1. A compilation with neither is a book of its own ("Mistborn:
- * Collected Tales").
+ * A box set, filed in the series at the place of its first book: its
+ * `details` name several books, as a range ("1-3", "4-6") or a list ("1, 8").
+ * Probed 2026-11-29: The Mistborn Saga holds four of them at position 1.
+ *
+ * ⚠️ Not the `compilation` flag. Hardcover has it wrong both ways: The Shadow
+ * Rising (64 editions, details "4") is flagged a compilation, and "Wheel of
+ * Time Premium Boxed Set II" (details "4-6") is not. Reading the flag gave
+ * The Wheel of Time a French split volume as its part 4.
  */
 export function isSeriesBoxSet(row: { position?: unknown; details?: unknown; book?: { compilation?: unknown } | null }): boolean {
-  if (row?.book?.compilation !== true) return false;
-  return typeof row.position === "number" || (typeof row.details === "string" && row.details.trim() !== "");
+  const details = typeof row?.details === "string" ? row.details : "";
+  return RANGE.test(details) || details.includes(",");
 }
 
 /** How the parts of a series are ordered: the numbered parts, then what sits between them, then the unplaced. */
@@ -284,6 +290,55 @@ export function pickSeriesMembers(rows: unknown, cap = 60): { id: number; part: 
     .sort((a, b) => seriesPartRank(a.part) - seriesPartRank(b.part) || (a.part.position ?? 0) - (b.part.position ?? 0) || b.editions - a.editions)
     .slice(0, cap)
     .map(({ id, part }) => ({ id, part }));
+}
+
+/**
+ * The series an author's page shows a rail for, best known first, out of the
+ * author's books with each one's FEATURED series (2026-11-29, Nils: "If I go
+ * to Brandon Sanderson, I want to see the rails for all his book series").
+ *
+ * The featured series is Hardcover's own answer to "which series is this book
+ * a part of": The Final Empire is in The Mistborn Saga, in its Original
+ * Trilogy and in The Cosmere, and its featured one is the trilogy. So an
+ * umbrella like The Cosmere, which would swallow every other rail, is the
+ * featured series of only the few books that are in nothing smaller.
+ *
+ * A series counts when at least two of the author's books are numbered parts
+ * of it, which leaves out the anthology he has one story in and a translation
+ * filed as a series of its own. Ranked by those books' edition counts, a fact
+ * about a book that says how widely it is published.
+ */
+export function pickAuthorSeries(books: unknown, max = 8): { id: number; name: string }[] {
+  const groups = new Map<number, { name: string; parts: number; editions: number }>();
+  for (const b of Array.isArray(books) ? (books as any[]) : []) {
+    const f = b?.featured_book_series;
+    const id = int(f?.series?.id);
+    const name = str(f?.series?.name);
+    if (!id || !name) continue;
+    if (hardcoverSeriesPart(f?.position, b?.book_category_id).kind !== "main") continue;
+    const g = groups.get(id) ?? { name, parts: 0, editions: 0 };
+    g.parts += 1;
+    g.editions += int(b?.editions_count) ?? 0;
+    groups.set(id, g);
+  }
+  return [...groups.entries()]
+    .filter(([, g]) => g.parts >= 2)
+    .sort((a, b) => b[1].editions - a[1].editions || a[0] - b[0])
+    .slice(0, Math.max(0, max))
+    .map(([id, g]) => ({ id, name: g.name }));
+}
+
+/**
+ * Series without the umbrellas among them: a series that holds every numbered
+ * part of another series in the list, and more, is that one's umbrella (The
+ * Cosmere over The Stormlight Archive and both Mistborn series). Its rail
+ * would repeat the others' books under numbers that are its own, 1 to 36.
+ * `parts` are the ids of a series' numbered parts.
+ */
+export function dropUmbrellaSeries<T extends { parts: readonly number[] }>(list: readonly T[]): T[] {
+  const sets = list.map((s) => new Set(s.parts));
+  return list.filter((s, i) => !list.some((t, j) =>
+    j !== i && t.parts.length >= 2 && t.parts.length < s.parts.length && t.parts.every((id) => sets[i].has(id))));
 }
 
 /**

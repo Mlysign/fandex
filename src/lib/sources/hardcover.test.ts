@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   findHardcoverBook, getHardcoverBook, hardcoverCard, hardcoverConfigured, hardcoverCoverPath, hardcoverDate, hardcoverMoods,
-  HardcoverNotConfigured, hardcoverSeriesPart, hardcoverTags, isbn13, isSameHardcoverBook, isSeriesBoxSet, parseHardcoverBook, pickHardcoverBook, pickSeriesMembers, type HardcoverBook, searchDocuments, SEARCH_HARDCOVER_REQUESTS, searchHardcover, SERIES_HARDCOVER_REQUESTS, seriesHardcover, setHardcoverEnv, upcomingHardcover,
+  HardcoverNotConfigured, hardcoverSeriesPart, hardcoverTags, isbn13, isSameHardcoverBook, isSeriesBoxSet, parseHardcoverBook, pickAuthorSeries, pickHardcoverBook, pickSeriesMembers, type HardcoverBook, searchDocuments, SEARCH_HARDCOVER_REQUESTS, searchHardcover, SERIES_HARDCOVER_REQUESTS, seriesHardcover, setHardcoverEnv, upcomingHardcover,
 } from "@/lib/sources/hardcover";
 import { bookIdentityKey, editionTitlesByLanguage, mergeBookCards, orderSeriesCards, stripIsbns } from "@/lib/sources/bookPure";
 import { bookCard, openLibraryWorkByIsbn } from "@/lib/sources/openlibrary";
@@ -412,6 +412,34 @@ describe("talking to Hardcover", () => {
     expect(hardcoverSeriesPart(0, 1)).toEqual({ position: 0, kind: "side" });
     expect(hardcoverSeriesPart(null, 1)).toEqual({ position: null, kind: "side" });
     expect(isSeriesBoxSet({ position: null, details: null, book: { compilation: true } })).toBe(false);
+    // The flag is wrong both ways at Hardcover: The Shadow Rising is flagged, a boxed set is not. The details decide.
+    expect(isSeriesBoxSet({ position: 4, details: "4", book: { compilation: true } })).toBe(false);
+    expect(isSeriesBoxSet({ position: 4, details: "4-6", book: { compilation: false } })).toBe(true);
+    expect(pickSeriesMembers([
+      { position: 4, details: "4", book: book(40, { editions_count: 64, compilation: true }) },
+      { position: 4, details: "4-6", book: book(41, { editions_count: 1 }) },
+      { position: 4, details: "4 pt. 2/2", book: book(42, { editions_count: 1 }) },
+    ])).toEqual([{ id: 40, part: { position: 4, kind: "main" } }]);
+  });
+
+  it("picks an author's series by the featured series of the author's books (2026-11-29)", () => {
+    const b = (id: number, editions: number, series: [number, string] | null, position: number | null, category = 1) =>
+      ({ id, editions_count: editions, book_category_id: category, featured_book_series: series ? { position, series: { id: series[0], name: series[1] } } : null });
+    const TRILOGY: [number, string] = [10001, "The Mistborn Saga: The Original Trilogy"];
+    const STORM: [number, string] = [997, "The Stormlight Archive"];
+    const COSMERE: [number, string] = [5497, "The Cosmere"];
+    const picked = pickAuthorSeries([
+      b(1, 103, TRILOGY, 1), b(2, 89, TRILOGY, 2), b(3, 21, TRILOGY, 3.5, 2),
+      b(4, 58, STORM, 1), b(5, 61, STORM, 2), b(6, 50, STORM, 3),
+      // One numbered part of the author's own is not a series of his: an anthology, a translation filed as a series.
+      b(7, 80, COSMERE, 1), b(8, 8, COSMERE, 11.5),
+      b(9, 12, [1, "Legends"], 3),
+      b(10, 30, null, null),
+    ]);
+    // Best known first, by the editions of the numbered parts: the novella does not count.
+    expect(picked).toEqual([{ id: 10001, name: TRILOGY[1] }, { id: 997, name: STORM[1] }]);
+    expect(pickAuthorSeries([], 8)).toEqual([]);
+    expect(pickAuthorSeries(null)).toEqual([]);
   });
 
   it("orders a series' merged cards and drops what Hardcover did not place (2026-11-29)", () => {

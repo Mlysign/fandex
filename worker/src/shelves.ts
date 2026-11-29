@@ -29,7 +29,9 @@ import {
 } from "@/lib/sources/openlibrary";
 import { bookLanguagesFor, mergeBookCards, orderSeriesCards, stripIsbns, type BookCard } from "@/lib/sources/bookPure";
 import { titleLanguagesFor } from "@/lib/titles";
-import { hardcoverConfigured, SEARCH_HARDCOVER_REQUESTS, searchHardcover, SERIES_HARDCOVER_REQUESTS, seriesHardcover } from "@/lib/sources/hardcover";
+import {
+  AUTHOR_SERIES_HARDCOVER_REQUESTS, authorSeriesHardcover, hardcoverConfigured, SEARCH_HARDCOVER_REQUESTS, searchHardcover, SERIES_HARDCOVER_REQUESTS, seriesHardcover,
+} from "@/lib/sources/hardcover";
 import { bggConfigured, BggNotConfigured, hotBgg, searchBgg, setBggToken } from "@/lib/sources/bgg";
 import type { Env } from "./env";
 import { hardcoverHalf, useHardcover } from "./hardcover";
@@ -135,8 +137,19 @@ export async function shelves(c: ShelfCtx, method: string, a: string, b?: string
   if (a === "facet" && b === "books") {
     const kind = c.url.searchParams.get("kind");
     const q = query(c);
-    if (!kind || !["tag", "person", "studio", "franchise"].includes(kind) || q.length < 2) {
-      return error(400, "bad-request", "kind must be tag, person, studio or franchise, q at least two characters");
+    if (!kind || !["tag", "person", "studio", "franchise", "author-series"].includes(kind) || q.length < 2) {
+      return error(400, "bad-request", "kind must be tag, person, studio, franchise or author-series, q at least two characters");
+    }
+    if (kind === "author-series") {
+      // An author's series, each in reading order: the rails of an author's page (2026-11-29).
+      // `results` is a list of `{name, books}`, not of cards. Hardcover alone: Open Library
+      // has no list of an author's series. Two requests whatever the author; nothing when
+      // Hardcover is off, over budget or failing, which is the page without its rails.
+      return cached(c, `facet/books?kind=author-series&q=${encodeURIComponent(q.toLowerCase())}`, 7 * 24 * HOUR, "facet",
+        () => hardcoverHalf(c.env, "author-series", AUTHOR_SERIES_HARDCOVER_REQUESTS, async () => {
+          const series = await authorSeriesHardcover(q);
+          return series.map((s) => ({ ...s, books: stripIsbns(s.books) })) as unknown as BookCard[];
+        }));
     }
     const langs = bookLanguages(c);
     // One card per book on every kind, not only a series: an author's audiobook work beside the book is one book (2026-11-03).

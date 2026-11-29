@@ -321,6 +321,9 @@ export interface FollowRow { facetId: string; mode: 'follow' | 'avoid'; label: s
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
+/** Which reading of a book shelf's answer this app makes (`facetBooks`). 2: a series' card says its place (0.3.77). */
+const SHELF_ANSWER = 2;
+
 const q = (params: Record<string, string | number | undefined>) => {
   const s = Object.entries(params)
     .filter(([, v]) => v !== undefined && v !== '')
@@ -385,9 +388,20 @@ export const api = {
   /** What is popular: Open Library's weekly trending books, BGG's hot board games. */
   browseShelf: (shelf: 'books' | 'boardgames', region?: string) =>
     request<{ results: ProviderResult[] }>(`/v1/browse/${shelf}${q({ region: shelf === 'books' ? region : undefined })}`),
-  /** A tag's, an author's, a publisher's or a series' books at Open Library. */
+  /**
+   * A tag's, an author's, a publisher's or a series' books at Open Library.
+   *
+   * `v` is this app's reading of the answer, and the Worker ignores it. Android keeps a GET's
+   * answer for as long as its `Cache-Control` says (an hour here), on the phone, across updates:
+   * 0.3.75 read a series' place from an answer the phone had kept from before the Worker sent
+   * one, so Mistborn showed two books and no parts for an hour (2026-11-29). Raise it whenever
+   * the app starts reading something new from this answer: a new address is never a kept one.
+   */
   facetBooks: (kind: 'tag' | 'person' | 'studio' | 'franchise', label: string, region?: string) =>
-    request<{ results: ProviderResult[] }>(`/v1/facet/books${q({ kind, q: label, region })}`),
+    request<{ results: ProviderResult[] }>(`/v1/facet/books${q({ kind, q: label, region, v: SHELF_ANSWER })}`),
+  /** An author's book series, best known first, each in reading order with every book's place: an author page's rails. */
+  authorSeries: (author: string) =>
+    request<{ results: { name: string; books: ProviderResult[] }[] }>(`/v1/facet/books${q({ kind: 'author-series', q: author })}`),
   /** Which optional types the API has switched on (board games need a BGG token). */
   features: () => request<{ boardgames: boolean; books: boolean; hardcover?: boolean }>('/v1/features'),
   /** Upcoming games, most anticipated first, forty a page (1 to 10). */

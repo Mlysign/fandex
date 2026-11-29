@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MediaType } from '@/types';
 import type { CardItem } from '~/lib/cards';
-import { seriesOfFacet, splitSeries, type SeriesKey } from '~/lib/franchiseSeries';
+import { authorSeriesRails, seriesOfFacet, splitSeries, type SeriesKey } from '~/lib/franchiseSeries';
 
 const card = (id: string, type: MediaType, releaseDate: string | null): CardItem => ({
   key: id, id, type, title: id, releaseDate, posterUrl: null, communityScore: null, communityVotes: 0,
@@ -89,5 +89,37 @@ describe('a game read by its IGDB collection', () => {
     const { series, rest } = splitSeries({ cards: [legacy, ...lego, ...tieIns], seriesOf: (c) => map.get(c.key), franchiseKey: 'harry potter', franchiseLabel: 'Harry Potter' });
     expect(series.map((s) => s.label)).toEqual(['Harry Potter games', 'Lego Harry Potter games']);
     expect(rest).toEqual([legacy]);
+  });
+});
+
+describe("an author's page split into the author's series (2026-11-29)", () => {
+  const part = (n: number) => ({ label: `Part ${n}`, rank: 0 as const, order: n });
+  // What the Worker names for the author: provider cards, each with its place.
+  const provider = (id: string, n: number): CardItem => ({ ...card(`hc:${id}`, 'book', null), id: null, source: 'hardcover', sourceId: id, part: part(n) });
+  const storm = { name: 'The Stormlight Archive', cards: [provider('1', 1), provider('2', 2), provider('3', 3)] };
+  const wheel = { name: 'The Wheel of Time', cards: [provider('12', 12), provider('13', 13)] };
+
+  it('is one carousel per series, in the order given, each in reading order, the rest in the grid', () => {
+    // The page holds the second book as the device's own card (it answers to the provider's id), the others as provider cards.
+    const held: CardItem = { ...card('held-2', 'book', '2014-03-04'), links: ['hardcover:2'], part: part(2) };
+    const film = card('a film', 'movie', '2020-01-01');
+    const page = [film, storm.cards[2], held, storm.cards[0], ...wheel.cards];
+    const { series, rest } = authorSeriesRails(page, [storm, wheel]);
+    expect(series.map((s) => s.label)).toEqual(['The Stormlight Archive', 'The Wheel of Time']);
+    // The held card stands in the rail, not the provider's copy of it.
+    expect(series[0].items.map((c) => c.key)).toEqual(['hc:1', 'held-2', 'hc:3']);
+    expect(rest).toEqual([film]);
+  });
+
+  it('leaves a series out when the page shows fewer than two of its books, and a book in one rail only', () => {
+    // The type row narrowed the page to films: no book is on it, so no rail.
+    expect(authorSeriesRails([card('a film', 'movie', '2020-01-01')], [storm]).series).toEqual([]);
+    // One book of the series left after a filter: it stays in the grid.
+    const one = authorSeriesRails([storm.cards[0]], [storm]);
+    expect(one.series).toEqual([]);
+    expect(one.rest).toEqual([storm.cards[0]]);
+    // An umbrella that names the same books after the first series gets none of them.
+    const both = authorSeriesRails([...storm.cards], [storm, { name: 'The Cosmere', cards: storm.cards }]);
+    expect(both.series.map((s) => s.label)).toEqual(['The Stormlight Archive']);
   });
 });

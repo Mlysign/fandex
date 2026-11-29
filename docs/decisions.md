@@ -359,6 +359,8 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
   the entries were "in a seemingly random order", with nothing saying which part comes first.
 - **The rail holds the title you are on too, at its place** (0.3.76, Nils the same day: "I just
   want to see the entire thing, Dune 1, 2, and 3").
+- **An author's page has a rail per series of the author's, in reading order** (0.3.77, Nils the
+  same day). His words: it fits authors, and not tags or cast.
 - **A card says its part in the type chip**, where a new season says "Season 3": "Part 2",
   "Novella", "Short story", "Collection", "Side story", "Spin-off". The place was already his
   (C2, 2026-11-07); the wording is mine and his to change.

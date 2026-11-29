@@ -31,7 +31,7 @@ import { httpFetch, BROWSE_BUDGET_MS } from "@/lib/http";
 import { editionsInLanguages, editionTitlesByLanguage, ENGLISH_ONLY, isPieceOfBook, type BookCard } from "@/lib/sources/bookPure";
 import { iso1FromMarc } from "@/lib/titles";
 import {
-  DEFAULT_COVER_ORIGIN, isbnList, isWholeHardcoverBook, parseHardcoverBook, pickHardcoverBook, pickSeriesMembers, searchDocuments,
+  DEFAULT_COVER_ORIGIN, dropUmbrellaSeries, isbnList, isWholeHardcoverBook, parseHardcoverBook, pickAuthorSeries, pickHardcoverBook, pickSeriesMembers, searchDocuments,
   type HardcoverBook, type HardcoverMatchWant,
 } from "@/lib/sources/hardcoverPure";
 
@@ -373,6 +373,83 @@ export async function seriesHardcover(series: string, limit = 60, accepted: read
     if (b) out.push({ ...hardcoverCard(b), seriesPart: m.part });
   }
   return out;
+}
+
+/** How many requests `authorSeriesHardcover` makes: find the author, the author's books with their series, then those series' places. */
+export const AUTHOR_SERIES_HARDCOVER_REQUESTS = 3;
+
+/** One series of an author's page: its name and its books in reading order, each with its place. */
+export interface AuthorSeries { name: string; books: BookCard[] }
+
+/** What a series card is built from when a whole author's series are read at once: no tags, no editions. */
+const PLACE_FIELDS = `position details book { id title release_date release_year editions_count compilation is_partial_book canonical_id book_status_id book_category_id image { url } }`;
+
+/**
+ * An author's series, best known first, each in reading order (an author
+ * page's rails, 2026-11-29). Three requests whatever the author: the author
+ * by search, the author's books with each one's featured series
+ * (`pickAuthorSeries`), then the places of every chosen series in one query.
+ * The cards are light: a title, a date, a cover and the place. No tags, no
+ * editions, no title per language: forty books times eight series with every
+ * field is megabytes, and a card in a rail prints none of it.
+ *
+ * The author is found by SEARCH, because the app can only say the name as it
+ * has it: "brandon sanderson" or "j k rowling" off a page's address when the
+ * device holds nothing by them, and a name filter needs `_eq` (`_ilike` is
+ * disabled), which is Hardcover's exact spelling, "J.K. Rowling". The search
+ * forgives case and punctuation (probed 2026-11-29); only a hit whose name
+ * folds to the same letters counts, so an actor's name finds the author of a
+ * book ABOUT them and gets nothing.
+ *
+ * A book with no place in the series is kept only with two editions or more:
+ * with no editions asked for, that is what tells a book from a translation
+ * filed as one (hardcover.ts, `seriesHardcover` reads the languages instead).
+ */
+export async function authorSeriesHardcover(author: string, maxSeries = 8, perSeries = 40): Promise<AuthorSeries[]> {
+  const name = author.trim().slice(0, 100);
+  if (name.length < 2) return [];
+  const who = await graphql(
+    `query ($q: String!) { search(query: $q, query_type: "Author", per_page: 5, page: 1) { results } }`,
+    { q: name },
+    BROWSE_BUDGET_MS,
+  );
+  const hit = searchDocuments(who?.search?.results).find((d) => typeof d?.name === "string" && fold(d.name) === fold(name) && Number.isInteger(Number(d?.id)) && Number(d.id) > 0);
+  if (!hit) return [];
+  const found = await graphql(
+    `query ($id: Int!) { books(where: {contributions: {author_id: {_eq: $id}}, canonical_id: {_is_null: true}, book_status_id: {_in: [1, 2]}, is_partial_book: {_eq: false}, compilation: {_eq: false}}, order_by: [{editions_count: desc_nulls_last}], limit: 150) { id editions_count book_category_id featured_book_series { position series { id name } } } }`,
+    { id: Number(hit.id) },
+    BROWSE_BUDGET_MS,
+  );
+  // Two more than are shown: an umbrella among them is dropped once the places are read.
+  const picked = pickAuthorSeries(found?.books, maxSeries + 2);
+  if (!picked.length) return [];
+  const data = await graphql(
+    `query ($ids: [Int!]!) { series(where: {id: {_in: $ids}}, limit: ${picked.length}) { id name book_series(where: {book: {canonical_id: {_is_null: true}, book_status_id: {_in: [1, 2]}}}, order_by: [{position: asc_nulls_last}, {book: {editions_count: desc_nulls_last}}], limit: 300) { ${PLACE_FIELDS} } } }`,
+    { ids: picked.map((s) => s.id) },
+    BROWSE_BUDGET_MS,
+  );
+  const origin = hardcoverCoverOrigin();
+  const byId = new Map<number, any>(((data?.series ?? []) as any[]).map((s) => [Number(s?.id), s]));
+  const read: (AuthorSeries & { parts: number[] })[] = [];
+  for (const s of picked) {
+    const rows = ((byId.get(s.id)?.book_series ?? []) as any[])
+      .filter((r) => !isPieceOfBook(r?.book?.title) && (typeof r?.position === "number" || Number(r?.book?.editions_count) >= 2));
+    const rowOf = new Map<number, any>(rows.map((r) => [Number(r?.book?.id), r.book]));
+    const books: BookCard[] = [];
+    const parts: number[] = [];
+    for (const m of pickSeriesMembers(rows, perSeries)) {
+      const b = parseHardcoverBook(rowOf.get(m.id), origin);
+      if (!b?.cover) continue;
+      books.push({ ...hardcoverCard(b), seriesPart: m.part });
+      if (m.part.kind === "main") parts.push(m.id);
+    }
+    // A rail opens with part 1 and part 2. A series that does not is a translation's own numbering
+    // (Robert Jordan's "La Rueda del Tiempo" starts at 8, the Finnish one at 13, probed 2026-11-29),
+    // and a name in brackets is an edition of another series ("… (Split Volume Edition)").
+    const numbers = new Set(books.map((b) => (b.seriesPart?.kind === "main" ? b.seriesPart.position : null)));
+    if (numbers.has(1) && numbers.has(2) && !s.name.includes("(")) read.push({ name: s.name, books, parts });
+  }
+  return dropUmbrellaSeries(read).slice(0, maxSeries).map(({ name: seriesName, books }) => ({ name: seriesName, books }));
 }
 
 /**
