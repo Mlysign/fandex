@@ -3,8 +3,8 @@
 // The provider notices are the wording Nils approved on 2026-11-29
 // (docs/release-plan/drafts/legal-texts.md, section 5, with each provider's
 // source). TMDB's sentence is the one its terms give word for word; changing it
-// is changing a licence condition. TMDB's terms also ask for its logo: that is
-// the next step and is not here yet.
+// is changing a licence condition. TMDB's terms also ask for its logo, which
+// Settings draws above the notices (components/TmdbMark.tsx).
 
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';

@@ -14,6 +14,7 @@ import { MEDIA_TYPES, MEDIA_TYPE_LABELS, enabledMediaTypes } from '@/lib/mediaTy
 import { platformMarkName, type PlatformOption } from '@/lib/platformKeys';
 import { BrandGlyph } from '~/components/BrandGlyph';
 import { GoogleMark } from '~/components/GoogleMark';
+import { TmdbMark } from '~/components/TmdbMark';
 import { Button, Sheet } from '~/components/kit';
 import { LegalLinks } from '~/components/LegalLinks';
 import { SignIn, TraktCodeCard, useDiscordSignIn, useGoogleSignIn, useSteamConnect } from '~/components/SignIn';
@@ -996,6 +997,8 @@ function About() {
     <Section eyebrow="About">
       <Card>
         {APP_VERSION ? <Line label="Version" value={APP_VERSION} /> : null}
+        {/* TMDB's terms ask for its logo beside its notice, which is the first line. */}
+        <TmdbMark />
         {PROVIDER_NOTICES.map((line) => <T key={line} variant="bodySm">{line}</T>)}
       </Card>
     </Section>
