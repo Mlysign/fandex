@@ -187,7 +187,10 @@ export interface SeekRail<T, F extends RailFacet = SeekFacet> { facet: F; items:
  *
  * The facet picks, the score gates: a title your Fandex Score puts below your
  * usual is never a recommendation (docs/decisions.md, 2026-10-17), and one the
- * score cannot speak about is left out with it. Within a rail the titles go
+ * score cannot speak about is left out with it. Since 0.3.72 a rail holds only
+ * titles in the score's high band (the green ones) wherever it has enough of
+ * them; one short of them is topped up to `MIN_SEEK_RAIL` with the best of the
+ * usual band, and no further. Within a rail the titles go
  * best match first and each media type gets an even share, as on Home
  * (`balanceByType`), so a tag that is mostly games does not make a rail that
  * is all games. A title sits in the first rail that claims it and in no other.
@@ -210,7 +213,7 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
   /** The rail a facet makes of what no earlier rail took, or null when that is too little to be one. */
   const railOf = (facet: F): T[] | null => {
     const seen = new Set<string>();
-    const ranked: { card: T; score: number }[] = [];
+    const ranked: { card: T; score: number; high: boolean }[] = [];
     for (const facetId of facet.facetIds) {
       for (const id of input.carriers(facetId)) {
         if (seen.has(id) || taken.has(id) || input.hidden?.has(id)) continue;
@@ -219,13 +222,17 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
         if (!card || (input.types && !input.types.includes(card.type))) continue;
         const match = input.scoreOf(id);
         if (!match || match.band === 'low') continue;
-        ranked.push({ card, score: match.score });
+        ranked.push({ card, score: match.score, high: match.band === 'high' });
       }
     }
     ranked.sort((a, b) => b.score - a.score);
     // What you already wishlisted may be here, a couple to a rail: confirmation, not the rail (Home's rule).
     let kept = 0;
-    const capped = ranked.filter((r) => !(r.card.id && input.wishlisted?.has(r.card.id)) || kept++ < MAX_WISHLISTED).map((r) => r.card);
+    const allowed = ranked.filter((r) => !(r.card.id && input.wishlisted?.has(r.card.id)) || kept++ < MAX_WISHLISTED);
+    // Green-scored titles only, wherever there are enough of them (Nils, 2026-11-29: "plenty below average").
+    // A rail short of them is topped up to its minimum with the best of the rest, and no further.
+    const high = allowed.filter((r) => r.high);
+    const capped = (high.length >= MIN_SEEK_RAIL ? high : [...high, ...allowed.filter((r) => !r.high).slice(0, MIN_SEEK_RAIL - high.length)]).map((r) => r.card);
     const items = balanceByType(capped, RAIL_SIZE, `seek:${facet.id}`, day);
     return items.length < MIN_SEEK_RAIL ? null : items;
   };

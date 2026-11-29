@@ -16,6 +16,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.72',
+    date: '2026-11-29',
+    lines: ['Discovery\'s rails now hold titles with a green Fandex Score wherever there are enough of them.'],
+  },
+  {
     version: '0.3.71',
     date: '2026-11-29',
     lines: [

@@ -101,6 +101,13 @@ describe('the rails', () => {
     expect(rail.items.map((c) => c.id)).toEqual(['b', 'c', 'a', 'd']);
   });
 
+  it('holds only green-scored titles when it has enough of them, and tops a short rail up with the best of the rest', () => {
+    const plentyHigh = world({ 'tag||steampunk': ['h1', 'h2', 'h3', 'h4', 'h5', 'u1', 'u2'] }, { h1: 90, h2: 85, h3: 80, h4: 75, h5: 72, u1: 69, u2: 60 });
+    expect(seekRails({ facets: [facet('steampunk')], ...plentyHigh })[0].items.map((c) => c.id)).toEqual(['h1', 'h2', 'h3', 'h4', 'h5']);
+    const fewHigh = world({ 'tag||steampunk': ['h1', 'u1', 'u2', 'u3', 'u4'] }, { h1: 90, u1: 69, u2: 65, u3: 60, u4: 55 });
+    expect(seekRails({ facets: [facet('steampunk')], ...fewHigh })[0].items.map((c) => c.id)).toEqual(['h1', 'u1', 'u2', 'u3']);
+  });
+
   it('is no rail with too few titles, or with none of a type on screen', () => {
     const few = world({ 'tag||steampunk': ['a', 'b', 'c'] }, { a: 60, b: 90, c: 75 });
     expect(MIN_SEEK_RAIL).toBe(4);
