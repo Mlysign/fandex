@@ -4,6 +4,8 @@ _Draft for Nils to edit, 2026-11-22. Every count below was made with a script (`
 
 Each text sits in its own block so it can be copied straight into Play Console.
 
+**Chosen by Nils, 2026-11-29** (his comment on the plan page: "use the proper logo, use the slogan in the title, list the media types in the description"; the slogan is "Know what's next."): **title A and short description A, in both languages.** Title A carries the slogan, short description A names films, shows, games and books. The icon is the real Fandex logo. The full description already opens with the four media types. Steam connect is live since 0.3.64, so the optional Steam line now belongs in "Also in Fandex". The TMDB notice was changed that day to the sentence TMDB's terms give word for word (it adds a few characters to the count; still far under 4,000).
+
 ---
 
 ## English
@@ -79,7 +81,7 @@ Fandex is made by one person. If something is wrong or missing, write to hello@f
 
 Notices
 Fandex uses Trakt but is not endorsed or certified by Trakt.
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 Game data comes from IGDB. Book data comes from Open Library and Hardcover.
 ```
 
@@ -164,7 +166,7 @@ Fandex macht eine einzelne Person. Wenn etwas falsch ist oder fehlt, schreib an 
 
 Hinweise
 Fandex nutzt Trakt, wird aber von Trakt weder unterstützt noch zertifiziert.
-Dieses Produkt nutzt die TMDB-API, wird aber von TMDB weder unterstützt noch zertifiziert.
+Dieses Produkt nutzt TMDB und die TMDB-APIs, wird aber von TMDB weder unterstützt noch zertifiziert oder anderweitig genehmigt.
 Spieldaten stammen von IGDB. Buchdaten stammen von Open Library und Hardcover.
 ```
 
