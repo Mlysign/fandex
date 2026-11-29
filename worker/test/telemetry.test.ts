@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  analyticsSnapshot, classifyReferrer, countPageView, isCrawlerUserAgent, isSameOriginBeacon, normalizePathKey,
+  analyticsSnapshot, classifyReferrer, countPageView, flushPageViews, isCrawlerUserAgent, isSameOriginBeacon, normalizePathKey,
 } from "../src/telemetry";
 import { count, db, env, wipe } from "./helpers";
 
@@ -140,5 +140,35 @@ describe("the traffic snapshot", () => {
     expect(s.gates.pageviews30d).toBe(0);
     expect(s.crawler.sharePct).toBeNull();
     expect(s.topPages).toEqual([]);
+  });
+});
+
+describe("views gathered and written together", () => {
+  it("writes one row per kind of page, however many views came in", async () => {
+    const waiting: Promise<unknown>[] = [];
+    const defer = (p: Promise<unknown>) => { waiting.push(p); };
+    for (let i = 0; i < 40; i += 1) {
+      expect(await countPageView(env, beacon(), { path: `/movie/film-${i}`, ref: "" }, false, NOW, defer)).toBe("counted");
+    }
+    expect(await countPageView(env, beacon({ "user-agent": "curl/8" }), { path: "/" }, false, NOW, defer)).toBe("crawler");
+    // Nothing is written until the wait is over, and one wait covers them all.
+    expect(await count("page_view_daily")).toBe(0);
+    expect(waiting.length).toBe(1);
+    await flushPageViews(db);
+    expect((await db.prepare("SELECT path_key, authed, count FROM page_view_daily").all()).results).toEqual([
+      { path_key: "/[type]/[id]", authed: 0, count: 40 },
+    ]);
+    expect((await db.prepare("SELECT n FROM daily_budget WHERE kind = 'pageviews'").first<{ n: number }>())?.n).toBe(41);
+    expect((await db.prepare("SELECT count FROM crawler_view_daily").first<{ count: number }>())?.count).toBe(1);
+  });
+
+  it("holds the cap against what it has not written yet", async () => {
+    const capped = { ...env, DAILY_PAGEVIEW_CAP: "3" };
+    const defer = () => {};
+    for (let i = 0; i < 3; i += 1) expect(await countPageView(capped, beacon(), { path: "/" }, false, NOW, defer)).toBe("counted");
+    expect(await countPageView(capped, beacon(), { path: "/" }, false, NOW, defer)).toBe("capped");
+    await flushPageViews(db);
+    expect(await countPageView(capped, beacon(), { path: "/" }, false, NOW, defer)).toBe("capped");
+    expect((await db.prepare("SELECT count FROM page_view_daily").first<{ count: number }>())?.count).toBe(3);
   });
 });

@@ -11,12 +11,12 @@
  * client does whatever it calls itself. The user-agent list only catches the
  * polite ones. A headless Chromium passes both; nothing here can tell.
  *
- * ⚠️ A counted view is three row writes (the page, the referrer, the day's cap),
- * and a row write is the budget. The cap is what keeps one script with a real
- * browser from stopping D1 for the day.
+ * ⚠️ A row write is the budget. Views are gathered in the isolate and written
+ * together (below), and the cap is what keeps one script with a real browser
+ * from stopping D1 for the day.
  */
 
-import { capFrom, spend } from "./budget";
+import { capFrom } from "./budget";
 import { all, first } from "./d1";
 import type { Env } from "./env";
 
@@ -149,6 +149,7 @@ export async function countPageView(
   body: unknown,
   authed: boolean,
   now: Date = new Date(),
+  defer?: (p: Promise<unknown>) => void,
 ): Promise<PageViewOutcome> {
   const db = env.DB;
   const day = utcDay(now);
@@ -157,35 +158,112 @@ export async function countPageView(
     || !isSameOriginBeacon({ origin: request.headers.get("origin"), secFetchSite: request.headers.get("sec-fetch-site"), host: url.host });
 
   const cap = capFrom(env.DAILY_PAGEVIEW_CAP, DEFAULT_DAILY_PAGEVIEW_CAP);
-  try {
-    if (notABrowser) {
-      // Kept as a number so the Traffic page can say how much was turned away. Capped with the rest.
-      if (await spend(db, "pageviews", cap)) {
-        await db.prepare(
-          "INSERT INTO crawler_view_daily (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1",
-        ).bind(day).run();
-      }
-      return "crawler";
-    }
+  let outcome: PageViewOutcome;
+  if (notABrowser) {
+    // Kept as a number so the Traffic page can say how much was turned away. Capped with the rest.
+    if (underCap(day, cap)) gatheredFor(day).crawlers += 1;
+    outcome = "crawler";
+  } else {
     const b = body as { path?: unknown; ref?: unknown } | null;
     if (!b || typeof b.path !== "string" || b.path.length > 512) return "bad-request";
     const pathKey = normalizePathKey(b.path);
     if (!pathKey) return "not-a-page";
     const ref = typeof b.ref === "string" && b.ref.length <= 2048 ? b.ref : null;
-    if (!(await spend(db, "pageviews", cap))) return "capped";
-    await db.batch([
+    if (!underCap(day, cap)) return "capped";
+    const g = gatheredFor(day);
+    const viewKey = `${authed ? 1 : 0}${pathKey}`;
+    g.views.set(viewKey, (g.views.get(viewKey) ?? 0) + 1);
+    const refClass = classifyReferrer(ref, url.hostname);
+    g.refs.set(refClass, (g.refs.get(refClass) ?? 0) + 1);
+    outcome = "counted";
+  }
+  if (!defer) {
+    await flushPageViews(db);
+  } else if (!flushWaiting) {
+    // One write for everything that comes in during the wait. The wait rides
+    // on the response's waitUntil, so the isolate is still there to do it.
+    flushWaiting = true;
+    defer(new Promise((r) => setTimeout(r, PV_FLUSH_MS)).then(() => flushPageViews(db)));
+  }
+  return outcome;
+}
+
+// ── Gathered in the isolate, written together ────────────────────────────────
+//
+// A counted view used to be three row writes of its own. Now the isolate adds
+// views up and writes them PV_FLUSH_MS after the first one: one row per kind
+// of page seen in between, however many views that was (the launch audit's
+// change 10, 2026-11-22). The cap is checked against the day's total as of
+// this isolate's last write plus what it holds, so it can run over by a few
+// seconds of views. What it protects is the row writes, and those are now
+// bounded by the number of page kinds, not by the number of views.
+
+const PV_FLUSH_MS = 10_000;
+
+interface GatheredViews {
+  /** "0" or "1" for signed in, then the path key. */
+  views: Map<string, number>;
+  refs: Map<string, number>;
+  crawlers: number;
+}
+const gathered = new Map<string, GatheredViews>();
+/** The day's written total as this isolate last saw it. */
+let knownTotal = { day: "", n: 0 };
+let flushWaiting = false;
+
+function gatheredFor(day: string): GatheredViews {
+  let g = gathered.get(day);
+  if (!g) gathered.set(day, (g = { views: new Map(), refs: new Map(), crawlers: 0 }));
+  return g;
+}
+
+const sum = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
+const heldTotal = (g: GatheredViews | undefined) => (g ? sum(g.views) + g.crawlers : 0);
+
+function underCap(day: string, cap: number): boolean {
+  const written = knownTotal.day === day ? knownTotal.n : 0;
+  return written + heldTotal(gathered.get(day)) < cap;
+}
+
+/** For tests: a fresh isolate's view. */
+export function forgetPageViews(): void {
+  gathered.clear();
+  knownTotal = { day: "", n: 0 };
+  flushWaiting = false;
+}
+
+/** Write what was gathered. Never throws: a counter that failed is not worth a page error. */
+export async function flushPageViews(db: D1Database): Promise<void> {
+  flushWaiting = false;
+  const days = [...gathered.entries()];
+  gathered.clear();
+  for (const [day, g] of days) {
+    const total = heldTotal(g);
+    if (total <= 0) continue;
+    const statements = [
       db.prepare(
-        `INSERT INTO page_view_daily (day, path_key, authed, count) VALUES (?, ?, ?, 1)
-         ON CONFLICT(day, path_key, authed) DO UPDATE SET count = count + 1`,
-      ).bind(day, pathKey, authed ? 1 : 0),
-      db.prepare(
-        "INSERT INTO referrer_daily (day, ref_class, count) VALUES (?, ?, 1) ON CONFLICT(day, ref_class) DO UPDATE SET count = count + 1",
-      ).bind(day, classifyReferrer(ref, url.hostname)),
-    ]);
-    return "counted";
-  } catch (e) {
-    console.warn("pageview_write_failed", e instanceof Error ? e.message : String(e));
-    return "capped";
+        `INSERT INTO daily_budget (day, kind, n) VALUES (?, 'pageviews', ?)
+         ON CONFLICT(day, kind) DO UPDATE SET n = n + excluded.n
+         RETURNING n`,
+      ).bind(day, total),
+      ...[...g.views.entries()].map(([key, n]) => db.prepare(
+        `INSERT INTO page_view_daily (day, path_key, authed, count) VALUES (?, ?, ?, ?)
+         ON CONFLICT(day, path_key, authed) DO UPDATE SET count = count + excluded.count`,
+      ).bind(day, key.slice(1), Number(key[0]), n)),
+      ...[...g.refs.entries()].map(([refClass, n]) => db.prepare(
+        "INSERT INTO referrer_daily (day, ref_class, count) VALUES (?, ?, ?) ON CONFLICT(day, ref_class) DO UPDATE SET count = count + excluded.count",
+      ).bind(day, refClass, n)),
+      ...(g.crawlers > 0 ? [db.prepare(
+        "INSERT INTO crawler_view_daily (day, count) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET count = count + excluded.count",
+      ).bind(day, g.crawlers)] : []),
+    ];
+    try {
+      const [budget] = await db.batch<{ n: number }>(statements);
+      const n = budget?.results?.[0]?.n;
+      if (typeof n === "number" && day >= knownTotal.day) knownTotal = { day, n };
+    } catch (e) {
+      console.warn("pageview_write_failed", e instanceof Error ? e.message : String(e));
+    }
   }
 }
 

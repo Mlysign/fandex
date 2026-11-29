@@ -13,4 +13,5 @@ await applyD1Migrations(
 // (src/budget.ts), and every test file shares one isolate's modules.
 import { beforeEach } from "vitest";
 import { forgetExhausted } from "../src/budget";
-beforeEach(() => forgetExhausted());
+import { forgetPageViews } from "../src/telemetry";
+beforeEach(() => { forgetExhausted(); forgetPageViews(); });

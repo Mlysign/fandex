@@ -37,7 +37,7 @@ import { providerBreakerSnapshot } from "@/lib/http";
 import { discoverIgdbFacetCards, discoverIgdbUpcoming, igdbConfigured, igdbImageUrl, igdbReleaseDate, isIgdbAddon, searchIgdbGames } from "@/lib/sources/igdb";
 import { buildAccountExportJson, deleteAccount, disconnectIdentity, type MergeResolution } from "./account";
 import { isAdmin, parseDays, usersSnapshot } from "./admin";
-import { analyticsSnapshot, countPageView } from "./telemetry";
+import { analyticsSnapshot, countPageView, flushPageViews } from "./telemetry";
 import { bump, countAppBatch, countRequest, countSignup, flushUsage, usageOn, usageSnapshot } from "./usage";
 import { parseScoreReports, saveScoreReports, scoreSummary } from "./scoreReport";
 import {
@@ -314,7 +314,7 @@ async function route(c: Ctx): Promise<Response> {
     const session = await readSession(c.env, request, c.defer);
     let body: unknown = null;
     try { body = await readJson(request, AUTH_BODY_MAX); } catch { /* an unreadable body is a bad request, decided below */ }
-    await countPageView(c.env, request, body, !!session);
+    await countPageView(c.env, request, body, !!session, new Date(), c.defer);
     return json({ ok: true }, 200, PRIVATE);
   }
 
@@ -745,6 +745,7 @@ async function admin(c: Ctx, method: string, b?: string, d?: string): Promise<Re
   if (!session || !isAdmin(c.env, session.user.userId)) return error(404, "not-found");
   if (!csrfOk(c.env, c.request, session)) return error(403, "forbidden");
   if (b === "analytics" && method === "GET") {
+    await flushPageViews(c.env.DB);
     return json(await analyticsSnapshot(c.env.DB, parseDays(c.url.searchParams.get("days"))), 200, PRIVATE);
   }
   // The Users and Usage pages read every account's rows: half a million rows
