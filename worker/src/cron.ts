@@ -69,6 +69,8 @@ const EXPORT_CURSOR_KEY = "export_cursor";
 const EXPORT_CHUNK_ROWS = 1000;
 /** Chunks per run. Each is one query and one R2 write. */
 const EXPORT_CHUNKS_PER_RUN = 6;
+/** Days an unfinished export is carried before it is dropped for a fresh one. */
+const EXPORT_GIVE_UP_DAYS = 3;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 interface ExportCursor {
@@ -117,10 +119,22 @@ export async function runExportStep(env: Env, now = Date.now()): Promise<{ wrote
   let cursor: ExportCursor | null = null;
   try { cursor = raw ? (JSON.parse(raw) as ExportCursor) : null; } catch { cursor = null; }
 
-  if (!cursor || cursor.day !== day) {
+  // An export still running when the day turns is FINISHED, under its own day,
+  // before the next one starts. Starting over at midnight meant a database too
+  // large to export in one day (about 860,000 rows at this pace) was never
+  // exported again, without a word. One that has made no headway for
+  // EXPORT_GIVE_UP_DAYS is dropped, so a chunk that cannot be read does not
+  // block every later night.
+  const stale = !!cursor && cursor.day < utcDay(now - EXPORT_GIVE_UP_DAYS * 86_400_000);
+  if (cursor && !cursor.done && cursor.day !== day) {
+    console.warn(stale ? "export_abandoned" : "export_overran", { started: cursor.day, today: day, table: cursor.tables[cursor.table], rows: cursor.rows });
+  }
+  if (!cursor || stale || (cursor.done && cursor.day !== day)) {
     cursor = { day, tables: await exportTables(env.DB), table: 0, offset: 0, done: false, rows: 0 };
   }
   if (cursor.done) return { wrote: 0, done: true, day, rowsRead: 0 };
+  // The folder the parts go to: the day the export STARTED.
+  const exportDay = cursor.day;
   // A cursor saved by the offset version, part-way into a table: start that
   // table again. Its parts are overwritten under the same names.
   if (cursor.offset > 0 && !cursor.after) cursor.offset = 0;
@@ -174,7 +188,7 @@ export async function runExportStep(env: Env, now = Date.now()): Promise<{ wrote
 
     if (n > 0 || cursor.offset === 0) {
       const part = String(cursor.offset).padStart(8, "0");
-      await env.BACKUPS.put(`d1/${day}/${table}-${part}.json`, typeof chunk?.j === "string" ? chunk.j : "[]", {
+      await env.BACKUPS.put(`d1/${exportDay}/${table}-${part}.json`, typeof chunk?.j === "string" ? chunk.j : "[]", {
         httpMetadata: { contentType: "application/json" },
       });
       wrote++;
@@ -192,14 +206,14 @@ export async function runExportStep(env: Env, now = Date.now()): Promise<{ wrote
     // The manifest is written LAST, so its presence means the day is complete.
     // A restore that finds no manifest knows it is looking at half an export.
     await env.BACKUPS.put(
-      `d1/${day}/manifest.json`,
-      JSON.stringify({ day, completedAt: new Date(now).toISOString(), tables: cursor.tables, rows: cursor.rows }),
+      `d1/${exportDay}/manifest.json`,
+      JSON.stringify({ day: exportDay, completedAt: new Date(now).toISOString(), tables: cursor.tables, rows: cursor.rows }),
       { httpMetadata: { contentType: "application/json" } },
     );
     wrote++;
   }
   await kvSet(env.DB, EXPORT_CURSOR_KEY, JSON.stringify(cursor));
-  return { wrote, done: cursor.done, day, rowsRead };
+  return { wrote, done: cursor.done, day: exportDay, rowsRead };
 }
 
 // ── 2. The TMDB refresh ─────────────────────────────────────────────────────

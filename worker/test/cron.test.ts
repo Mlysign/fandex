@@ -89,6 +89,31 @@ describe("the nightly export", () => {
     expect(manifest.rows).toBeGreaterThanOrEqual(10);
   });
 
+  it("finishes an export that is still running at midnight, then starts the next day's", async () => {
+    for (let i = 0; i < 5; i++) await upsertMediaItem(db, movieItem({ id: 100 + i, title: `Film ${i}`, belongs_to_collection: null }));
+    expect((await runExportStep(env, DAY)).done).toBe(false);
+
+    const tomorrow = DAY + 86_400_000;
+    // The first run to report done is still the export begun yesterday.
+    let step = await runExportStep(env, tomorrow);
+    for (let i = 0; i < 40 && !step.done; i++) step = await runExportStep(env, tomorrow);
+    expect(step).toMatchObject({ done: true, day: "2026-10-04" });
+    expect(await readJson("d1/2026-10-04/manifest.json")).toMatchObject({ day: "2026-10-04" });
+    expect((await keys()).some((k) => k.startsWith("d1/2026-10-05/"))).toBe(false);
+
+    await exportAll(tomorrow);
+    expect(await keys()).toContain("d1/2026-10-05/manifest.json");
+  });
+
+  it("drops an export that has not finished in three days for a fresh one", async () => {
+    for (let i = 0; i < 5; i++) await upsertMediaItem(db, movieItem({ id: 100 + i, title: `Film ${i}`, belongs_to_collection: null }));
+    expect((await runExportStep(env, DAY)).done).toBe(false);
+    const later = DAY + 5 * 86_400_000;
+    await exportAll(later);
+    expect(await keys()).toContain("d1/2026-10-09/manifest.json");
+    expect(await keys()).not.toContain("d1/2026-10-04/manifest.json");
+  });
+
   it("does nothing more once the day is done, and starts over the next day", async () => {
     await upsertMediaItem(db, movieItem());
     await exportAll();
