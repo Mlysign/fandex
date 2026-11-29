@@ -5,7 +5,7 @@ import { REFETCH_SOURCES } from "../src/catalog/resolve";
 import {
   DEFAULT_DAILY_VIEW_REFRESH_CAP, noteItemViewed, runSweepStep, runUpcomingRefreshStep, runViewRefreshStep, SWEEP_AFTER_DAYS, SWEEP_PAGE, VIEW_REFRESH_AFTER_DAYS,
 } from "../src/freshness";
-import { db, env, movieItem, tmdbMovie, wipe } from "./helpers";
+import { db, env, gameItem, igdbGame, movieItem, tmdbMovie, wipe } from "./helpers";
 
 // 2026-10-04, 03:17 UTC.
 const NOW = Math.floor(Date.parse("2026-10-04T03:17:00Z") / 1000);
@@ -180,6 +180,66 @@ describe("the sweep", () => {
     const calls = providers({});
     expect((await runSweepStep(env, 1, NOW)).refreshed).toBe(0);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("a game's refresh", () => {
+  const withKey = { ...env, STEAM_API_KEY: "test-steam-key" };
+  const steamPage = { websites: [{ type: 13, url: "https://store.steampowered.com/app/239160/Thief" }] };
+  /** The sweep walks one source at a time, TMDB first: run it until it has reached the games and taken one. */
+  const sweepToGames = async (e: typeof env) => {
+    for (let run = 0; run < 10; run++) {
+      const r = await runSweepStep(e, 1, NOW);
+      if (r.refreshed || r.failed) return r;
+    }
+    return { refreshed: 0, failed: 0, read: 0 };
+  };
+  const stored = async () => JSON.parse((await db.prepare("SELECT raw_data FROM media_links WHERE source = 'igdb' AND source_id = '101'").first<{ raw_data: string }>())!.raw_data);
+
+  /** IGDB answers the game afresh (with no Steam tags of its own); Steam answers with `tags`, or fails. */
+  function igdbAndSteam(tags: number[] | "down"): string[] {
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      calls.push(url);
+      if (url.includes("id.twitch.tv")) return Response.json({ access_token: "t", expires_in: 5_000_000 });
+      if (url.includes("api.igdb.com/v4/games")) return Response.json([igdbGame({ id: 101, name: "Thief", ...steamPage })]);
+      if (tags === "down" && url.includes("steampowered")) return new Response("down", { status: 500 });
+      if (url.includes("GetTagList")) return Response.json({ response: { tags: [{ tagid: 19, name: "Action" }, { tagid: 4182, name: "Steampunk" }, { tagid: 1663, name: "FPS" }] } });
+      if (url.includes("GetItems")) return Response.json({ response: { store_items: [{ appid: 239160, name: "Thief", tags: (tags as number[]).map((tagid, i) => ({ tagid, weight: 100 - i })) }] } });
+      throw new Error(`unexpected provider call: ${url}`);
+    });
+    return calls;
+  }
+
+  it("asks Steam for the game's tags again, and they ride in the same write", async () => {
+    await upsertMediaItem(db, gameItem({ id: 101, name: "Thief", ...steamPage, steamAppId: 239160, steamTags: ["Action"], wikidata: { directors: ["Someone"] } }));
+    await age("igdb", "101", daysAgo(SWEEP_AFTER_DAYS + 1));
+    const calls = igdbAndSteam([4182, 19, 1663]);
+    expect((await sweepToGames(withKey)).refreshed).toBe(1);
+    expect(calls.some((u) => u.includes("GetItems"))).toBe(true);
+    const raw = await stored();
+    expect(raw.steamTags).toEqual(["Steampunk", "Action", "FPS"]);
+    // What IGDB does not send is kept: the Wikidata people the walk added.
+    expect(raw.wikidata).toEqual({ directors: ["Someone"] });
+  });
+
+  it("keeps the stored Steam tags when Steam does not answer, and the IGDB half still lands", async () => {
+    await upsertMediaItem(db, gameItem({ id: 101, name: "Thief", ...steamPage, steamAppId: 239160, steamTags: ["Action"] }));
+    await age("igdb", "101", daysAgo(SWEEP_AFTER_DAYS + 1));
+    igdbAndSteam("down");
+    expect(await sweepToGames(withKey)).toMatchObject({ refreshed: 1, failed: 0 });
+    expect((await stored()).steamTags).toEqual(["Action"]);
+    expect(await syncedAt("igdb", "101")).toBeGreaterThanOrEqual(NOW);
+  });
+
+  it("asks Steam nothing without a key", async () => {
+    await upsertMediaItem(db, gameItem({ id: 101, name: "Thief", ...steamPage, steamTags: ["Action"] }));
+    await age("igdb", "101", daysAgo(SWEEP_AFTER_DAYS + 1));
+    const calls = igdbAndSteam([4182]);
+    expect((await sweepToGames({ ...env, STEAM_API_KEY: undefined })).refreshed).toBe(1);
+    expect(calls.some((u) => u.includes("steampowered"))).toBe(false);
+    expect((await stored()).steamTags).toEqual(["Action"]);
   });
 });
 

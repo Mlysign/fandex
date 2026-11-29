@@ -408,7 +408,13 @@ Each of these is a way the Worker differs from the site, and each has a test.
 - **Every source is kept fresh since 2026-11-29** (`src/freshness.ts`, Nils: "I expect that the data
   is occasionally updated"), for every source `fetchFromProvider` can fetch (`REFETCH_SOURCES`:
   TMDB, IGDB, Open Library, Hardcover, BGG; a source added to `TARGETS` joins with no other change).
-  Steam, RAWG, Trakt and IMDb links are seed data with no detail fetch and are not refreshed.
+  Steam, RAWG, Trakt and IMDb links are seed data with no detail fetch and are not refreshed. A
+  refresh is merged over the stored record (`mergeRawData`, shallow), so what other walks added
+  and the provider does not send is kept (a game's `wikidata`, `collections`). **A game's Steam
+  tags are asked for again in the same refresh** (`freshSteamTags`: the app id from the fresh IGDB
+  websites, else the stored `steamAppId`, else a Steam link; one `GetItems` call, the tag list
+  shared with the Steam walk under `steam_tag_map`) and ride in the same write. No key, no Steam
+  page, or Steam not answering leaves the stored tags as they were.
   Three jobs, each capped per run, a failure never moving `last_synced` (three days on `refresh_skip`):
   **upcoming** (ten-minute trigger, the TMDB refresh's leftover slots): a pool title not out yet or
   out in the last 30 days, daily from 90 days before its date, once more on the day itself (first in

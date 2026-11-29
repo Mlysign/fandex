@@ -33,11 +33,12 @@
 // age and TMDB's six-month cap counts from it (cron.ts, the retention refresh).
 // The title goes on a skip list for three days instead.
 
+import { getSteamStoreTags, getSteamTagMap } from "@/lib/sources/steam";
 import type { MediaType } from "@/types";
 import { capFrom, kvGet, kvSet, spend } from "./budget";
 import { upsertMediaItem } from "./catalog/ingest";
 import { fetchFromProvider, REFETCH_SOURCES, useSharedIgdbToken, type ResolveSource } from "./catalog/resolve";
-import { all, nowSeconds } from "./d1";
+import { all, first, nowSeconds } from "./d1";
 import type { Env } from "./env";
 
 export interface LinkKey { source: string; source_id: string; media_type: string }
@@ -59,17 +60,78 @@ const REFRESH_UPSERT = { browsed: 1 } as const;
 
 // ── One refresh ──────────────────────────────────────────────────────────────
 
-/** Fetch one link's title again and store it. Throws when the provider has nothing usable, with the stored row untouched. */
+/**
+ * Fetch one link's title again and store it. Throws when the provider has nothing usable, with the stored row untouched.
+ *
+ * The fresh record is merged over the stored one (`mergeRawData`, shallow), so
+ * what other walks added to it and the provider does not send (a game's Steam
+ * tags, its Wikidata people) is kept. A game's Steam tags are asked for again
+ * in the same refresh and ride in the same write (Nils, 2026-11-29: "should we
+ * not also update the tags from Steam?").
+ */
 export async function refreshLink(env: Env, link: LinkKey, now = nowSeconds()): Promise<void> {
   useSharedIgdbToken(env);
   const item = await fetchFromProvider(env, link.source as ResolveSource, link.media_type as MediaType, link.source_id);
   if (!item) throw new Error("no answer");
+  if (item.source === "igdb") {
+    const steam = await freshSteamTags(env, link.source_id, item.rawData);
+    if (steam) item.rawData = { ...item.rawData, ...steam };
+  }
   await upsertMediaItem(env.DB, item, REFRESH_UPSERT);
   // A merged work or a duplicate answers under another id, and the upsert stored that one.
   // The asked link must still count as fetched, or it is due again on every run.
   if (item.sourceId !== link.source_id) {
     await env.DB.prepare("UPDATE media_links SET last_synced = ? WHERE source = ? AND source_id = ? AND media_type = ?")
       .bind(now, link.source, link.source_id, link.media_type).run();
+  }
+}
+
+/** Steam's tag id → name list, shared with the Steam walk (cron.ts), kept a week. */
+export const STEAM_TAG_MAP_KEY = "steam_tag_map";
+const STEAM_TAG_MAP_SECONDS = 7 * DAY;
+const STEAM_APP = /store\.steampowered\.com\/app\/(\d+)/;
+
+/** Steam's id → name list of tags, from kv or asked once a week. */
+export async function steamTagMap(env: Env, apiKey: string): Promise<Record<number, string>> {
+  try {
+    const kept = JSON.parse((await kvGet(env.DB, STEAM_TAG_MAP_KEY)) ?? "null") as Record<number, string> | null;
+    if (kept) return kept;
+  } catch { /* asked again */ }
+  const map = await getSteamTagMap(apiKey);
+  await kvSet(env.DB, STEAM_TAG_MAP_KEY, JSON.stringify(map), STEAM_TAG_MAP_SECONDS);
+  return map;
+}
+
+/**
+ * A game's Steam tags as Steam votes them now, as the two keys the Steam walk
+ * stores (`steamAppId`, `steamTags`), or null to leave the stored ones as they
+ * are: no Steam key, no Steam page for the game, or Steam not answering for it.
+ * The app id is the game's Steam page in its fresh IGDB record, else the one
+ * stored, else a Steam link of the old stack. Never throws: the IGDB half of
+ * the refresh stands either way.
+ */
+async function freshSteamTags(env: Env, igdbId: string, fresh: any): Promise<{ steamAppId: number; steamTags: string[] } | null> {
+  if (!env.STEAM_API_KEY) return null;
+  try {
+    const fromFresh = Number(STEAM_APP.exec(JSON.stringify(fresh?.websites ?? []))?.[1]);
+    let appid = fromFresh > 0 ? fromFresh : 0;
+    if (!appid) {
+      const stored = await first<{ appid: number | null; steam_id: string | null }>(
+        env.DB,
+        `SELECT json_extract(g.raw_data, '$.steamAppId') AS appid,
+                (SELECT s.source_id FROM media_links s WHERE s.media_item_id = g.media_item_id AND s.source = 'steam' LIMIT 1) AS steam_id
+           FROM media_links g WHERE g.source = 'igdb' AND g.source_id = ? AND g.media_type = 'game'`,
+        [igdbId],
+      );
+      appid = Number(stored?.appid) > 0 ? Number(stored!.appid) : Number(stored?.steam_id) > 0 ? Number(stored!.steam_id) : 0;
+    }
+    if (!appid) return null;
+    const found = await getSteamStoreTags(env.STEAM_API_KEY, [appid], await steamTagMap(env, env.STEAM_API_KEY));
+    const hit = found.get(appid);
+    return hit ? { steamAppId: appid, steamTags: hit.tags } : null;
+  } catch (e) {
+    console.warn("steam_tags_refresh_failed", { igdb: igdbId, error: e instanceof Error ? e.message : String(e) });
+    return null;
   }
 }
 
