@@ -135,12 +135,14 @@ is what varies; the local D1 said four) and at most about 3,900 for a full call 
 `POST /v1/t/pv` is the pageview beacon (`src/telemetry.ts`): `{path, ref}` from a page on fandex.org. It keeps a
 daily total per kind of page, signed in or not, and per class of referrer, and nothing that identifies anybody.
 A request that is not a browser on our own origin (by `Origin` or `Sec-Fetch-Site`, then by user agent) is counted
-only as a crawler turned away. A counted view is three row writes, capped at 5,000 views a day
+only as a crawler turned away. Views are gathered in the isolate and written together (below), capped at 5,000 views a day
 (`DAILY_PAGEVIEW_CAP`), and it answers 200 whatever it decided. ⚠️ The privacy policy's "Usage statistics" section
 describes exactly this. Change one and the other is wrong.
 
-**Usage counters** (`src/usage.ts`, migration `0010_usage_daily.sql`, 2026-11-22), **OFF**: the var
-`USAGE_COUNTERS` is not `"1"`, and the privacy text is approved before it is set. `usage_daily` is
+**Usage counters** (`src/usage.ts`, migration `0010_usage_daily.sql`, 2026-11-22), **ON since
+2026-11-29**: `USAGE_COUNTERS` is `"1"`, set as a secret (`wrangler secret put`) after the privacy
+text Nils approved was published, so `wrangler secret delete USAGE_COUNTERS` switches them off
+without a deploy. `usage_daily` is
 `(day, key, n)`, a `WITHOUT ROWID` table with no user id and no device id, so erasure and export
 have nothing to find in it and it never gets such a column. A count waits in the isolate and is
 written with the others at most every 30 seconds, against its own daily budget `usage`
