@@ -132,16 +132,37 @@ const {
 
 // ── 3. The data ──────────────────────────────────────────────────────────────
 
-async function getJson(url, tries = 4) {
+// The zone refuses an address that sends more than 100 requests in 10 seconds
+// (a Cloudflare rate-limit rule since 2026-11-29, against floods), and this
+// build asked eight at a time as fast as they came back: the first publish
+// after the rule died on a 429. So every request takes a slot, eight a second,
+// which is 80 in any ten seconds. A full rebuild of 4,600 titles then takes
+// about ten minutes; a nightly one fetches only what changed.
+const PACE_MS = 125;
+let nextSlot = 0;
+async function slot() {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot);
+  nextSlot = at + PACE_MS;
+  if (at > now) await new Promise((r) => setTimeout(r, at - now));
+}
+
+async function getJson(url, tries = 5) {
   for (let attempt = 1; ; attempt++) {
+    let refused = false;
     try {
+      await slot();
       const res = await fetch(url);
       if (res.status === 404) return null;
+      refused = res.status === 429;
       if (!res.ok) throw new Error(`${res.status} from ${url}`);
       return await res.json();
     } catch (e) {
       if (attempt >= tries) throw e;
-      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+      // A 429 is the rule's ten-second block: wait it out, and hold every other request back with it.
+      const wait = refused ? 11_000 : 500 * 2 ** attempt;
+      if (refused) nextSlot = Math.max(nextSlot, Date.now() + wait);
+      await new Promise((r) => setTimeout(r, wait));
     }
   }
 }

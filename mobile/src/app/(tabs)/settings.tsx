@@ -40,6 +40,7 @@ import { requestWidget, widgetAvailable } from '~/lib/widget';
 import { readReminderPrefs, writeReminderPref, type ReminderPrefs } from '~/lib/releaseReminders';
 import { reminderPermission, remindersAvailable, sendTestReminders, syncReminders, type ReminderPermission } from '~/lib/reminderScheduler';
 import { count } from '~/lib/plural';
+import { APP_VERSION, PROVIDER_NOTICES } from '~/lib/about';
 import { readUsagePref, usageCountsOn, writeUsagePref } from '~/lib/usageCounts';
 import { breakpoint, color, font, radius, space, TYPE_PLURAL } from '~/theme';
 
@@ -986,6 +987,21 @@ function Device() {
   );
 }
 
+/**
+ * The version and the notices the providers' terms ask for, last on the page
+ * (Nils's pick B on the launch plan, 2026-11-27). The wording is in lib/about.ts.
+ */
+function About() {
+  return (
+    <Section eyebrow="About">
+      <Card>
+        {APP_VERSION ? <Line label="Version" value={APP_VERSION} /> : null}
+        {PROVIDER_NOTICES.map((line) => <T key={line} variant="bodySm">{line}</T>)}
+      </Card>
+    </Section>
+  );
+}
+
 /** The admin pages have no link anywhere else: on the site their addresses were typed. */
 function AdminLinks() {
   const router = useRouter();
@@ -1088,6 +1104,7 @@ export default function SettingsScreen() {
             <WidgetOffer />
             {/* The catalog copy's counts and its re-download, for the admin only since 2026-11-05 (Nils: "remove"). */}
             {auth.profile?.admin ? <Device /> : null}
+            <About />
           </>
         )}
 

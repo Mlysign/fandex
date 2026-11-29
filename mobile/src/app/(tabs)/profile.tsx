@@ -11,11 +11,12 @@
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ChevronRight, Heart, Settings as SettingsIcon, TrendingUp, Upload } from 'lucide-react-native';
+import { ChevronRight, Heart, Mail, Settings as SettingsIcon, TrendingUp, Upload } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar, Button } from '~/components/kit';
 import { LegalLinks } from '~/components/LegalLinks';
+import { feedbackMailto } from '~/lib/about';
 import { SignIn } from '~/components/SignIn';
 import { Screen } from '~/components/ui';
 import { usePageTitle } from '~/lib/pageTitle';
@@ -89,6 +90,8 @@ export default function ProfileScreen() {
     { href: '/insights', label: 'Insights', hint: 'Your taste in numbers', Icon: TrendingUp },
     { href: '/import', label: 'Import', hint: 'A Letterboxd or IMDb export into your library', Icon: Upload },
     { href: '/settings', label: 'Settings', hint: 'Account, sync, privacy', Icon: SettingsIcon },
+    // Nils's pick, 2026-11-29: here, one tap from the You tab, not inside Settings.
+    { href: feedbackMailto(), label: 'Send feedback', hint: 'A bug, an idea, anything. Opens your mail app', Icon: Mail, external: true },
   ];
   // The site's donations row (H3.3): last, after what people came here to do, and only when a page is configured.
   if (SUPPORT_URL) entries.push({ href: SUPPORT_URL, label: 'Support Fandex', hint: 'Help cover the running costs', Icon: Heart, external: true });
