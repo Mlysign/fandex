@@ -16,7 +16,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 // makes it unfindable).
 const imprint: LegalDocument = {
   title: "Imprint",
-  updated: "2026-08-03",
+  updated: "2026-11-29",
   intro: [
     "Legally required operator information under German law (§ 5 DDG). The German version of this page is the operative one.",
   ],
@@ -27,11 +27,12 @@ const imprint: LegalDocument = {
     {
       heading: "Operator information (§ 5 DDG, § 18 (2) MStV)",
       body: [
-        // Nils Mlynarek / Konkordiastr. 85 / 40219 Düsseldorf / Germany
+        // Nils Mlynarek / InFlucx (sole trader) / Konkordiastr. 85 / 40219 Düsseldorf / Germany
+        // The business name since 2026-11-29: Google Play shows the business, and the two should match.
         // Base64 so the address is in neither the server-rendered HTML nor the
         // JS bundle as searchable plaintext — see ProtectedText.tsx for what
         // that does and does not achieve.
-        { protected: "TmlscyBNbHluYXJlawpLb25rb3JkaWFzdHIuIDg1CjQwMjE5IETDvHNzZWxkb3JmCkdlcm1hbnk=" },
+        { protected: "TmlscyBNbHluYXJlawpJbkZsdWN4IChzb2xlIHRyYWRlcikKS29ua29yZGlhc3RyLiA4NQo0MDIxOSBEw7xzc2VsZG9yZgpHZXJtYW55" },
       ],
     },
     {
@@ -41,9 +42,15 @@ const imprint: LegalDocument = {
         "Email: hello@fandex.org",
       ],
     },
-    // No VAT section (removed 2026-08-03, as requested). § 27a UStG only
-    // requires stating a VAT identification number IF one exists — with none,
-    // there is nothing to state. If one is ever issued, the section comes back.
+    // The VAT ID was issued on 2026-10-24, so § 5 (1) no. 6 DDG puts it here
+    // (2026-11-29). One of the VAT ID and the business ID (W-IdNr) is enough;
+    // Nils chose the VAT ID alone.
+    {
+      heading: "VAT identification number",
+      body: [
+        "VAT identification number under § 27a of the German VAT Act (Umsatzsteuergesetz): DE466021315",
+      ],
+    },
     {
       heading: "Consumer dispute resolution",
       body: [
@@ -68,7 +75,7 @@ const imprint: LegalDocument = {
       heading: "Copyright",
       body: [
         "Content and works created by the site operator on these pages are subject to German copyright law. Third-party contributions are marked as such.",
-        "Metadata about films, shows and games, including titles, artwork, descriptions and ratings, comes from third-party providers and remains with the respective rights holders. Fandex is not endorsed or certified by any of them.",
+        "Metadata about films, shows, games and books, including titles, artwork, descriptions and ratings, comes from third-party providers and remains with the respective rights holders. Fandex is not endorsed or certified by any of them.",
       ],
     },
   ],

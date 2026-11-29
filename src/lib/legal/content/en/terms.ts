@@ -1,28 +1,27 @@
 import type { LegalDocument } from "@/lib/legal/types";
 
-// H4.5 — free-service terms, plus monetization-ready sections marked
-// TODO(H3): Fandex's locked v1 monetization model is donations + affiliate
-// links only (TASKS.md H3, 2026-07-18) — neither involves Fandex selling
-// something directly, so the payment/Widerrufsrecht/pricing sections below
-// describe a Path B (ads/one-time unlock/freemium) that hasn't been
-// triggered, not something live today. Not legal advice.
+// H4.5: free-service terms, plus sections that are placeholders for a paid
+// stage that does not exist. Since 2026-11-29 the monetization paragraph says
+// what is true today: free, no ads, no affiliate links, donations only (text
+// approved by Nils; docs/decisions.md). The wording for the day the first
+// affiliate link goes live is in docs/release-plan/drafts/legal-texts.md, 4a.
 const terms: LegalDocument = {
   title: "Terms of Service",
-  updated: "2026-10-11",
+  updated: "2026-11-29",
   intro: [
-    "Fandex is a free, one-person hobby project. These terms are written to be plain and honest about what that means, not a template. They are not legal advice and are under review pending professional legal advice.",
+    "Fandex is a free service run by one person, Nils Mlynarek, as a small business (InFlucx). These terms are written to be plain and honest about what that means, not a template.",
   ],
   sections: [
     {
       heading: "The service",
       body: [
-        "Fandex is a free index and taste-tracking tool for movies, shows and games. There is no payment feature today, and nothing in the app currently asks you for money. Fandex is provided by Nils Mlynarek (see the Privacy Policy for contact details).",
+        "Fandex is a free index and taste-tracking tool for films, shows, games and books. There is no payment feature today, and nothing in the app currently asks you for money. Fandex is provided by Nils Mlynarek, trading as InFlucx (see the Imprint for the address and contact details).",
       ],
     },
     {
       heading: "Your account",
       body: [
-        "You don't create a Fandex-specific password. You sign in with a provider account (Trakt or Google), and Fandex identifies you by that connection. You're responsible for keeping your provider account secure. Fandex has no separate credential to protect on its side.",
+        "You don't create a Fandex-specific password. You sign in with a provider account (Trakt, Google or Discord), and Fandex identifies you by that connection. You're responsible for keeping your provider account secure. Fandex has no separate credential to protect on its side.",
         // 2026-10-10: the RAWG paragraph that stood here is gone with the RAWG
         // sign-in itself. Trakt's sign-in is on Trakt's own page, and the
         // Worker stores no provider token at all (docs/worker.md).
@@ -39,12 +38,13 @@ const terms: LegalDocument = {
       heading: "Your content",
       body: [
         "Ratings, reviews and library/wishlist entries you create in Fandex are yours. Where they're also synced to a provider you've connected (e.g. a rating pushed to your Trakt account), that copy is subject to that provider's own terms, not these ones. Fandex doesn't claim ownership of anything you write here, and doesn't share your reviews publicly on your behalf beyond what you've configured with a connected provider.",
+        "Trailers are played with YouTube's player. By watching one in Fandex you agree to YouTube's Terms of Service (https://www.youtube.com/t/terms).",
       ],
     },
     {
       heading: "Availability",
       body: [
-        "This is a hobby project run by one person, not a company with an uptime commitment. Fandex is provided \"as is\", with no guarantee of availability, and the service can be paused, changed or discontinued at any time. If it's ever shut down permanently, the data export described in the Privacy Policy is the way to take your own data with you before that happens. Asking for it while the service is still running is the right call if that's a concern.",
+        "Fandex is run by one person, without an uptime commitment. Fandex is provided \"as is\", with no guarantee of availability, and the service can be paused, changed or discontinued at any time. If it's ever shut down permanently, the data export described in the Privacy Policy is the way to take your own data with you before that happens. Asking for it while the service is still running is the right call if that's a concern.",
       ],
     },
     {
@@ -69,7 +69,7 @@ const terms: LegalDocument = {
     {
       heading: "Future monetization (not active today)",
       body: [
-        "Fandex's monetization today is donations and affiliate links only. Neither is a direct sale by Fandex to you, so neither triggers the sections below on its own. The sections that follow are placeholders for a possible later stage, such as a one-time ad-free unlock or a paid tier. No such feature exists today, and these sections are not in effect unless and until one is actually launched and announced here.",
+        "Fandex is free. It has no ads, no affiliate links and no payment feature. You can support it with a voluntary donation through the page linked from Support; a donation buys nothing and changes nothing in the app. The sections that follow are placeholders for a possible later stage, such as a one-time ad-free unlock or a paid tier. No such feature exists today, and these sections are not in effect unless and until one is actually launched and announced here.",
         {
           list: [
             "Payment and subscription terms: pricing, billing cycle, and the payment processor used would be specified here once (if) a paid feature ships.",

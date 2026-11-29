@@ -5,7 +5,7 @@ const support: LegalDocument = {
   title: "Support",
   updated: "2026-10-17",
   intro: [
-    "Fandex is built and run by one person, as a hobby project alongside everything else in their life, not as a company with a support team. Here's what that actually means for you.",
+    "Fandex is built and run by one person, as a one-person business alongside everything else in their life, without a support team. Here's what that actually means for you.",
   ],
   sections: [
     {
@@ -20,7 +20,7 @@ const support: LegalDocument = {
     {
       heading: "What to expect",
       body: [
-        "A genuine best effort, on the timeline of a hobby project: could be same-day, could be a couple of weeks, depending on what else is going on. There's no SLA and no guaranteed response window.",
+        "A genuine best effort, on the timeline of a one-person project: could be same-day, could be a couple of weeks, depending on what else is going on. There's no SLA and no guaranteed response window.",
       ],
     },
     {

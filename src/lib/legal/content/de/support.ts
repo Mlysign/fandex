@@ -5,7 +5,7 @@ const support: LegalDocument = {
   title: "Support",
   updated: "2026-10-17",
   intro: [
-    "Fandex wird von einer einzelnen Person als Hobbyprojekt neben allem anderen im Leben betrieben, nicht als Unternehmen mit einem Support-Team. Hier ist, was das für Sie konkret bedeutet.",
+    "Fandex wird von einer einzelnen Person als Ein-Personen-Unternehmen neben allem anderen im Leben betrieben, ohne Support-Team. Hier ist, was das für Sie konkret bedeutet.",
   ],
   sections: [
     {
@@ -21,7 +21,7 @@ const support: LegalDocument = {
     {
       heading: "Was Sie erwarten können",
       body: [
-        "Echtes Bemühen, im Tempo eines Hobbyprojekts: mal am selben Tag, mal erst nach ein paar Wochen, je nachdem, was gerade sonst ansteht. Es gibt keine Service-Level-Vereinbarung und kein garantiertes Antwortfenster.",
+        "Echtes Bemühen, im Tempo eines Ein-Personen-Projekts: mal am selben Tag, mal erst nach ein paar Wochen, je nachdem, was gerade sonst ansteht. Es gibt keine Service-Level-Vereinbarung und kein garantiertes Antwortfenster.",
       ],
     },
     {

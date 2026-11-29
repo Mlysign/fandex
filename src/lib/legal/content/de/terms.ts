@@ -1,29 +1,28 @@
 import type { LegalDocument } from "@/lib/legal/types";
 
-// H4.5 — Nutzungsbedingungen für den kostenlosen Dienst, plus
-// monetarisierungsbereite Abschnitte, markiert TODO(H3): Fandex' festgelegtes
-// v1-Monetarisierungsmodell ist ausschließlich Spenden + Affiliate-Links
-// (TASKS.md H3, 2026-07-18) — keines davon ist ein direkter Verkauf durch
-// Fandex, daher beschreiben die Zahlungs-/Widerrufs-/Preisänderungsabschnitte
-// unten eine mögliche spätere Stufe (Path B), die nicht ausgelöst wurde, kein
-// heute aktives Merkmal. Keine Rechtsberatung.
+// H4.5: Nutzungsbedingungen für den kostenlosen Dienst, plus Abschnitte, die
+// Platzhalter für eine kostenpflichtige Stufe sind, die es nicht gibt. Seit
+// 2026-11-29 sagt der Monetarisierungs-Absatz, was heute stimmt: kostenlos,
+// keine Werbung, keine Affiliate-Links, nur Spenden (Text von Nils
+// freigegeben; docs/decisions.md). Die englische Datei nennt den Entwurf für
+// den Tag des ersten Affiliate-Links.
 const terms: LegalDocument = {
   title: "Nutzungsbedingungen",
-  updated: "2026-10-11",
+  updated: "2026-11-29",
   intro: [
-    "Fandex ist ein kostenloses Hobbyprojekt einer Einzelperson. Diese Bedingungen sind bewusst einfach und ehrlich formuliert, kein Vorlagentext. Sie stellen keine Rechtsberatung dar und befinden sich in Überarbeitung, bis eine fachliche Rechtsberatung vorliegt.",
+    "Fandex ist ein kostenloser Dienst, den eine Person, Nils Mlynarek, als kleines Unternehmen (InFlucx) betreibt. Diese Bedingungen sind bewusst einfach und ehrlich formuliert, kein Vorlagentext.",
   ],
   sections: [
     {
       heading: "Der Dienst",
       body: [
-        "Fandex ist ein kostenloses Verzeichnis- und Geschmacks-Tracking-Tool für Filme, Serien und Spiele. Es gibt derzeit keine Zahlungsfunktion, und nichts in der App verlangt aktuell Geld. Fandex wird von Nils Mlynarek bereitgestellt (Kontaktangaben siehe Datenschutzerklärung).",
+        "Fandex ist ein kostenloses Verzeichnis- und Geschmacks-Tracking-Tool für Filme, Serien, Spiele und Bücher. Es gibt derzeit keine Zahlungsfunktion, und nichts in der App verlangt aktuell Geld. Fandex wird von Nils Mlynarek unter InFlucx bereitgestellt (Anschrift und Kontakt siehe Impressum).",
       ],
     },
     {
       heading: "Ihr Konto",
       body: [
-        "Sie legen kein Fandex-eigenes Passwort an. Sie melden sich mit einem Anbieterkonto an (Trakt oder Google); Fandex identifiziert Sie über diese Verknüpfung. Für die Sicherheit Ihres Anbieterkontos sind Sie selbst verantwortlich. Fandex verwaltet keine eigenen Zugangsdaten dazu.",
+        "Sie legen kein Fandex-eigenes Passwort an. Sie melden sich mit einem Anbieterkonto an (Trakt, Google oder Discord); Fandex identifiziert Sie über diese Verknüpfung. Für die Sicherheit Ihres Anbieterkontos sind Sie selbst verantwortlich. Fandex verwaltet keine eigenen Zugangsdaten dazu.",
         // H4.10 (2026-08-02) — deutsche Entsprechung des EN-Absatzes; siehe dort
         // für die Begründung und die geprüfte Code-Grundlage.
         "Ihr Passwort geben Sie auf der Seite des Anbieters ein, Fandex bekommt es nie zu sehen.",
@@ -39,12 +38,13 @@ const terms: LegalDocument = {
       heading: "Ihre Inhalte",
       body: [
         "Bewertungen, Rezensionen sowie Bibliotheks- und Wunschlisteneinträge, die Sie in Fandex erstellen, gehören Ihnen. Sofern sie zusätzlich mit einem verknüpften Anbieter synchronisiert werden (z. B. eine an Ihr Trakt-Konto übertragene Bewertung), unterliegt diese Kopie den Bedingungen dieses Anbieters, nicht diesen hier. Fandex beansprucht keine Rechte an Ihren Inhalten und teilt Ihre Rezensionen nicht öffentlich in Ihrem Namen, außer im Rahmen dessen, was Sie bei einem verknüpften Anbieter konfiguriert haben.",
+        "Trailer werden mit dem Player von YouTube abgespielt. Wenn Sie einen in Fandex ansehen, stimmen Sie den Nutzungsbedingungen von YouTube zu (https://www.youtube.com/t/terms).",
       ],
     },
     {
       heading: "Verfügbarkeit",
       body: [
-        "Dies ist ein von einer Einzelperson betriebenes Hobbyprojekt, kein Unternehmen mit einer Verfügbarkeitszusage. Fandex wird „wie besehen“ bereitgestellt, ohne Verfügbarkeitsgarantie, und der Dienst kann jederzeit pausiert, geändert oder eingestellt werden. Sollte er dauerhaft abgeschaltet werden, ist der in der Datenschutzerklärung beschriebene Datenexport der Weg, Ihre eigenen Daten vorher mitzunehmen. Ihn anzufordern, solange der Dienst noch läuft, ist die richtige Vorgehensweise, falls dies eine Sorge ist.",
+        "Fandex wird von einer Person betrieben, ohne Verfügbarkeitszusage. Fandex wird „wie besehen“ bereitgestellt, ohne Verfügbarkeitsgarantie, und der Dienst kann jederzeit pausiert, geändert oder eingestellt werden. Sollte er dauerhaft abgeschaltet werden, ist der in der Datenschutzerklärung beschriebene Datenexport der Weg, Ihre eigenen Daten vorher mitzunehmen. Ihn anzufordern, solange der Dienst noch läuft, ist die richtige Vorgehensweise, falls dies eine Sorge ist.",
       ],
     },
     {
@@ -69,7 +69,7 @@ const terms: LegalDocument = {
     {
       heading: "Künftige Monetarisierung (heute nicht aktiv)",
       body: [
-        "Fandex finanziert sich derzeit ausschließlich über Spenden und Affiliate-Links. Keines davon ist ein direkter Verkauf durch Fandex an Sie, daher lösen sie die folgenden Abschnitte nicht von sich aus aus. Die nachfolgenden Abschnitte sind Platzhalter für eine mögliche spätere Stufe, etwa eine einmalige werbefreie Freischaltung oder eine kostenpflichtige Stufe. Ein solches Merkmal existiert heute nicht; die Abschnitte werden erst wirksam, wenn ein solches Angebot tatsächlich eingeführt und hier bekannt gegeben wird.",
+        "Fandex ist kostenlos. Es gibt keine Werbung, keine Affiliate-Links und keine Zahlungsfunktion. Sie können Fandex mit einer freiwilligen Spende über die auf der Support-Seite verlinkte Seite unterstützen; eine Spende kauft nichts und ändert nichts in der App. Die nachfolgenden Abschnitte sind Platzhalter für eine mögliche spätere Stufe, etwa eine einmalige werbefreie Freischaltung oder eine kostenpflichtige Stufe. Ein solches Merkmal existiert heute nicht; die Abschnitte werden erst wirksam, wenn ein solches Angebot tatsächlich eingeführt und hier bekannt gegeben wird.",
         {
           list: [
             "Zahlungs- und Abonnementbedingungen: Preisgestaltung, Abrechnungszyklus und der genutzte Zahlungsdienstleister würden hier festgelegt, sobald (falls) ein kostenpflichtiges Merkmal eingeführt wird.",

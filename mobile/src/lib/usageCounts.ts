@@ -13,9 +13,11 @@
 // (`day`, `day:why`, `day:reminder`): each is sent at most once per UTC day,
 // so `day:why` over `day` is the share of device-days with a "Why?" opened.
 //
-// ⚠️ OFF until USAGE_COUNTS_LIVE is true. The privacy policy says the Android
-// app sends no counts; its new text is approved first, then this flips. While
-// it is false nothing is counted or sent and the Settings switch is not shown.
+// ON since 2026-11-29 (USAGE_COUNTS_LIVE): Nils approved the privacy policy's
+// "Usage statistics" text that day, and that text lists everything sent here.
+// A new count goes into the policy and APP_COUNT_KEYS in the same change. While
+// the constant is false nothing is counted or sent and the Settings switch is
+// not shown.
 // The website never counts here (it has its pageview beacon, lib/pageview.ts).
 
 import type { SQLiteDatabase } from 'expo-sqlite';
@@ -23,7 +25,7 @@ import { Platform } from 'react-native';
 import { api } from '~/lib/api';
 import { getMeta, setMeta } from '~/lib/db';
 
-export const USAGE_COUNTS_LIVE = false;
+export const USAGE_COUNTS_LIVE = true;
 
 /** The user's switch in Settings. On unless switched off; '0' is off. */
 export const USAGE_PREF_KEY = 'usage_counts';
@@ -58,6 +60,8 @@ export function screenKey(pathname: string): string | null {
   switch (first) {
     // The Search tab is /discover (components/AppNav.tsx); there is no other search screen.
     case 'discover': return 'screen:search';
+    // Discovery, in the bottom bar since 0.3.71, is /recommendations.
+    case 'recommendations': return 'screen:discover';
     case 'calendar': return 'screen:calendar';
     case 'wishlist': return 'screen:wishlist';
     case 'library': return 'screen:library';

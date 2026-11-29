@@ -9,7 +9,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 //
 // Aufbau bewusst als Standard-Impressum:
 //   §5 DDG          — Name, ladungsfähige Anschrift, schneller Kontakt
-//   §27a UStG       — USt-IdNr., falls vorhanden
+//   §5 Abs.1 Nr.6 DDG — USt-IdNr. nach §27a UStG (erteilt 2026-10-24)
 //   §18 Abs.2 MStV  — inhaltlich Verantwortlicher
 //   §36 VSBG        — Erklärung zur Verbraucherschlichtung
 //
@@ -28,7 +28,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 // Google-Suche, ohne es Besuchern vorzuenthalten.
 const imprint: LegalDocument = {
   title: "Impressum",
-  updated: "2026-08-03",
+  updated: "2026-11-29",
   sections: [
     // §5 DDG und §18 Abs. 2 MStV verlangen beide Name und Anschrift, und es ist
     // dieselbe Person mit derselben Anschrift. Zwei getrennte Abschnitte hätten
@@ -37,11 +37,12 @@ const imprint: LegalDocument = {
     {
       heading: "Angaben gemäß § 5 DDG und § 18 Abs. 2 MStV",
       body: [
-        // Nils Mlynarek / Konkordiastr. 85 / 40219 Düsseldorf / Deutschland
+        // Nils Mlynarek / InFlucx (Einzelunternehmen) / Konkordiastr. 85 / 40219 Düsseldorf / Deutschland
+        // Der Geschäftsname seit 2026-11-29: Google Play zeigt das Unternehmen, beides soll übereinstimmen.
         // Base64, damit die Anschrift weder im server-gerenderten HTML noch als
         // durchsuchbarer Klartext im JS-Bundle steht — siehe ProtectedText.tsx
         // für das, was das leistet und was nicht.
-        { protected: "TmlscyBNbHluYXJlawpLb25rb3JkaWFzdHIuIDg1CjQwMjE5IETDvHNzZWxkb3JmCkRldXRzY2hsYW5k" },
+        { protected: "TmlscyBNbHluYXJlawpJbkZsdWN4IChFaW56ZWx1bnRlcm5laG1lbikKS29ua29yZGlhc3RyLiA4NQo0MDIxOSBEw7xzc2VsZG9yZgpEZXV0c2NobGFuZA==" },
       ],
     },
     {
@@ -58,10 +59,15 @@ const imprint: LegalDocument = {
         "E-Mail: hello@fandex.org",
       ],
     },
-    // Kein Umsatzsteuer-Abschnitt (entfernt 2026-08-03, auf Wunsch). §27a UStG
-    // verlangt die Angabe der USt-IdNr. nur, WENN eine vorhanden ist — ohne
-    // USt-IdNr. gibt es hier nichts anzugeben. Falls später eine erteilt wird,
-    // muss der Abschnitt zurück.
+    // Die USt-IdNr. wurde am 2026-10-24 erteilt, damit gehört sie nach § 5
+    // Abs. 1 Nr. 6 DDG hierher (2026-11-29). USt-IdNr. oder W-IdNr., eine
+    // genügt; Nils hat sich für die USt-IdNr. allein entschieden.
+    {
+      heading: "Umsatzsteuer-ID",
+      body: [
+        "Umsatzsteuer-Identifikationsnummer gemäß § 27a Umsatzsteuergesetz: DE466021315",
+      ],
+    },
     {
       heading: "Verbraucherstreitbeilegung",
       body: [
@@ -86,7 +92,7 @@ const imprint: LegalDocument = {
       heading: "Urheberrecht",
       body: [
         "Die durch die Seitenbetreiber erstellten Inhalte und Werke auf diesen Seiten unterliegen dem deutschen Urheberrecht. Beiträge Dritter sind als solche gekennzeichnet.",
-        "Metadaten zu Filmen, Serien und Spielen, einschließlich Titel, Bildmaterial, Beschreibungen und Bewertungen, stammen von Drittanbietern und verbleiben bei den jeweiligen Rechteinhabern. Fandex ist von diesen Anbietern weder unterstützt noch zertifiziert.",
+        "Metadaten zu Filmen, Serien, Spielen und Büchern, einschließlich Titel, Bildmaterial, Beschreibungen und Bewertungen, stammen von Drittanbietern und verbleiben bei den jeweiligen Rechteinhabern. Fandex ist von diesen Anbietern weder unterstützt noch zertifiziert.",
       ],
     },
   ],

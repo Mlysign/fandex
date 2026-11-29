@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The app's usage counts: totals in memory, one batch when the app goes to the
 // background, at most 20 a day, once-a-day flags, and nothing at all when the
-// switch is off. The counter is driven with the master switch on here; the
-// app's own stays off until the privacy policy says otherwise.
+// switch is off. The app's own switch is on since 2026-11-29, when the privacy
+// policy's text for it was approved.
 
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('~/lib/api', () => ({ api: { usageCounts: vi.fn() } }));
@@ -37,9 +37,13 @@ beforeEach(() => {
 });
 
 describe('the master switch', () => {
-  it('is off, and so is the app counter', () => {
-    expect(USAGE_COUNTS_LIVE).toBe(false);
-    expect(usageCountsOn).toBe(false);
+  it('is on, on a phone, since the privacy policy describes the counts', () => {
+    expect(USAGE_COUNTS_LIVE).toBe(true);
+    expect(usageCountsOn).toBe(true);
+  });
+
+  it('knows Discovery, which the policy lists', () => {
+    expect(screenKey('/recommendations')).toBe('screen:discover');
   });
 
   it('counts and sends nothing while off', async () => {
