@@ -351,7 +351,7 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
 
 ### Added 2026-11-29, titles get the seal too (0.3.69, Nils: "Yes, titles too")
 
-- **A card's Fandex Score sits in the D5 seal, 36 px across the poster's lower edge** (his picks of 2026-11-28), in place of the pill in the card's meta row. The number is the score, whole, as before. Every seal's centre is on one line, 39 px from the card's right edge, so VERY HIGH's tails fit inside the card's margin.
+- **A card's Fandex Score sits in the D5 seal, 36 px across the poster's lower edge** (his picks of 2026-11-28), in place of the pill in the card's meta row. The number is the score, whole, as before. Every seal's centre is on one line, 29 px from the card's right edge (his D4 spot, "on the edge on the right side", 0.3.70), so a plain seal's edge is 11 px in and VERY HIGH's tails end at the card's side.
 - **The seal's colour is the level's. The score's band colour (green, grey, orange) is gone from a card** (mine, from the drafts he picked, which drew it so; his to overrule). The band still fills Home's Recommended rail and colours the Why sheet's ring.
 - **A title's page holds the same number in the medallion** (draft D, "Fandex Score" over the number), in the old score seal's place at its size, so the ratings row does not move. The score seal stays for every state without a label: signed out, still reading your library, too few ratings, no score, and while the labels are worked out.
 - **The seal's ? opens the one Why sheet**: the score's ring and rows as before, then how strongly Fandex recommends the title, with what speaks for it and what against, each with its own step in words. No points there: what you pick is part of a label, and that is said in words only.

@@ -16,6 +16,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '0.3.70',
+    date: '2026-11-29',
+    lines: ['The seal on a card sits closer to the poster\'s right corner.'],
+  },
+  {
     version: '0.3.69',
     date: '2026-11-29',
     lines: [

@@ -38,8 +38,12 @@ export const CARD_TITLE = false;
 
 /** The seal on a card: 36 px, half on the poster and half on the card (Nils's D5, 2026-11-28). */
 const CARD_SEAL = 36;
-/** Every seal's centre, from the card's right edge: room for VERY HIGH's tails (1.6 times the width) inside the card's 10 px margin. */
-const SEAL_CENTRE = 10 + (CARD_SEAL * 1.6) / 2;
+/**
+ * Every seal's centre, from the card's right edge: the plain seal's edge 11 px in from the
+ * card's side, as Nils's pick D4 drew it (2026-11-29, "on the edge on the right side"). VERY
+ * HIGH's tails (1.6 times the width) then end at the card's side.
+ */
+const SEAL_CENTRE = 11 + CARD_SEAL / 2;
 
 /** What PosterCard and StaticPosterCard share: everything but how the card is followed and its bar. */
 export function CardFace({ item, match, link, bar, style, dateText, explain }: {
