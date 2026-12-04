@@ -5,3 +5,5 @@ docker-entrypoint.sh text eol=lf
 Dockerfile text eol=lf
 # patch-package reads these byte for byte.
 mobile/patches/*.patch text eol=lf
+# Vitest writes snapshots with LF; as CRLF every test run shows them as changed.
+*.snap text eol=lf
