@@ -84,6 +84,7 @@ From the repo root.
 |---|---|
 | Build and publish | `node mobile/web/publish.mjs` |
 | Publish the last build again (a `worker.ts` change) | `node mobile/web/publish.mjs --skip-build` |
+| Flip the app's busy switches (`mobile/web/status.json`, served as `/catalog/status.json`, read by `mobile/src/lib/siteStatus.ts`) | edit the file, then `node mobile/web/publish.mjs --skip-build` |
 | Build and run every check, and stop before deploying | `node mobile/web/publish.mjs --check` |
 | Build only | `node mobile/web/build.mjs` |
 | A quick try-out, never deployed | `node mobile/web/build.mjs --limit=40` |

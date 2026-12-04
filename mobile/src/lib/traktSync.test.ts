@@ -46,10 +46,15 @@ describe('reading what Trakt answered', () => {
         play(5, 1, 2, '2025-06-01T00:00:00.000Z'),
       ],
     });
-    expect(pull.episodesByShow.get(5)).toEqual([
+    expect(pull.episodesByShow?.get(5)).toEqual([
       { season: 1, episode: 1, watchedAt: Date.parse('2026-01-01T00:00:00.000Z') / 1000 },
       { season: 1, episode: 2, watchedAt: Date.parse('2025-06-01T00:00:00.000Z') / 1000 },
     ]);
+  });
+
+  it('keeps a history that was not read apart from one that was empty', () => {
+    expect(foldTraktPull({ ...empty, episodeHistory: undefined }).episodesByShow).toBeUndefined();
+    expect(foldTraktPull(empty).episodesByShow).toEqual(new Map());
   });
 
   it('skips an entry with no Trakt id instead of guessing', () => {
@@ -143,6 +148,27 @@ describe('working out what to send', () => {
     });
     expect(plan.episodeUpserts).toEqual([{ mediaItemId: A, season: 1, episode: 3, watchedAt: 70, sources: ['trakt'] }]);
     expect(plan.episodeDeletes).toEqual([{ mediaItemId: A, season: 1, episode: 2 }]);
+  });
+
+  it('touches no episode when the run left the history out, and still syncs the titles', () => {
+    // The status file switched episodes off: the history says nothing, so the
+    // 2,000 episodes Trakt alone vouches for must all stay.
+    const eps = Array.from({ length: 2000 }, (_, i) => localEp(A, 1, i + 1));
+    const plan = planTraktSync({
+      pull: pullOf({ library: [lib(1, 'show'), lib(2, 'movie', 9)], episodesByShow: undefined }),
+      ids: new Map([['show:1', A], ['movie:2', B]]), deferred: 0,
+      localItems: [localItem(A), localItem(C)], localEpisodes: eps,
+    });
+    expect(plan.episodeUpserts).toEqual([]);
+    expect(plan.episodeDeletes).toEqual([]);
+    expect(plan.itemUpserts.map((r) => r.mediaItemId)).toEqual([B]);
+    expect(plan.itemDeletes).toEqual([{ mediaItemId: C, source: 'trakt', relation: 'library' }]);
+  });
+
+  it('still refuses a short pull of titles when the history was left out', () => {
+    const held = Array.from({ length: 200 }, (_, i) => localItem(`00000000-0000-4000-8000-0000000002${String(i).padStart(2, '0')}`));
+    expect(() => planTraktSync({ pull: pullOf({ episodesByShow: undefined }), ids: new Map(), deferred: 0, localItems: held, localEpisodes: [] }))
+      .toThrow(TraktSyncRefused);
   });
 
   it('counts a Trakt entry with no catalog title, and writes nothing for it', () => {

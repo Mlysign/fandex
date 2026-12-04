@@ -1,7 +1,8 @@
 // Build the website and put it on fandex.org. The one command that publishes.
 //
 //   node mobile/web/publish.mjs                build, check, deploy
-//   node mobile/web/publish.mjs --skip-build   check and deploy what the last build wrote
+//   node mobile/web/publish.mjs --skip-build   check and deploy what the last build wrote, with
+//                                              status.json as it is now (the app's busy switches)
 //   node mobile/web/publish.mjs --skip-export  passed on to build.mjs
 //   node mobile/web/publish.mjs --accept-shrink passed on: publish fewer facet pages or rails than
 //                                              the last full build, when the drop is known to be right
@@ -45,6 +46,20 @@ try {
 if (build.limited) fail('the last build was a --limit try-out, not the whole site.');
 const ageHours = (Date.now() - Date.parse(build.builtAt)) / 3_600_000;
 if (!(ageHours < 24)) fail(`the last build is ${Math.round(ageHours)} hours old. Build again.`);
+
+// The status file is copied in on every run, so editing status.json and running
+// --skip-build flips the app's switches without a build (src/lib/siteStatus.ts).
+// It is checked first: a file the app cannot read means "normal", silently.
+const statusFile = path.join(here, 'status.json');
+let status;
+try { status = JSON.parse(fs.readFileSync(statusFile, 'utf8')); } catch (e) { fail(`status.json is not valid JSON (${e instanceof Error ? e.message : e}).`); }
+for (const [k, v] of Object.entries(status)) {
+  if (!['busy', 'episodeHistory'].includes(k) || typeof v !== 'boolean') fail(`status.json has "${k}": ${JSON.stringify(v)}. Only busy and episodeHistory, true or false.`);
+}
+// Only over the copy the build wrote: a new file would no longer match the build's file count.
+if (!fs.existsSync(path.join(OUT, 'catalog', 'status.json'))) fail('the last build has no catalog/status.json (it is older than the status file). Build again.');
+fs.copyFileSync(statusFile, path.join(OUT, 'catalog', 'status.json'));
+console.log(`  Status file: busy ${status.busy === true}, episode history ${status.episodeHistory !== false}`);
 
 function count(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);

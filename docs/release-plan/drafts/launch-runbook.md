@@ -270,11 +270,21 @@ npx wrangler deploy
 
 **That deploys the code in this checkout too.** Check `git status` and `git log -1` first, so you deploy exactly what is live plus this one line. Whether a secret of the same name can override it is not verified (part 7).
 
+### The app's own switch: the status file (from the app version after 0.3.78)
+
+The one switch that still works once the API has spent its 100,000 requests: a file on fandex.org the app reads before it asks the API for more. Edit `mobile/web/status.json`, then run `node mobile/web/publish.mjs --skip-build` (stop `app-web` first). Phones see it within five minutes. The last build must be under 24 hours old, which the nightly build keeps true.
+
+| Field | Set to | Effect |
+|---|---|---|
+| `episodeHistory` | `false` | A Trakt sync leaves the episode history out: six in seven of a first import's writes. The titles and ratings still come in; the episodes arrive with the first normal sync after it is set back. |
+| `busy` | `true` | Phones that have synced before skip their automatic Trakt and Steam syncs at start and on return. A first sync and the Sync buttons still run. |
+
+Set both back to their normal values (`false`, `true`) the next morning. An app older than this version ignores the file.
+
 ### Not switches
 
 - The rate limits: an edit of `worker/wrangler.jsonc` and a deploy.
 - `platform_builds` (40) and `baseline_builds` (24): numbers in the code.
-- The website has no switch. It is files.
 
 ---
 

@@ -633,8 +633,11 @@ fs.writeFileSync(path.join(STAGE, 'robots.txt'), [
 // last page's cursor is the one a walk of the Worker would have ended on.
 // ⚠️ Not when a limit is set: a short catalog under the real name would be a
 // device's whole pool.
+// The status file the app reads before it asks the API for more (mobile/src/lib/siteStatus.ts).
+// publish.mjs copies it in again on every run, so --skip-build is how it is flipped.
+fs.mkdirSync(path.join(STAGE, 'catalog'), { recursive: true });
+fs.copyFileSync(path.join(here, 'status.json'), path.join(STAGE, 'catalog', 'status.json'));
 if (!limit) {
-  fs.mkdirSync(path.join(STAGE, 'catalog'), { recursive: true });
   const names = deltaPages.map((page, i) => {
     const name = `p${String(i).padStart(3, '0')}.json`;
     fs.writeFileSync(path.join(STAGE, 'catalog', name), JSON.stringify(page));

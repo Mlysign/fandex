@@ -33,6 +33,7 @@ import {
   startBrowserSignIn, TRAKT_REDIRECT_URI, TraktAuthError, traktSignInMessage, type TraktTokens,
 } from '~/lib/trakt';
 import { clearUpNext } from '~/lib/upNext';
+import { siteStatus } from '~/lib/siteStatus';
 import { clearSteamSync, steamSyncedAt, syncSteam, type SteamSyncResult } from '~/lib/steamSync';
 import { clearTraktSync, syncTrakt, traktSyncedAt, TraktSyncRefused, type TraktSyncResult } from '~/lib/traktSync';
 
@@ -306,7 +307,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return false;
     }
     const syncedAt = await traktSyncedAt(db);
-    if (onlyIfStale && syncedAt && Date.now() - syncedAt < TRAKT_STALE_MS) {
+    const site = await siteStatus();
+    // A busy day (the site's status file) skips the automatic run of a device that
+    // has synced before. A first sync still runs, and the button always does.
+    if (onlyIfStale && syncedAt && (Date.now() - syncedAt < TRAKT_STALE_MS || site.busy)) {
       setTraktSync((s) => ({ ...s, syncedAt, onDevice: true }));
       return true;
     }
@@ -316,7 +320,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const stillCurrent = () => session.current === mine;
     try {
       // An automatic run may skip the pull when Trakt says nothing moved; the Sync button never does.
-      const last = await syncTrakt(db, { dryRun: TRAKT_SYNC_DRY_RUN, stillCurrent, skipIfUnchanged: onlyIfStale });
+      const last = await syncTrakt(db, { dryRun: TRAKT_SYNC_DRY_RUN, stillCurrent, skipIfUnchanged: onlyIfStale, episodes: site.episodeHistory });
       if (!stillCurrent()) return true;
       setTraktSync({ running: false, error: null, needsSignIn: false, onDevice: true, last, syncedAt: await traktSyncedAt(db) });
       // The rows on the device changed, and a title new to the catalog is now in
@@ -359,7 +363,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (syncingSteam.current) return;
     if (!profileRef.current?.identities.some((i) => i.provider === 'steam')) return;
     const syncedAt = await steamSyncedAt(db);
-    if (onlyIfStale && syncedAt && Date.now() - syncedAt < TRAKT_STALE_MS) {
+    if (onlyIfStale && syncedAt && (Date.now() - syncedAt < TRAKT_STALE_MS || (await siteStatus()).busy)) {
       setSteamSync((s) => ({ ...s, syncedAt }));
       return;
     }

@@ -56,8 +56,13 @@ export interface PulledEpisode { season: number; episode: number; watchedAt: num
 export interface TraktPull {
   library: PulledLibraryTitle[];
   wishlist: PulledTitle[];
-  /** Keyed by the show's Trakt id. */
-  episodesByShow: Map<number, PulledEpisode[]>;
+  /**
+   * Keyed by the show's Trakt id. Undefined when this run did not read the
+   * episode history (the site's status file switched it off, pf-status): it
+   * says NOTHING about episodes, so no episode row is added or deleted. An
+   * empty map is an answer: Trakt holds no episodes for these shows.
+   */
+  episodesByShow: Map<number, PulledEpisode[]> | undefined;
 }
 
 /** The seven Trakt lists a sync reads, as Trakt answers them. */
@@ -68,7 +73,8 @@ export interface RawTraktPull {
   ratedShows: unknown[];
   watchlistMovies: unknown[];
   watchlistShows: unknown[];
-  episodeHistory: unknown[];
+  /** Undefined when the run left the episode history out. Never `[]` for that. */
+  episodeHistory: unknown[] | undefined;
 }
 
 // Trakt's payloads are read field by field. A shape that is not what is
@@ -124,6 +130,7 @@ export function foldTraktPull(raw: RawTraktPull): TraktPull {
   for (const e of raw.watchlistMovies) { const t = titleOf(e, 'movie'); if (t) wishlist.push(t); }
   for (const e of raw.watchlistShows) { const t = titleOf(e, 'show'); if (t) wishlist.push(t); }
 
+  if (raw.episodeHistory === undefined) return { library, wishlist, episodesByShow: undefined };
   const byShow = new Map<number, Map<string, PulledEpisode>>();
   for (const h of raw.episodeHistory) {
     const showId = int(obj(obj(obj(h).show).ids).trakt);
@@ -234,6 +241,15 @@ export function planTraktSync(input: {
     itemDeletes.push({ mediaItemId: row.mediaItemId, source: 'trakt', relation: row.relation });
   }
 
+  // A run that did not read the episode history says nothing about episodes:
+  // none added, and above all none deleted (the prune invariant).
+  const { episodesByShow } = pull;
+  if (episodesByShow === undefined) {
+    if (deferred > 0) return { itemUpserts, itemDeletes: [], episodeUpserts: [], episodeDeletes: [], unmatched };
+    refuseTooManyItemDeletes(itemDeletes.length, localItems.length);
+    return { itemUpserts, itemDeletes, episodeUpserts: [], episodeDeletes: [], unmatched };
+  }
+
   // Episodes belong to a show in the library. A show Trakt lists as watched
   // with no history is authoritative too: it has no episodes.
   const wantedEpisodes = new Map<string, EpisodeStateKey & { watchedAt: number | null }>();
@@ -241,7 +257,7 @@ export function planTraktSync(input: {
     if (t.type !== 'show') continue;
     const mediaItemId = ids.get(titleKey(t));
     if (!mediaItemId) continue;
-    for (const e of pull.episodesByShow.get(t.traktId) ?? []) {
+    for (const e of episodesByShow.get(t.traktId) ?? []) {
       const key = `${mediaItemId}|${e.season}|${e.episode}`;
       const prev = wantedEpisodes.get(key);
       if (!prev || (e.watchedAt ?? 0) > (prev.watchedAt ?? 0)) {
@@ -266,12 +282,7 @@ export function planTraktSync(input: {
 
   if (deferred > 0) return { itemUpserts, itemDeletes: [], episodeUpserts, episodeDeletes: [], unmatched };
 
-  const tooMany = (deletes: number, held: number, floor: number) => deletes > Math.max(floor, Math.floor(held / 10));
-  if (tooMany(itemDeletes.length, localItems.length, 20)) {
-    throw new TraktSyncRefused(
-      `Trakt's answer is missing ${itemDeletes.length} of the ${localItems.length} titles this account holds from it. Nothing was changed.`,
-    );
-  }
+  refuseTooManyItemDeletes(itemDeletes.length, localItems.length);
   const traktOnlyEpisodes = localEpisodes.filter((r) => r.sources.length === 1 && r.sources[0] === 'trakt').length;
   if (tooMany(episodeDeletes.length, traktOnlyEpisodes, 100)) {
     throw new TraktSyncRefused(
@@ -279,6 +290,14 @@ export function planTraktSync(input: {
     );
   }
   return { itemUpserts, itemDeletes, episodeUpserts, episodeDeletes, unmatched };
+}
+
+/** A run that would delete more than a tenth of what the account holds (at least 20) is refused. */
+const tooMany = (deletes: number, held: number, floor: number) => deletes > Math.max(floor, Math.floor(held / 10));
+function refuseTooManyItemDeletes(deletes: number, held: number): void {
+  if (tooMany(deletes, held, 20)) {
+    throw new TraktSyncRefused(`Trakt's answer is missing ${deletes} of the ${held} titles this account holds from it. Nothing was changed.`);
+  }
 }
 
 // ── Running it ───────────────────────────────────────────────────────────────
@@ -312,11 +331,14 @@ export interface TraktSyncResult {
   rowsPulled?: boolean;
   /** Trakt said nothing moved since the last full run, so nothing was pulled. */
   unchanged?: boolean;
+  /** The site's status file had the episode history left out of this run. */
+  episodesLeftOut?: boolean;
 }
 
-async function pullTrakt(accessToken: string): Promise<TraktPull> {
+async function pullTrakt(accessToken: string, withEpisodes: boolean): Promise<TraktPull> {
   // One Promise.all on purpose: any of the seven failing rejects the lot, before
-  // a single row is compared.
+  // a single row is compared. Without episodes the history is not asked for at
+  // all, and stays undefined: "says nothing", never "none".
   const [watchedMovies, watchedShows, ratedMovies, ratedShows, watchlistMovies, watchlistShows, episodeHistory] = await Promise.all([
     traktList('/sync/watched/movies', accessToken),
     traktList('/sync/watched/shows?extended=noseasons', accessToken),
@@ -324,7 +346,7 @@ async function pullTrakt(accessToken: string): Promise<TraktPull> {
     traktList('/sync/ratings/shows', accessToken),
     traktList('/sync/watchlist/movies', accessToken),
     traktList('/sync/watchlist/shows', accessToken),
-    traktList('/sync/history/episodes', accessToken),
+    withEpisodes ? traktList('/sync/history/episodes', accessToken) : Promise.resolve(undefined),
   ]);
   return foldTraktPull({ watchedMovies, watchedShows, ratedMovies, ratedShows, watchlistMovies, watchlistShows, episodeHistory });
 }
@@ -554,6 +576,13 @@ export async function syncTrakt(
     stillCurrent?: () => boolean;
     /** An automatic run: skip the pull when Trakt says nothing moved since the last full run. */
     skipIfUnchanged?: boolean;
+    /**
+     * False leaves the episode history out of this run (the site's status file,
+     * `lib/siteStatus.ts`): no episode row is added, deleted or sent to Trakt,
+     * and the run does not count as a full one, so the next normal run brings
+     * the episodes. Default true.
+     */
+    episodes?: boolean;
   } = {},
 ): Promise<TraktSyncResult> {
   const current = () => { if (opts.stillCurrent && !opts.stillCurrent()) throw new StaleSync(); };
@@ -583,7 +612,8 @@ export async function syncTrakt(
   // the plan would undo it. Any row that moved during the run is left alone
   // and settled by the next one.
   const before = await localTraktRows(db);
-  const pull = await pullTrakt(accessToken);
+  const withEpisodes = opts.episodes !== false;
+  const pull = await pullTrakt(accessToken, withEpisodes);
   const { ids, newTitles, deferred } = await matchTitles([...pull.library, ...pull.wishlist]);
   const local = await localTraktRows(db);
   const plan = withoutRowsChangedDuringRun(
@@ -596,7 +626,8 @@ export async function syncTrakt(
     dryRun: !!opts.dryRun,
     library: pull.library.length,
     wishlist: pull.wishlist.length,
-    episodes: [...pull.episodesByShow.values()].reduce((n, e) => n + e.length, 0),
+    episodes: [...(pull.episodesByShow?.values() ?? [])].reduce((n, e) => n + e.length, 0),
+    episodesLeftOut: !withEpisodes,
     itemsChanged: plan.itemUpserts.length,
     itemsRemoved: plan.itemDeletes.length,
     episodesChanged: plan.episodeUpserts.length,
@@ -644,16 +675,18 @@ export async function syncTrakt(
   if (changes > 0 || leftovers.length) await syncState(db, false, opts.stillCurrent);
   // Ticks made without Trakt go to it now, on the copy the pull above left.
   // Not after a run that left titles unmatched: their Trakt episodes are not
-  // marked yet, and sending them would be second plays.
-  if (deferred === 0) {
+  // marked yet, and sending them would be second plays. Nor after a run that
+  // left the episodes out: it does not know which ones Trakt already has.
+  if (deferred === 0 && withEpisodes) {
     result.episodesSent = await pushLocalEpisodes(db, accessToken, current);
     if (result.episodesSent > 0) await syncState(db, false, opts.stillCurrent);
   }
   current();
   await setMeta(db, SYNCED_AT_KEY, String(Date.now()));
   // Kept only after a run that matched everything: a run that left titles for
-  // later must not let the next one skip because Trakt itself did not move.
-  if (activity && deferred === 0) await setMeta(db, ACTIVITY_KEY, activity);
+  // later must not let the next one skip because Trakt itself did not move. A
+  // run without the episodes is not a full one either.
+  if (activity && deferred === 0 && withEpisodes) await setMeta(db, ACTIVITY_KEY, activity);
   return result;
 }
 
