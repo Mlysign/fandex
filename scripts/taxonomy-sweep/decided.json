@@ -818,5 +818,20 @@
   "ref": "franchise-new|no other choice",
   "why": "Park Chan-wook's film of Westlake's The Ax; neither the novel nor Costa-Gavras's Le Couperet is in the catalog, so it stays alone.",
   "on": "2026-11-21"
+ },
+ {
+  "ref": "franchise-attach|1ab2fb96-bff0-488b-bbb2-f9c11f13a341>constantine",
+  "why": "Constantine: City of Demons is the animated DC series with Matt Ryan's Constantine, a different continuity from the Keanu Reeves films the collection holds.",
+  "on": "2026-12-04"
+ },
+ {
+  "ref": "franchise-new|wild wild west",
+  "why": "The 1999 film adapts the 1960s series, which is not in the catalog; alone it stays alone.",
+  "on": "2026-12-04"
+ },
+ {
+  "ref": "franchise-new|simon sinek why",
+  "why": "Start With Why and Find Your Why (German editions) share an author and an idea, which the author facet already carries; not a series.",
+  "on": "2026-12-04"
  }
 ]
