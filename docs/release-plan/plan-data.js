@@ -133,7 +133,7 @@ window.PLAN = {
 
     { id: 'as-clips', area: 'assets', group: 'Video and images', title: 'Six short vertical clips', note: '15 to 25 seconds, two per story: taste that travels, one calendar, a score you can read.', owner: 'Both', due: '2027-02-08', status: 'todo' },
     { id: 'as-gifs', area: 'assets', group: 'Video and images', title: 'Three GIFs for posts', note: 'A calendar swipe, a rating with the Why sheet, the widget tick.', owner: 'Claude', due: '2027-02-08', status: 'todo' },
-    { id: 'as-stills', area: 'assets', group: 'Video and images', title: 'Four stills for posts', note: '1600 x 900, the real app, one line each. They double as ad images later.', owner: 'Claude', due: '2027-02-08', status: 'todo' },
+    { id: 'as-stills', area: 'assets', group: 'Video and images', title: 'Four stills for posts', note: 'Made on 4 Dec, in the assets folder (still-1 to still-4): the calendar, the Why sheet, Insights, the import. The Why still says "Know why you\'ll like it.", since that screen shows one film and can\'t carry message 1. They double as ad images later.', owner: 'Claude', due: '2027-02-08', status: 'done' },
 
     { id: 'as-kit', area: 'assets', group: 'Press kit', title: 'Press kit page at fandex.org/press', note: 'Live at fandex.org/press since 22 Nov, hidden until launch: facts, icon and logo, contact. Screenshots show up once files are in public/press/screenshots.', owner: 'Claude', due: '2027-02-08', status: 'doing' },
     { id: 'as-facts', area: 'assets', group: 'Press kit', title: 'Facts sheet', note: 'Draft in drafts/facts-sheet.md, checked on 22 Nov. A few placeholders are yours to fill.', owner: 'Both', due: '2027-02-08', status: 'doing' },
