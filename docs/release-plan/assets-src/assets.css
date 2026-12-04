@@ -1,0 +1,22 @@
+/* The store assets' shared look: the release plan's style C, at Google Play's sizes.
+   Rendered to PNG by render.mjs in this folder. Fonts are the app's own. */
+@font-face{font-family:"DM Serif Display";src:url("../fonts/serif.ttf")}
+@font-face{font-family:"Space Grotesk";src:url("../fonts/sans.ttf");font-weight:400}
+@font-face{font-family:"Space Grotesk";src:url("../fonts/sans-600.ttf");font-weight:600}
+:root{--gold:#C8A24B;--ink:#EDE7DC;--violet:#a78bfa;--bg:#100E0C;--serif:"DM Serif Display",Georgia,serif;--sans:"Space Grotesk",system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;overflow:hidden;background:var(--bg)}
+
+/* The four media icons (Lucide, as in the app), stroked in the slogan's gold. */
+.types{display:flex;color:var(--gold)}
+.types svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* The logo: two stacked cards, as public/icon.svg draws it, then the name. */
+.brand{display:flex;align-items:center}
+.brand b{font:400 1em/1 var(--serif);color:var(--ink)}
+
+/* Store image, 1080 x 1920: a line on top, the screen below, cut off at the bottom. */
+.store{width:1080px;height:1920px;background:linear-gradient(180deg,#221d18,#0d0b09);display:flex;flex-direction:column;align-items:center}
+.store h1{font:400 86px/1.12 var(--serif);color:var(--ink);text-align:center;margin:0;padding:150px 90px 96px}
+.store .scr{width:860px;flex:1;border-radius:44px 44px 0 0;overflow:hidden;border:2px solid rgba(237,231,220,.2);border-bottom:0;box-shadow:0 30px 90px rgba(0,0,0,.75)}
+.store .scr img{display:block;width:100%}
