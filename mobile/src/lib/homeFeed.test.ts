@@ -12,28 +12,40 @@ describe('an even share of each type', () => {
   const many = (type: string, n: number) => Array.from({ length: n }, (_, i) => ({ type, key: `${type}${i}` }));
 
   it('deals the types in turn, each from its own ranking', () => {
-    const out = balanceByType([...many('game', 40), ...many('movie', 40), ...many('book', 40)], 15, 'test', '2026-10-18');
+    const out = balanceByType([...many('game', 40), ...many('movie', 40), ...many('book', 40)], 15, 'test', 1000);
     expect(out).toHaveLength(15);
     const count = (t: string) => out.filter((c) => c.type === t).length;
     expect(count('game')).toBe(5);
     expect(count('movie')).toBe(5);
     expect(count('book')).toBe(5);
     expect(out.slice(0, 3).map((c) => c.type).sort()).toEqual(['book', 'game', 'movie']);
-    // The best of each type leads its share.
-    expect(out.filter((c) => c.type === 'book')[0].key).toBe('book0');
+  });
+
+  it('pins nothing: the first cards change from one six-hour slot to the next, and so does the type that leads', () => {
+    const ranked = [...many('game', 40), ...many('show', 40)];
+    const slots = Array.from({ length: 8 }, (_, i) => balanceByType(ranked, 15, 'test', 1000 + i));
+    // Metro 2039 and 3 Body Problem led the rail for weeks: each type's best was pinned and the types dealt in one order (2026-12-05).
+    expect(new Set(slots.map((s) => s[0].key)).size).toBeGreaterThan(4);
+    expect(new Set(slots.map((s) => s[0].type))).toEqual(new Set(['game', 'show']));
+    // Within one slot it is the same rail, so Home, a title and Back show the same cards.
+    expect(balanceByType(ranked, 15, 'test', 1003)).toEqual(slots[3]);
+    // Consecutive slots of a cycle share nothing.
+    const keys = (s: { key: string }[]) => new Set(s.map((c) => c.key));
+    expect([...keys(slots[0])].filter((k) => keys(slots[1]).has(k))).toEqual([]);
   });
 
   it('hands a short type’s unused slots to the others', () => {
-    const out = balanceByType([...many('game', 40), ...many('book', 2)], 15, 'test', '2026-10-18');
+    const out = balanceByType([...many('game', 40), ...many('book', 2)], 15, 'test', 1000);
     expect(out).toHaveLength(15);
     expect(out.filter((c) => c.type === 'book')).toHaveLength(2);
     expect(out.filter((c) => c.type === 'game')).toHaveLength(13);
   });
 
   it('is the plain rotation when one type is all there is', () => {
-    const out = balanceByType(many('game', 40), 15, 'test', '2026-10-18');
+    const out = balanceByType(many('game', 40), 15, 'test', 1000);
     expect(out).toHaveLength(15);
-    expect(out.slice(0, 3).map((c) => c.key)).toEqual(['game0', 'game1', 'game2']);
+    expect(new Set(out.map((c) => c.key)).size).toBe(15);
+    expect(out.every((c) => c.type === 'game')).toBe(true);
   });
 
   it('keeps Recommended to the types on screen before sharing', () => {

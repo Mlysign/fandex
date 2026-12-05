@@ -53,11 +53,31 @@ const HOUR = 3600;
 /** Bumped when what a shelf answers changes (a filter, a field), so a day-old cached answer is not served under the new rules. */
 const CACHE_VERSION = 7; // 7: a series in reading order with each book's place, no strays beside it (2026-11-29). 3: Hardcover's cards behind Open Library's in search and series; authors on every card. 4: one card per book, no summaries (2026-10-23). 5: English plus the region's languages, an audiobook work folded into its book (2026-11-03). 6: a translation's work folded into its book, titled in the region's language (2026-11-21)
 
-/** Answer from the edge cache, or run `load`, cache a non-empty answer for `ttl` seconds and answer. */
-async function cached(c: ShelfCtx, key: string, ttl: number, limiter: string, load: () => Promise<unknown[]>): Promise<Response> {
+/** When a cached answer was made, in ms, so a stale one can be told from a fresh one. */
+const MADE_AT = "X-Fandex-Made-At";
+
+/**
+ * Answer from the edge cache, or run `load`, cache a non-empty answer for `ttl` seconds and answer.
+ *
+ * With `staleFor`, an answer older than `ttl` is still served for that many
+ * seconds more while a fresh one is fetched behind it. For what Home waits on:
+ * Open Library's trending took 2.5 to 6.5 s on a miss, and Home's first start
+ * of the day paid it (2026-12-05).
+ */
+async function cached(c: ShelfCtx, key: string, ttl: number, limiter: string, load: () => Promise<unknown[]>, staleFor = 0): Promise<Response> {
   const cacheKey = new Request(`https://cache.fandex.internal/v${CACHE_VERSION}/${key}`);
   const hit = await caches.default.match(cacheKey);
-  if (hit) return cachedAnswer(hit, `public, max-age=${Math.min(ttl, HOUR)}`);
+  const keep = (response: Response) => c.defer(caches.default.put(cacheKey, new Response(response.clone().body, {
+    headers: { ...Object.fromEntries(response.headers), "Cache-Control": `public, max-age=${ttl + staleFor}`, [MADE_AT]: String(Date.now()) },
+  })));
+  if (hit) {
+    const madeAt = Number(hit.headers.get(MADE_AT));
+    if (staleFor && madeAt && Date.now() - madeAt > ttl * 1000) {
+      // Refreshed behind the answer; a failure keeps the stale one until it ages out.
+      c.defer(load().then((results) => { if (results.length) keep(json({ results }, 200)); }).catch(() => undefined));
+    }
+    return cachedAnswer(hit, `public, max-age=${Math.min(ttl, HOUR)}`);
+  }
   if (!(await allow(c.env.RL_RESOLVE, `${limiter}:${clientIp(c.request)}`))) return error(429, "rate-limited");
   let results: unknown[];
   try {
@@ -68,11 +88,7 @@ async function cached(c: ShelfCtx, key: string, ttl: number, limiter: string, lo
     return error(502, "provider-unavailable");
   }
   const response = json({ results }, 200, { "Cache-Control": `public, max-age=${Math.min(ttl, HOUR)}` });
-  if (results.length) {
-    c.defer(caches.default.put(cacheKey, new Response(response.clone().body, {
-      headers: { ...Object.fromEntries(response.headers), "Cache-Control": `public, max-age=${ttl}` },
-    })));
-  }
+  if (results.length) keep(response);
   return response;
 }
 
@@ -127,11 +143,13 @@ export async function shelves(c: ShelfCtx, method: string, a: string, b?: string
   }
 
   if (a === "browse" && (b === "books" || b === "boardgames")) {
-    // Keyed by the day: what is popular moves daily.
-    const day = new Date().toISOString().slice(0, 10);
+    // Fresh for six hours, then served stale for up to three days while a new
+    // one is fetched behind it: Home waits on this answer (2026-12-05). It was
+    // keyed by the day, so the first visit after midnight paid a full miss.
     const langs = bookLanguages(c);
-    return cached(c, `browse/${b}?day=${day}${b === "books" ? `&${langKey(langs)}` : ""}`, 6 * HOUR, "browse",
-      () => (b === "books" ? trendingOpenLibrary("weekly", 40, langs).then((cards) => stripIsbns(cards, titleLanguages(c))) : hotBgg(30)));
+    return cached(c, `browse/${b}${b === "books" ? `?${langKey(langs)}` : ""}`, 6 * HOUR, "browse",
+      () => (b === "books" ? trendingOpenLibrary("weekly", 40, langs).then((cards) => stripIsbns(cards, titleLanguages(c))) : hotBgg(30)),
+      3 * 24 * HOUR);
   }
 
   if (a === "facet" && b === "books") {

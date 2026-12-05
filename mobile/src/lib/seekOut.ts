@@ -233,7 +233,7 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
     // A rail short of them is topped up to its minimum with the best of the rest, and no further.
     const high = allowed.filter((r) => r.high);
     const capped = (high.length >= MIN_SEEK_RAIL ? high : [...high, ...allowed.filter((r) => !r.high).slice(0, MIN_SEEK_RAIL - high.length)]).map((r) => r.card);
-    const items = balanceByType(capped, RAIL_SIZE, `seek:${facet.id}`, day);
+    const items = balanceByType(capped, RAIL_SIZE, `seek:${facet.id}`, Math.floor(Date.parse(day) / 86_400_000)); // daily: one slot a day
     return items.length < MIN_SEEK_RAIL ? null : items;
   };
 

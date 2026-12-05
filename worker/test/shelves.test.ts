@@ -58,6 +58,25 @@ describe("books", () => {
     expect((await call("/v1/search/books?q=a")).status).toBe(400);
   });
 
+  it("serves trending books from the edge cache, stale after six hours while a fresh list is fetched behind it", async () => {
+    // Home waits on this answer: a miss cost 2.5 to 6.5 s of Open Library (2026-12-05).
+    const calls = providers({ "openlibrary.org/trending": () => jsonResponse({ works: [{ key: "/works/OL1W", title: "A", cover_i: 1 }] }) });
+    const settle = () => new Promise((r) => setTimeout(r, 50));
+    expect((await call("/v1/browse/books?region=FR")).status).toBe(200);
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect((await call("/v1/browse/books?region=FR")).status).toBe(200);
+    await settle();
+    expect(calls).toHaveLength(1);
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 7 * 3600_000);
+    const stale = await call("/v1/browse/books?region=FR");
+    expect(stale.status).toBe(200);
+    expect(((await stale.json()) as any).results).toHaveLength(1);
+    await settle();
+    expect(calls).toHaveLength(2);
+  });
+
   it("answers a facet's books by kind, and refuses an unknown kind", async () => {
     const calls = providers({ "openlibrary.org/search.json": () => jsonResponse({ docs: [{ key: "/works/OL1W", title: "A" }] }) });
     expect((await call("/v1/facet/books?kind=person&q=Frank%20Herbert%20shelf")).status).toBe(200);

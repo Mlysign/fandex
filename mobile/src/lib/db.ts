@@ -260,6 +260,15 @@ export const ownGainsAccountKey = (userId: string) => `own_gains:${userId}`;
  */
 export const TRAKT_PLAYS_SENT_KEY = 'trakt_plays_sent';
 
+/**
+ * The Recommended rail last drawn (useHomeRails.ts), shown on the next start
+ * while the catalog copy is scored again: that pass is 3.5 s on the Pixel 8,
+ * and Home drew an empty rail all that time (2026-12-05). Only for the same
+ * six-hour slot, types and size, which draw the same rail. The account's, so a
+ * sign-out forgets it (stateSync.ts `clearState`).
+ */
+export const KEPT_RECOMMENDED_KEY = 'kept_recommended';
+
 export async function getMeta(db: SQLiteDatabase, key: string): Promise<string | null> {
   const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', [key]);
   return row?.value ?? null;

@@ -8,7 +8,8 @@ import { useCandidatePool } from '~/lib/CandidatePoolProvider';
 import { premiereCard, useCardStates, type CardItem } from '~/lib/cards';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { currentMonth, shiftMonth, todayIso } from '~/lib/dates';
-import { catalogHas } from '~/lib/db';
+import { catalogHas, getMeta, KEPT_RECOMMENDED_KEY, setMeta } from '~/lib/db';
+import { rotationSlot } from '@/lib/dailyRotation';
 import { useHiddenIds } from '~/lib/hidden';
 import { cardFacets, loadHomeFeed, RAIL_SIZE, recommend, tierOf, upcomingRail, type Candidate, type FeedCard, type HomeFeed } from '~/lib/homeFeed';
 import { useScores, type RowScore } from '~/lib/ScoreProvider';
@@ -130,15 +131,45 @@ export function useHomeRails({ recommended = RAIL_SIZE }: { recommended?: number
     );
   }, [candidates, center, pool, score, hidden, stateOf, types, today, comingSeasons, premieres, recommended]);
 
+  // The rail drawn last time, shown while the copy is scored again on a start
+  // (KEPT_RECOMMENDED_KEY). Same slot, types and size draw the same rail, so the
+  // fresh one replaces it without a jump.
+  // Home's rail only: the Recommendations page draws a longer one and would overwrite it.
+  const keptHere = recommended === RAIL_SIZE;
+  const keptTag = `${rotationSlot()}|${typesKey}|${recommended}`;
+  const [kept, setKept] = useState<{ tag: string; cards: (Candidate & { fandexScore: number })[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (!signedIn || !keptHere) { setKept(null); return; }
+    void getMeta(db, KEPT_RECOMMENDED_KEY).then((raw) => {
+      if (!live || !raw) return;
+      try {
+        const value = JSON.parse(raw) as { tag: string; cards: (Candidate & { fandexScore: number })[] };
+        if (Array.isArray(value.cards)) setKept(value);
+      } catch { /* drawn fresh */ }
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [db, signedIn, keptHere]);
+  useEffect(() => {
+    if (!signedIn || !keptHere || !recommendation) return;
+    void setMeta(db, KEPT_RECOMMENDED_KEY, JSON.stringify({ tag: keptTag, cards: recommendation })).catch(() => undefined);
+  }, [db, signedIn, keptHere, recommendation, keptTag]);
+  const keptRail = useMemo(
+    () => (kept && kept.tag === keptTag ? kept.cards.filter((c) => !(c.id && hidden.has(c.id))) : null),
+    [kept, keptTag, hidden],
+  );
+
   const withoutHidden = useCallback(<T extends CardItem>(items: T[]) => items.filter((i) => !(i.id && hidden.has(i.id))), [hidden]);
 
   return {
-    feed, failed, load, recommendation, withoutHidden, signedIn,
+    feed, failed, load, withoutHidden, signedIn,
+    /** Today's Recommended rail; the one kept from the last start until it is drawn again. */
+    recommendation: recommendation ?? (signedIn ? keptRail : null),
     /** Today's Upcoming rail for the types on screen; null until the feed is in. */
     upcoming,
     /** Popular right now, each card scored by genre when the device does not hold it; null until the feed is in. */
     trending,
     /** Signed in, and the personal rail cannot be drawn yet. */
-    personalPending: signedIn && (!feed || !scores.ready || (center != null && !pool)) && !failed,
+    personalPending: signedIn && !recommendation && !keptRail?.length && (!feed || !scores.ready || (center != null && !pool)) && !failed,
   };
 }

@@ -19,7 +19,7 @@
 // same all day and different tomorrow, with its top three kept.
 
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { dayISO, rotateRail, seedFor } from '@/lib/dailyRotation';
+import { dayISO, rotateRail, rotateRailFresh, rotationSlot, seedFor } from '@/lib/dailyRotation';
 import { tagKey } from '@/lib/facets';
 import { boardgamesOn } from '~/lib/features';
 import { api, type CalendarCard } from '~/lib/api';
@@ -30,6 +30,8 @@ import { tmdbTrending } from '~/lib/tmdb';
 import type { ScoreBand, ScoreFacet } from '~/lib/fandexScore';
 
 export const RAIL_SIZE = 15;
+/** How long Home waits for the books and board games trending lists before drawing without them. */
+export const TRENDING_WAIT_MS = 2500;
 
 /** A calendar card, as a poster card, with the genres the taste model can read. */
 export interface FeedCard extends CardItem { genres: string[] }
@@ -159,19 +161,29 @@ export async function lookupHeld(cards: CalendarCard[]): Promise<Map<string, Hel
  * sources by each one's median (popularMonth.ts); taking turns is the same
  * idea without a number the three do not share. Null when nothing answered.
  */
-async function trendingPool(region: string): Promise<FeedCard[] | null> {
+async function trendingPool(region: string): Promise<{ cards: FeedCard[] | null; late: boolean }> {
   const settle = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
+  // A source slower than this is left out of the rail, and the feed is then not
+  // kept (`late`), so the next start asks again. Open Library's trending takes
+  // 2.5 to 6.5 s whenever the Worker's edge cache is cold, and the whole of
+  // Home waited for it: every rail, on the site and in the app (2026-12-05).
+  // The request goes on behind, and its answer fills the edge cache.
+  let late = false;
+  const inTime = <T,>(p: Promise<T[]>) => Promise.race([
+    settle(p),
+    new Promise<T[]>((resolve) => setTimeout(() => { late = true; resolve([]); }, TRENDING_WAIT_MS)),
+  ]);
   const [films1, films2, shows, games, books, boardgames] = await Promise.all([
     settle(tmdbTrending('movie', 1)), settle(tmdbTrending('movie', 2)), settle(tmdbTrending('show', 1)),
     settle(api.browseGames(1, 'recent').then((r) => r.results.filter((g) => g.posterUrl))),
     // Open Library's weekly trending and BGG's hot list (2026-10-17). Board games
     // answer "not switched on" without a BGG token: an empty list, as a failure is.
-    settle(api.browseShelf('books', region).then((r) => r.results.filter((b) => b.posterUrl))),
-    settle(boardgamesOn().then((on) => (on ? api.browseShelf('boardgames').then((r) => r.results.filter((b) => b.posterUrl)) : []))),
+    inTime(api.browseShelf('books', region).then((r) => r.results.filter((b) => b.posterUrl))),
+    inTime(boardgamesOn().then((on) => (on ? api.browseShelf('boardgames').then((r) => r.results.filter((b) => b.posterUrl)) : []))),
   ]);
   const lists: { source: string; sourceId: string; type: CardItem['type']; title: string; releaseDate: string | null; posterUrl: string | null; votes: number; score?: number | null; rating?: number | null; genres?: string[] }[][] =
     [[...films1, ...films2], shows, games, books, boardgames];
-  if (lists.every((l) => !l.length)) return null;
+  if (lists.every((l) => !l.length)) return { cards: null, late };
   const out: FeedCard[] = [];
   const seen = new Set<string>();
   for (let i = 0; lists.some((l) => i < l.length); i++) {
@@ -190,7 +202,7 @@ async function trendingPool(region: string): Promise<FeedCard[] | null> {
   }
   // Ids only: the facets are asked for once, with the upcoming cards (`loadHomeFeed`).
   await holdCards(out);
-  return out;
+  return { cards: out, late };
 }
 
 let cached: { at: number; tag: string; feed: HomeFeed } | null = null;
@@ -243,10 +255,17 @@ export async function loadHomeFeed(region: string, inCopy?: (ids: string[]) => P
   const day = dayISO();
   const candidates = future.map((c) => toCard(c, held));
   const upcoming = upcomingRail(candidates);
-  const trending = rotateRail((await trendingAsked) ?? released.map((c) => toCard(c, held)), RAIL_SIZE, seedFor('trending', day));
+  const pool = await trendingAsked;
+  const trending = rotateRail(pool.cards ?? released.map((c) => toCard(c, held)), RAIL_SIZE, seedFor('trending', day));
   if (inCopy) await attachFacets([...trending, ...candidates], inCopy);
 
   const feed = { trending, upcoming, candidates };
+  // A feed drawn without a late source is kept in memory ten minutes (a second
+  // screen asking reuses it) and never on the device: the next start asks again.
+  if (pool.late) {
+    cached = { at: Date.now() - HOME_FEED_TTL_MS + 10 * 60 * 1000, tag, feed };
+    return feed;
+  }
   cached = { at: Date.now(), tag, feed };
   if (db) await writeKept(db, homeFeedKept(region), tag, feed);
   return feed;
@@ -330,14 +349,21 @@ export function recommend<T extends Candidate>(
  * green games and one with three books each get their share of the fifteen,
  * and a type that runs out leaves its slots to the others. The types are
  * dealt in turn, so the first cards on screen are one of each.
+ *
+ * Nothing is pinned, and the hand changes every six hours (`rotateRailFresh`,
+ * `slot`). Each type's best title used to lead its share every day, and the
+ * types were dealt in the same order, so the first two cards of Recommended
+ * were the same two titles for weeks (Metro 2039 and 3 Body Problem, Nils,
+ * 2026-12-05). The type that leads takes turns too.
  */
-export function balanceByType<T extends { type: string }>(ranked: T[], size: number, railName: string, day = dayISO()): T[] {
+export function balanceByType<T extends { type: string }>(ranked: T[], size: number, railName: string, slot = rotationSlot()): T[] {
   const byType = new Map<string, T[]>();
   for (const c of ranked) {
     const list = byType.get(c.type);
     if (list) list.push(c); else byType.set(c.type, [c]);
   }
-  if (byType.size < 2) return rotateRail(ranked, size, seedFor(railName, day));
+  const hand = (list: T[], n: number, ...seed: string[]) => rotateRailFresh(list, n, (epoch) => seedFor(railName, ...seed, epoch), slot, { keepTop: 0 });
+  if (byType.size < 2) return hand(ranked, size);
   // Shares: an even split, with what a short type cannot use handed on.
   const share = new Map<string, number>();
   let left = size;
@@ -351,9 +377,11 @@ export function balanceByType<T extends { type: string }>(ranked: T[], size: num
     open = open.slice(1);
   }
   const picked = new Map<string, T[]>();
-  for (const [type, list] of byType) picked.set(type, rotateRail(list, share.get(type) ?? 0, seedFor(railName, type, day), 1));
+  for (const [type, list] of byType) picked.set(type, hand(list, share.get(type) ?? 0, type));
   const out: T[] = [];
-  const order = [...byType.keys()];
+  const keys = [...byType.keys()];
+  const lead = ((slot % keys.length) + keys.length) % keys.length;
+  const order = [...keys.slice(lead), ...keys.slice(0, lead)];
   for (let i = 0; out.length < size && order.some((t) => i < (picked.get(t)?.length ?? 0)); i++) {
     for (const t of order) {
       const c = picked.get(t)?.[i];
