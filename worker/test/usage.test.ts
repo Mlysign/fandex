@@ -97,7 +97,7 @@ describe("what the server counts", () => {
     countRequest(on, "GET", ["v1", "lookup"], 429, () => undefined);
     countRequest(on, "GET", ["v1", "lookup"], 404, () => undefined);
     await flushUsage(on);
-    expect(await counters()).toEqual({ "req:search": 1, "req:lookup": 2, "err:502": 1, "err:429": 1 });
+    expect(await counters()).toEqual({ "req:search": 1, "req:lookup": 2, "err:502": 1, "err:429": 1, "fail:search": 1, "fail:lookup": 1 });
   });
 
   it("puts a moment in its ISO week", () => {

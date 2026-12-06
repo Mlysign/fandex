@@ -148,7 +148,7 @@ have nothing to find in it and it never gets such a column. A count waits in the
 written with the others at most every 30 seconds, against its own daily budget `usage`
 (`DAILY_USAGE_CAP`, 3,000 row writes). Over it the counts are dropped. The server counts accounts
 active per day and per ISO week, signups and links per provider, a signup week's return, the kind
-of each `/v1` request (`req:<kind>`) and `err:429` and `err:5xx`. `POST /v1/t/usage` takes the
+of each `/v1` request (`req:<kind>`), and a failure (5xx or 429) both by status (`err:502`) and by the kind that failed (`fail:<kind>`, since 2026-12-06; `fail:resolve` and `fail:cover` are providers not answering). `POST /v1/t/usage` takes the
 app's batch (`{counts:{key:n}}`) with no session read. Only keys in `APP_COUNT_KEYS` are kept and
 one batch adds at most 200 to a count. It answers 200 whatever it decided, and is limited on
 `RL_WRITE` per address. `GET /v1/admin/usage?days=` (admin, 7 to 90 days) returns the counters

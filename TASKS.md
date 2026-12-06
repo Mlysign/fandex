@@ -50,7 +50,7 @@ One launch, on the day the native app goes live on Google Play (item 2), so ever
 
 - **Images**: screenshots and feature graphics for the Play store page, images for the subreddit and forum posts, and ones that could serve as ads later. The phone captures from the Miro board are the starting point (→ [[ui-review-miro-board]]); Play's sizes are in [docs/play-store.md](docs/play-store.md).
 - **The posts themselves**: one text per place, in the plainest words (AGENTS.md's audience-facing rule).
-- **Usage tracking, live before the launch** (Nils, 2026-11-07): **built 2026-11-22 and switched off.** Day totals with no id (`worker/src/usage.ts`, the app's `lib/usageCounts.ts`, the admin Usage page). The website still counts pageviews only, and the app sends nothing until the switches flip, so the privacy policy is still true. Open: his OK on the privacy text (item 7), then the policy text in both languages (`src/lib/legal/content/*/privacy.ts`), then `USAGE_COUNTERS` and `USAGE_COUNTS_LIVE`. → [[telemetry-self-hosted]], [[launch-run-2026-11-22]]
+- **✅ Usage tracking is live and charted** (checked 2026-12-06 against production: server and app counts arriving since 2026-11-29). The admin Usage page opens with the launch numbers. Left: reading the first week together after launch (`tm-read`). → [docs/app.md](docs/app.md), [[telemetry-self-hosted]]
 - **The launch pages are written and hidden.** `/app`, `/press`, `/whats-new` and `/delete-account` go live by setting `LAUNCHED` (and `PLAY_STORE_URL`, once there is a listing) in `mobile/src/lib/launch.ts`, then a publish. → [docs/website.md](docs/website.md)
 
 ## Mine, open

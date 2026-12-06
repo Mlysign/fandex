@@ -158,12 +158,20 @@ export function routeKind(method: string, parts: string[]): string | null {
   }
 }
 
-/** One finished request: its kind, and its failure if it failed. */
+/**
+ * One finished request: its kind, and its failure if it failed. A failure is
+ * counted twice: by status (`err:502`) and by the kind of route that failed
+ * (`fail:resolve`), which is what says what broke. A 502 on `resolve` or
+ * `cover` is a data provider that did not answer.
+ */
 export function countRequest(env: Env, method: string, parts: string[], status: number, defer: (p: Promise<unknown>) => void): void {
   if (!usageOn(env) || parts[0] !== "v1") return;
   const kind = routeKind(method, parts);
   if (kind) bump(env, `req:${kind}`, 1, defer);
-  if (status >= 500 || status === 429) bump(env, `err:${status}`, 1, defer);
+  if (status >= 500 || status === 429) {
+    bump(env, `err:${status}`, 1, defer);
+    if (kind) bump(env, `fail:${kind}`, 1, defer);
+  }
 }
 
 // ── What the app sends ───────────────────────────────────────────────────────

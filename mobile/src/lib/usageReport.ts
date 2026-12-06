@@ -105,3 +105,75 @@ export function multiMedia(mix: UsageSnapshot['mediaMix']): { many: number | nul
   if (!all) return { many: null, all: null };
   return { many: mix.filter((m) => m.types >= 2).reduce((a, m) => a + m.accounts, 0), all };
 }
+
+// ── The launch numbers (docs/release-plan, "Telemetry": the numbers the admin page shows) ──
+
+/** The ISO week `n` weeks after `week` (`n` may be negative). */
+export function addWeeks(week: string, n: number): string {
+  const [y, w] = week.split('-W').map(Number);
+  // 4 January is always in week 1; its Monday starts week 1.
+  const jan4 = Date.UTC(y, 0, 4);
+  const monday = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * 86_400_000;
+  return isoWeek((monday + ((w - 1 + n) * 7 + 3) * 86_400_000) / 1000);
+}
+
+/** The weekly active accounts of the last COMPLETE week, and the week so far. Nulls with no row. */
+export function weeklyActive(counters: Counter[], nowSeconds: number): { lastWeek: number | null; thisWeek: number | null; week: string } {
+  const current = isoWeek(nowSeconds);
+  const week = addWeeks(current, -1);
+  const weeks = perWeek(counters, 'wactive');
+  return {
+    week,
+    lastWeek: weeks.find((w) => w.week === week)?.n ?? null,
+    thisWeek: weeks.find((w) => w.week === current)?.n ?? null,
+  };
+}
+
+/**
+ * New accounts that saved five ratings in their first seven days, over the last
+ * `span` signup weeks whose seven days are all over (a signup week is done once
+ * the week after it has ended). Nulls when no such week had a signup.
+ */
+export function firstWeekShare(
+  firstWeek: UsageSnapshot['firstWeek'], nowSeconds: number, span = 4,
+): { rated5: number | null; created: number | null; weeks: number } {
+  const lastDone = addWeeks(isoWeek(nowSeconds), -2);
+  const done = firstWeek.filter((w) => w.week <= lastDone).slice(-span);
+  const created = done.reduce((a, w) => a + w.created, 0);
+  if (!created) return { rated5: null, created: null, weeks: 0 };
+  return { rated5: done.reduce((a, w) => a + w.rated5, 0), created, weeks: done.length };
+}
+
+/**
+ * Of the accounts created in a signup week, those seen in the fourth week after
+ * it (`ret:<W>` summed over the days of W+4), over every signup week whose W+4
+ * is complete and lies inside the counted range. `created` comes from the
+ * accounts themselves (firstWeek), the kept from the counters, so a signup week
+ * before the counters started is left out rather than read as nobody coming back.
+ */
+export function fourWeeksOn(
+  counters: Counter[], firstWeek: UsageSnapshot['firstWeek'], nowSeconds: number, rangeStartDay: string,
+): { kept: number | null; created: number | null; weeks: number } {
+  const current = isoWeek(nowSeconds);
+  const firstCounted = counters.length ? counters.reduce((a, c2) => (c2.day < a ? c2.day : a), counters[0].day) : null;
+  if (!firstCounted) return { kept: null, created: null, weeks: 0 };
+  // A week counts only if every one of its days is inside both the range and the counters.
+  const from = firstCounted > rangeStartDay ? firstCounted : rangeStartDay;
+  const firstFullWeek = weekOfDay(from) === weekOfDay(new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10))
+    ? addWeeks(weekOfDay(from), 1) : weekOfDay(from);
+  let kept = 0;
+  let created = 0;
+  let weeks = 0;
+  for (const w of firstWeek) {
+    const target = addWeeks(w.week, 4);
+    if (target >= current || target < firstFullWeek || !w.created) continue;
+    let n = 0;
+    for (const c2 of counters) if (c2.key === `ret:${w.week}` && weekOfDay(c2.day) === target) n += c2.n;
+    // A deleted account was counted when it was seen but is gone from `created`: never above 100%.
+    kept += Math.min(n, w.created);
+    created += w.created;
+    weeks += 1;
+  }
+  if (!weeks) return { kept: null, created: null, weeks: 0 };
+  return { kept, created, weeks };
+}

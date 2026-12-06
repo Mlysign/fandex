@@ -11,7 +11,10 @@ import { AdminOnly, DashHeader, DaySeriesChart, devStyles, num, Panel, RangeTabs
 import { Screen } from '~/components/ui';
 import { api, type UsageSnapshot } from '~/lib/api';
 import { usePageTitle } from '~/lib/pageTitle';
-import { byPrefix, multiMedia, perDay, perWeek, retention, share, total } from '~/lib/usageReport';
+import { byPrefix, firstWeekShare, fourWeeksOn, multiMedia, perDay, perWeek, retention, share, total, weeklyActive } from '~/lib/usageReport';
+
+/** The paid tier starts at this many weekly active accounts (docs/decisions.md, the two gates). */
+const FREEMIUM_GATE = 3_500;
 import { color, font, radius, type } from '~/theme';
 
 const RANGES = [7, 30, 90] as const;
@@ -65,7 +68,15 @@ function Dashboard() {
   const mix = data ? multiMedia(data.mediaMix) : { many: null, all: null };
   const ret = retention(c);
   const daily = perDay(c, 'active');
+  const phones = perDay(c, 'app:day');
   const covered = data?.days ?? days;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const rangeStart = new Date((nowSeconds - covered * 86_400) * 1000).toISOString().slice(0, 10);
+  const wau = weeklyActive(c, nowSeconds);
+  const first = data ? firstWeekShare(data.firstWeek, nowSeconds) : { rated5: null, created: null, weeks: 0 };
+  const four = data ? fourWeeksOn(c, data.firstWeek, nowSeconds, rangeStart) : { kept: null, created: null, weeks: 0 };
+  const phoneDays = phones.filter((d) => d.n > 0);
+  const phonesPerDay = phoneDays.length ? Math.round(phoneDays.reduce((a, d) => a + d.n, 0) / phoneDays.length) : null;
 
   return (
     <Screen wide>
@@ -85,6 +96,30 @@ function Dashboard() {
 
         {data ? (
           <>
+            <Heading>Launch numbers</Heading>
+            <View style={devStyles.grid}>
+              <Stat
+                label="Weekly active accounts" value={wau.lastWeek != null ? num(wau.lastWeek) : '-'}
+                sub={`${wau.week} · ${share(wau.lastWeek, FREEMIUM_GATE)} of the ${num(FREEMIUM_GATE)} gate${wau.thisWeek != null ? ` · ${num(wau.thisWeek)} so far this week` : ''}`}
+                hint="Accounts seen at least once in the last complete ISO week. The paid tier starts at 3,500, as agreed. Needs a range that reaches back to last Monday."
+              />
+              <Stat
+                label="5 ratings in the first week" value={share(first.rated5, first.created)}
+                sub={first.created != null ? `${num(first.rated5 ?? 0)} of ${num(first.created)} new accounts · ${first.weeks} signup weeks` : NO_DATA}
+                hint="New accounts that saved five ratings within seven days of signing up, over the last four signup weeks whose seven days are over. Without ratings there is no score: this is the first hurdle."
+              />
+              <Stat
+                label="Still active 4 weeks on" value={share(four.kept, four.created)}
+                sub={four.created != null ? `${num(four.kept ?? 0)} of ${num(four.created)} accounts · ${four.weeks} signup weeks · ${covered}d` : 'Not enough weeks counted yet.'}
+                hint="Of the accounts created in a week, those seen in the fourth week after it. Only signup weeks whose fourth week is complete and inside the range count, so use 90 days once there is history."
+              />
+              <Stat
+                label="Phones using the app a day" value={phonesPerDay != null ? num(phonesPerDay) : '-'}
+                sub={phonesPerDay != null ? `average of ${phoneDays.length} days · ${covered}d` : NO_DATA}
+                hint="Each phone with usage counts on sends 'used today' once a UTC day, signed in or not. Phones that switched the counts off are missing. Page views against the 10,000 ads gate are on the Traffic page; installs and store ratings are in Play Console."
+              />
+            </View>
+
             <Heading>The three messages</Heading>
             <View style={devStyles.grid}>
               <Stat
@@ -131,11 +166,23 @@ function Dashboard() {
             <Panel title={`Daily active accounts · ${covered}d`} hint="Distinct signed-in accounts per UTC day, counted on each account's first request of the day.">
               {daily.length ? <DaySeriesChart series={daily.map((d) => ({ day: d.day, a: 0, b: d.n }))} /> : <Text style={devStyles.small}>{NO_DATA}</Text>}
             </Panel>
+            <Panel title={`Phones that used the app · ${covered}d`} hint="Phones per UTC day, from the once-a-day 'used today' mark. Includes people who never signed in, so it can be higher than the accounts above.">
+              {phones.some((d) => d.n > 0) ? <DaySeriesChart series={phones.map((d) => ({ day: d.day, a: 0, b: d.n }))} /> : <Text style={devStyles.small}>{NO_DATA}</Text>}
+            </Panel>
 
             <Heading>What people use</Heading>
             <View style={devStyles.grid}>
               <Panel title={`Screens opened · ${covered}d`} hint="Each time a screen of the Android app is opened. The website is counted on the Traffic page instead.">
                 <RankedBars rows={byPrefix(c, 'app:screen:')} emptyNote={NO_DATA} />
+              </Panel>
+              <Panel title={`Why? and Insights opened · ${covered}d`} hint="Why: every Why? sheet opened, from a title's seal or a card's long press. insights: the Insights screen opened. The share of phone-days is under The three messages.">
+                <RankedBars
+                  rows={[
+                    { label: 'why', count: total(c, 'app:why') ?? 0 },
+                    { label: 'insights', count: total(c, 'app:screen:insights') ?? 0 },
+                  ].filter((r) => r.count > 0)}
+                  emptyNote={NO_DATA}
+                />
               </Panel>
               <Panel title={`Recommended titles opened · ${covered}d`} hint="Titles opened from Home's Recommended for you, by type.">
                 <RankedBars rows={byPrefix(c, 'app:rec:')} emptyNote={NO_DATA} />
@@ -152,8 +199,11 @@ function Dashboard() {
               <Panel title={`Signups per sign-in method · ${covered}d`}>
                 <RankedBars rows={byPrefix(c, 'signup:')} emptyNote={NO_DATA} />
               </Panel>
-              <Panel title={`Connections · ${covered}d`} hint="A sign-in method added to an account that already existed.">
-                <RankedBars rows={byPrefix(c, 'link:')} emptyNote={NO_DATA} />
+              <Panel title={`Connections and imports · ${covered}d`} hint="steam, trakt, google, discord: a provider connected to an account that already existed. import: a list import finished in the app.">
+                <RankedBars
+                  rows={[...byPrefix(c, 'link:'), ...(total(c, 'app:import') ? [{ label: 'import', count: total(c, 'app:import') ?? 0 }] : [])]}
+                  emptyNote={NO_DATA}
+                />
               </Panel>
               <Panel title={`First entry in a new media type · ${covered}d`} hint="Accounts that added their first title of a type more than a day after signing up, by type. From the rows themselves.">
                 <RankedBars rows={data.newMediaType.map((t) => ({ label: t.type, count: t.accounts }))} emptyNote={NO_DATA} />
@@ -167,6 +217,9 @@ function Dashboard() {
               </Panel>
               <Panel title={`Failures · ${covered}d`} hint="Answers with a 5xx status or a 429, by status.">
                 <RankedBars rows={byPrefix(c, 'err:')} emptyNote={NO_DATA} />
+              </Panel>
+              <Panel title={`What failed · ${covered}d`} hint="The same failures by the kind of request, counted from 6 Dec 2026. A failure on resolve or cover is a data provider that did not answer. Score accuracy is on the Score page.">
+                <RankedBars rows={byPrefix(c, 'fail:')} emptyNote={NO_DATA} />
               </Panel>
             </View>
           </>
