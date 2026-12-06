@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Fandex feature trailer, storyboard</title>
+<link rel="stylesheet" href="../assets.css">
+<style>
+/* The storyboard of the motion-graphics trailer (landscape, about 53 s, with a voiceover).
+   Nine still frames, each with the line the voice says and what moves. Nothing here is footage:
+   every poster is a stand-in with an invented title, so the page can be public.
+   Rendered to drafts/trailer-storyboard.png: node assets-src/render.mjs drafts/trailer-storyboard.png 1920 1580 assets-src/video/storyboard.html */
+html,body{overflow:auto}
+body{width:1920px;padding:44px 48px;font-family:var(--sans);color:var(--ink)}
+h1{font:400 44px/1.1 var(--serif);margin:0 0 6px}
+.sub{font-size:19px;color:rgba(237,231,220,.65);margin:0 0 30px}
+.grid{display:grid;grid-template-columns:repeat(3,592px);gap:34px 24px}
+.f{position:relative;width:592px;height:333px;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#221d18,#0d0b09);border:1px solid rgba(237,231,220,.14)}
+.f>*{position:absolute}
+.n{left:14px;top:12px;font:600 13px/1 var(--sans);letter-spacing:.12em;color:rgba(237,231,220,.5)}
+.vo{font:400 21px/1.3 var(--serif);margin:12px 0 4px}
+.mo{font-size:14.5px;line-height:1.4;color:rgba(237,231,220,.6);margin:0}
+.mo b{color:var(--gold);font-weight:600}
+/* A stand-in poster: a colour for its medium, an invented title. */
+.p{width:92px;height:138px;border-radius:9px;padding:10px 9px;display:flex;align-items:flex-end;font:400 15px/1.05 var(--serif);color:#fff;box-shadow:0 10px 26px rgba(0,0,0,.6)}
+.p.film{background:linear-gradient(160deg,#f5b544,#7a3d12)}
+.p.show{background:linear-gradient(160deg,#a78bfa,#35246b)}
+.p.game{background:linear-gradient(160deg,#4ade80,#0f4a2a)}
+.p.book{background:linear-gradient(160deg,#38bdf8,#0d3a5c)}
+.tag{padding:5px 10px;border-radius:99px;background:rgba(16,14,12,.9);border:1px solid rgba(237,231,220,.25);font:600 13px/1 var(--sans);white-space:nowrap}
+.gold{color:var(--gold)}
+.big{font:400 40px/1.1 var(--serif);text-align:center}
+.brand.s{font-size:44px;gap:12px}.brand.s svg{width:40px;height:40px}
+.brand.m{font-size:64px;gap:16px}.brand.m svg{width:58px;height:58px}
+/* The calendar. */
+.cal{display:grid;grid-template-columns:repeat(7,54px);grid-auto-rows:54px;gap:6px}
+.cal i{border-radius:7px;background:rgba(237,231,220,.05);border:1px solid rgba(237,231,220,.08)}
+.cal i.film{background:linear-gradient(160deg,#f5b544,#7a3d12)}.cal i.show{background:linear-gradient(160deg,#a78bfa,#35246b)}
+.cal i.game{background:linear-gradient(160deg,#4ade80,#0f4a2a)}.cal i.book{background:linear-gradient(160deg,#38bdf8,#0d3a5c)}
+.cal i.on{outline:3px solid var(--gold);outline-offset:1px}
+/* The seal. */
+.seal{width:104px;height:104px;border-radius:50%;background:#0f1a14;border:5px solid #4ade80;display:flex;align-items:center;justify-content:center;font:400 48px/1 var(--serif);color:#4ade80;box-shadow:0 0 0 5px #0f1a14,0 0 0 7px #4ade80,0 12px 30px rgba(0,0,0,.6)}
+.stars{font-size:20px;letter-spacing:2px;color:var(--gold)}
+.row{display:flex;align-items:center;gap:12px;font-size:17px}
+.chip{padding:6px 12px;border-radius:8px;background:rgba(237,231,220,.08);font-weight:600}
+.plus{color:#4ade80;font-weight:600}
+.types.t svg{width:46px;height:46px}.types.t{gap:30px}
+.bar{display:flex;width:380px;height:16px;border-radius:99px;overflow:hidden}
+.pill{padding:10px 18px;border-radius:99px;border:1px solid rgba(237,231,220,.3);font:600 17px/1 var(--sans)}
+.arrow{font-size:30px;color:var(--gold)}
+</style></head>
+<body>
+<h1>Fandex feature trailer: storyboard</h1>
+<p class="sub">Landscape, about 53 seconds, one voice. Drawn motion graphics in the app's own look, no screen recordings. Posters are stand-ins with invented titles.</p>
+<div class="grid">
+
+<div><div class="f"><span class="n">1 · 0 to 6 s</span>
+  <div class="p film" style="left:60px;top:70px;transform:rotate(-7deg)">Ashfall</div><span class="tag" style="left:44px;top:58px">17 Dec</span>
+  <div class="p show" style="left:186px;top:128px;transform:rotate(4deg)">The Long Tide</div><span class="tag" style="left:214px;top:116px">Season 3 · spring</span>
+  <div class="p game" style="left:330px;top:62px;transform:rotate(-3deg)">Neon Orchard</div><span class="tag" style="left:356px;top:50px">2027</span>
+  <div class="p book" style="left:452px;top:136px;transform:rotate(8deg)">Paper Kings</div><span class="tag" style="left:498px;top:124px">?</span>
+</div><p class="vo">"The film you're waiting for. The next season. That game. The new book. Each one has its own date."</p>
+<p class="mo"><b>Moves:</b> one poster drops in per phrase, each with its date tag. They drift apart, a little out of reach of each other.</p></div>
+
+<div><div class="f"><span class="n">2 · 6 to 10 s</span>
+  <div class="brand s" style="left:206px;top:40px"><svg viewBox="0 0 26 26"><rect x="0" y="5" width="18" height="20" rx="4" fill="#a78bfa" transform="rotate(-9 9 15)"/><rect x="7" y="2" width="18" height="20" rx="4" fill="#C8A24B" stroke="#1a1612" stroke-width="1"/></svg><b>Fandex</b></div>
+  <div class="cal" style="left:91px;top:124px"><i></i><i class="film"></i><i></i><i></i><i class="show"></i><i></i><i></i><i></i><i></i><i class="game"></i><i></i><i></i><i class="book"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</div><p class="vo">"Fandex puts them all on one calendar."</p>
+<p class="mo"><b>Moves:</b> the four posters shrink and fly into the cells of a month that draws itself. The logo lands on the word "Fandex".</p></div>
+
+<div><div class="f"><span class="n">3 · 10 to 17 s</span>
+  <div class="cal" style="left:40px;top:60px"><i></i><i class="film"></i><i></i><i class="show"></i><i></i><i></i><i></i><i class="game"></i><i></i><i></i><i class="film on"></i><i></i><i class="book"></i><i></i><i></i><i></i><i class="show"></i><i></i><i></i><i></i><i class="game"></i><i></i><i class="book"></i><i></i><i></i><i></i><i class="film"></i><i></i></div>
+  <div class="p film" style="left:474px;top:66px">Ashfall</div>
+  <span class="tag gold" style="left:462px;top:222px">🔔 Out today</span>
+</div><p class="vo">"Save what you're looking forward to, and you'll get a reminder the day it comes out."</p>
+<p class="mo"><b>Moves:</b> a bookmark stamps onto one cell, the days tick forward to it, the cell lights up gold and the reminder slides in.</p></div>
+
+<div><div class="f"><span class="n">4 · 17 to 23 s</span>
+  <div class="p film" style="left:70px;top:60px">Ashfall</div><span class="stars" style="left:70px;top:210px">★★★★★</span><span class="tag" style="left:94px;top:244px">★ 9</span>
+  <div class="p show" style="left:190px;top:60px">The Long Tide</div><span class="stars" style="left:190px;top:210px">★★★★</span><span class="tag" style="left:214px;top:244px">★ 7</span>
+  <div class="p game" style="left:310px;top:60px">Neon Orchard</div><span class="stars" style="left:310px;top:210px">★★★★★</span><span class="tag" style="left:334px;top:244px">★ 8</span>
+  <div class="p book" style="left:430px;top:60px">Paper Kings</div><span class="stars" style="left:430px;top:210px">★★</span><span class="tag" style="left:454px;top:244px">★ 4</span>
+</div><p class="vo">"Rate what you've watched, played and read. Fandex learns what you like."</p>
+<p class="mo"><b>Moves:</b> stars fill under each poster in turn, fast. Small dots lift off the rated posters and gather at the right edge, into the next frame.</p></div>
+
+<div><div class="f"><span class="n">5 · 23 to 29 s</span>
+  <div class="p show" style="left:150px;top:52px;width:150px;height:226px;font-size:24px;padding:16px;align-items:flex-start">Glass Harbour</div>
+  <div class="seal" style="left:252px;top:206px">81</div>
+  <div class="big" style="left:340px;top:96px;width:220px;text-align:left;font-size:30px">You'd probably<br>give this<br><span class="gold">an 8.</span></div>
+</div><p class="vo">"Then it tells you what you'd give something new, before you spend an evening on it."</p>
+<p class="mo"><b>Moves:</b> the dots from frame 4 pour into a new poster. The number counts up and the seal stamps onto its corner with a small bounce.</p></div>
+
+<div><div class="f"><span class="n">6 · 29 to 36 s</span>
+  <div class="seal" style="left:60px;top:112px">81</div>
+  <div style="left:214px;top:76px;display:grid;gap:16px">
+    <div class="row"><span class="chip">Director</span> you rate her films 7.9 <span class="plus">+3</span></div>
+    <div class="row"><span class="chip">Setting</span> harbour towns <span class="plus">+2</span></div>
+    <div class="row"><span class="chip">Mood</span> slow and tense <span class="plus">+2</span></div>
+    <div class="row"><span class="chip">Series</span> you liked the first two <span class="plus">+1</span></div>
+  </div>
+</div><p class="vo">"And it shows its reasons. The director you rate highly. The kind of world you keep going back to."</p>
+<p class="mo"><b>Moves:</b> the seal slides left and opens. Its reasons come out one line at a time, each with its points, timed to the voice.</p></div>
+
+<div><div class="f"><span class="n">7 · 36 to 41 s</span>
+  <div class="types t" style="left:160px;top:74px">
+    <svg viewBox="0 0 24 24"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="m6.18 5.276 3.1 3.899"/><path d="m12.296 3.464 3.02 3.956"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    <svg viewBox="0 0 24 24"><path d="m17 2-5 5-5-5"/><rect width="20" height="15" x="2" y="7" rx="2"/></svg>
+    <svg viewBox="0 0 24 24"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg>
+  </div>
+  <div class="bar" style="left:106px;top:158px"><span style="width:46%;background:#f5b544"></span><span style="width:16%;background:#a78bfa"></span><span style="width:30%;background:#4ade80"></span><span style="width:8%;background:#38bdf8"></span></div>
+  <div class="big" style="left:0;right:0;top:204px">One app, one picture of your taste.</div>
+</div><p class="vo">"Films, shows, games and books. One app, one picture of your taste."</p>
+<p class="mo"><b>Moves:</b> each icon appears on its word. Four coloured strands run out of them and join into one bar.</p></div>
+
+<div><div class="f"><span class="n">8 · 41 to 47 s</span>
+  <div style="left:50px;top:84px;display:grid;gap:18px"><span class="pill">Trakt</span><span class="pill">Letterboxd</span><span class="pill">Steam</span></div>
+  <span class="arrow" style="left:206px;top:140px">→ → →</span>
+  <div class="brand m" style="left:304px;top:126px"><svg viewBox="0 0 26 26"><rect x="0" y="5" width="18" height="20" rx="4" fill="#a78bfa" transform="rotate(-9 9 15)"/><rect x="7" y="2" width="18" height="20" rx="4" fill="#C8A24B" stroke="#1a1612" stroke-width="1"/></svg><b>Fandex</b></div>
+</div><p class="vo">"Already tracking somewhere else? Bring your history from Trakt and Letterboxd, and your games from Steam."</p>
+<p class="mo"><b>Moves:</b> rows of small posters stream from each name into the logo, and a counter beside it runs up. The final film uses each service's logo, as the app does.</p></div>
+
+<div><div class="f"><span class="n">9 · 47 to 53 s</span>
+  <div class="types t" style="left:0;right:0;top:54px;justify-content:center;gap:22px">
+    <svg style="width:32px;height:32px" viewBox="0 0 24 24"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    <svg style="width:32px;height:32px" viewBox="0 0 24 24"><path d="m17 2-5 5-5-5"/><rect width="20" height="15" x="2" y="7" rx="2"/></svg>
+    <svg style="width:32px;height:32px" viewBox="0 0 24 24"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg>
+    <svg style="width:32px;height:32px" viewBox="0 0 24 24"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg>
+  </div>
+  <div class="brand m" style="left:0;right:0;top:108px;justify-content:center"><svg viewBox="0 0 26 26"><rect x="0" y="5" width="18" height="20" rx="4" fill="#a78bfa" transform="rotate(-9 9 15)"/><rect x="7" y="2" width="18" height="20" rx="4" fill="#C8A24B" stroke="#1a1612" stroke-width="1"/></svg><b>Fandex</b></div>
+  <div class="big" style="left:0;right:0;top:192px;font-size:34px">Know what's next.</div>
+  <div class="gold" style="left:0;right:0;top:254px;text-align:center;font:400 18px/1 ui-monospace,monospace;letter-spacing:.06em">fandex.org</div>
+</div><p class="vo">"Fandex. Know what's next."</p>
+<p class="mo"><b>Moves:</b> the same card that opens and closes the store video, so the two films belong together. The address stays up for two seconds after the voice ends.</p></div>
+
+</div>
+</body></html>

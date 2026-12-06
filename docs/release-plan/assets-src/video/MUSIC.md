@@ -6,7 +6,7 @@ The music is somebody else's, both tracks under **CC0 1.0** (public domain dedic
 
 | Version | Track | By | Page | Used from | Gain |
 |---|---|---|---|---|---|
-| Jazz 1, `fandex-portrait-jazz-1.mp4` | Faster Does It | Kevin MacLeod | https://incompetech.com (CC BY 4.0) | 2.6 s | 0.2 |
+| **In use**, `fandex-portrait-sound.mp4` | Faster Does It | Kevin MacLeod | https://incompetech.com (CC BY 4.0) | 2.6 s | 0.34 |
 | Jazz 2, `fandex-portrait-jazz-2.mp4` | George Street Shuffle | Kevin MacLeod | https://incompetech.com (CC BY 4.0) | 0 s | 0.33 |
 | Jazz 3, `fandex-portrait-jazz-3.mp4` | Bass Walker | Kevin MacLeod | https://incompetech.com (CC BY 4.0) | 0 s | 0.2 |
 | C, `fandex-portrait-sound-c.mp4` | Dawn of the New Era | see the page | https://opengameart.org/content/dawn-of-the-new-era | 27.9 s | 0.5 |
@@ -17,7 +17,7 @@ The music is somebody else's, both tracks under **CC0 1.0** (public domain dedic
 
 > "Faster Does It" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License. http://creativecommons.org/licenses/by/4.0/
 
-Nils's direction (2026-12-06): upbeat jazz, as in Notion's "Meet Notion Mail", and the music far under the sounds. The jazz versions sit near -25 LUFS overall; the earlier ones were near -16. Versions C, D and E were turned down too.
+Nils's direction (2026-12-06): upbeat jazz, as in Notion's "Meet Notion Mail", and the music far under the sounds. He picked "Faster Does It" and asked for a level between the first rounds (near -16 LUFS overall) and the first jazz round (near -25): it is now near -20, music gain 0.34. Jazz 2 and 3 were not picked. Versions C, D and E were turned down too.
 
 Dawn of the New Era has a quiet opening and comes in full at 32.4 s. Starting it at 27.9 s puts that moment on the first phone sliding in.
 
