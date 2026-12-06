@@ -59,6 +59,14 @@ let t0 = OPEN;
 for (const b of BEATS) { b.t = t0; b.play = b.t + LINE + MOVE + 0.25; b.dur = (b.to - b.from) / FPS; b.out = b.play + b.dur + b.hold; t0 = b.out + EXIT; }
 const END_AT = t0, TOTAL = END_AT + END;
 window.TOTAL = TOTAL; window.FPS = FPS;
+// Where a sound belongs, for add-sound.mjs: a pop per icon on both cards, a soft rush as the phone comes and goes, a click per tap.
+const SOUNDS = [];
+for (const c of [0, END_AT + DOCK - 0.1]) for (let i = 0; i < 4; i++) SOUNDS.push({ t: c + 1.15 + i * 0.2, kind: 'pop', n: i });
+for (const b of BEATS) {
+  SOUNDS.push({ t: b.t + LINE, kind: 'in' }, { t: b.out, kind: 'out' });
+  for (const tap of b.taps ?? []) SOUNDS.push({ t: b.play + (tap.f - 5 - b.from) / FPS + 0.1, kind: 'tap' });
+}
+window.SOUNDS = SOUNDS;
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x) => Math.max(0, Math.min(1, x));

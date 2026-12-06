@@ -2,6 +2,7 @@
 // Usage, from docs/release-plan:
 //   node assets-src/video/render-video.mjs assets-src/video/portrait.html 1080 1920 assets/video/fandex-portrait.mp4 [t,t,t]
 // With a list of times as the last argument it writes those frames as <out>-<t>.jpg and no video (a quick look).
+// With `sounds` as the last argument it writes the page's sound moments to <out> as JSON (see add-sound.mjs).
 // The page sets window.TOTAL (seconds) and window.FPS and draws any moment through setTime(t).
 //
 // The footage: a phone recording per beat (adb shell screenrecord, 1080 x 2400), kept in footage/, cut to frames with
@@ -53,7 +54,11 @@ try {
     fs.writeFileSync(file, best);
   };
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
-  if (only) {
+  if (only === 'sounds') {
+    // The page's list of sound moments, for add-sound.mjs. No picture is taken.
+    fs.writeFileSync(out, JSON.stringify({ total, sounds: await ev('window.SOUNDS') }, null, 1));
+    console.log('wrote', out);
+  } else if (only) {
     for (const t of only.split(',')) { const f = out.replace(/\.mp4$/, '') + '-' + t + '.jpg'; await shot(+t, f); console.log('wrote', f); }
   } else {
     const n = Math.round(total * fps);
