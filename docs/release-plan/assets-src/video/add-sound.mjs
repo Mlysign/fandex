@@ -7,8 +7,9 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 
-const [video, json, music, start = '0', gain = '1', out] = process.argv.slice(2);
-const { total, sounds } = JSON.parse(fs.readFileSync(json, 'utf8'));
+// A seventh argument is a voice track, laid in from the first frame at its own level (the trailer has one).
+const [video, json, music, start = '0', gain = '1', out, voice] = process.argv.slice(2);
+const { total, sounds = [] } = JSON.parse(fs.readFileSync(json, 'utf8'));
 
 // One ffmpeg source per kind of sound. Each is short and dies away by itself.
 // An icon gets a soft tick: one fixed, high note that is gone at once. A note that slides in pitch
@@ -26,7 +27,8 @@ const args = ['-v', 'error', '-y', '-i', video, '-ss', start, '-i', music];
 for (const s of sounds) args.push('-f', 'lavfi', '-i', source(s));
 const parts = [`[1:a]atrim=0:${total},asetpts=PTS-STARTPTS,volume=${gain},afade=t=in:d=0.5,afade=t=out:st=${(total - 2.2).toFixed(2)}:d=2.2,aformat=sample_rates=48000:channel_layouts=stereo[m]`];
 sounds.forEach((s, i) => parts.push(`[${i + 2}:a]${shape(s)}aformat=sample_rates=48000:channel_layouts=stereo,adelay=${Math.round(s.t * 1000)}:all=1[s${i}]`));
-parts.push(`[m]${sounds.map((_, i) => `[s${i}]`).join('')}amix=inputs=${sounds.length + 1}:normalize=0:duration=first,alimiter=limit=0.89[a]`);
+if (voice) { args.push('-i', voice); parts.push(`[${sounds.length + 2}:a]aformat=sample_rates=48000:channel_layouts=stereo[v]`); }
+parts.push(`[m]${sounds.map((_, i) => `[s${i}]`).join('')}${voice ? '[v]' : ''}amix=inputs=${sounds.length + 1 + (voice ? 1 : 0)}:normalize=0:duration=first,alimiter=limit=0.89[a]`);
 args.push('-filter_complex', parts.join(';'), '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', String(total), '-movflags', '+faststart', out);
 const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
 console.log(r.status === 0 ? `wrote ${out}` : 'ffmpeg failed');

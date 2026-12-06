@@ -41,6 +41,8 @@ His own wording, from the takes picked out of his first recording. The times are
 | 8 | 37.7 s | And there is much more. Bring in what you've already rated elsewhere. Browse a discovery page made just for you. And search only what's on the services that you have. |
 | 9 | 50.8 s | Fandex. Know what's next. |
 
+**First cut (2026-12-06):** `assets/video/fandex-trailer-sound.mp4`, 56 s, drawn by `assets-src/video/trailer.html`. Every scene and every item in it carries the second it appears at, taken from the table above, so a new voice take means new numbers in that file and one render. The voice lines also run as a caption along the bottom (`CAPTIONS` in the page turns it off). The music is the store video's track at gain 0.13, well under the voice. The film holds his voice, so it is not in git; the page is.
+
 Line 7 is his: he put three examples back into the voice, so frame 7's lists follow his words (settings, directors you watch the most, franchises). Other wordings he tried for line 5: "right for you", "the right thing for right now", "the right thing for this moment".
 
 ## The draft he recorded from
