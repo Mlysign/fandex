@@ -139,14 +139,20 @@ export function isDataCenterNetwork(asn: unknown): boolean {
   return typeof asn === "number" && DATA_CENTER_ASNS.has(asn);
 }
 
-/**
- * Before this day the counts are not trusted and are left out of every figure.
- * 2026-08-21: the first crawler gate. 2026-12-07: a view counts only after a
- * person touched, clicked, typed or scrolled the page, and never from a data
- * centre; the days before were mostly scrapers posing as browsers.
- */
-export const CRAWLER_FILTER_FROM_DAY = "2026-12-07";
+/** Before this day the site had no crawler gate, and its numbers are mostly crawlers: left out of every figure. */
+export const CRAWLER_FILTER_FROM_DAY = "2026-08-21";
 const trustedFrom = (fromDay: string) => (fromDay > CRAWLER_FILTER_FROM_DAY ? fromDay : CRAWLER_FILTER_FROM_DAY);
+
+/**
+ * Before this day ANONYMOUS views are left out (kept, never shown): they were
+ * mostly scrapers posing as browsers. Since then a view counts only after a
+ * person touched, clicked, typed or scrolled the page, and never from a data
+ * centre. Signed-in views are kept on every day: a scraper has no account.
+ * The referrer table has no signed-in split, so it starts on this day too.
+ */
+export const ANON_TRUSTED_FROM_DAY = "2026-12-07";
+/** SQL: a `page_view_daily` row that is trusted. */
+const TRUSTED_ROW = `(authed = 1 OR day >= '${ANON_TRUSTED_FROM_DAY}')`;
 
 /** Nothing counted a view between the move off the old server and the day the Worker started. */
 export const COUNTING_GAP = { from: "2026-10-05", through: "2026-10-10" };
@@ -339,18 +345,22 @@ export async function analyticsSnapshot(db: D1Database, days = 30, now: Date = n
     all<{ day: string; authed: number; anon: number }>(
       db,
       `SELECT day, SUM(CASE WHEN authed = 1 THEN count ELSE 0 END) AS authed,
-              SUM(CASE WHEN authed = 0 THEN count ELSE 0 END) AS anon
+              SUM(CASE WHEN authed = 0 AND day >= '${ANON_TRUSTED_FROM_DAY}' THEN count ELSE 0 END) AS anon
          FROM page_view_daily WHERE day >= ? GROUP BY day`,
       [from],
     ),
-    first<{ n: number | null }>(db, "SELECT SUM(count) AS n FROM page_view_daily WHERE day >= ?", [from30]),
+    first<{ n: number | null }>(db, `SELECT SUM(count) AS n FROM page_view_daily WHERE day >= ? AND ${TRUSTED_ROW}`, [from30]),
     all<{ pathKey: string; count: number }>(
-      db, "SELECT path_key AS pathKey, SUM(count) AS count FROM page_view_daily WHERE day >= ? GROUP BY path_key ORDER BY count DESC LIMIT 15", [from],
+      db, `SELECT path_key AS pathKey, SUM(count) AS count FROM page_view_daily WHERE day >= ? AND ${TRUSTED_ROW} GROUP BY path_key ORDER BY count DESC LIMIT 15`, [from],
     ),
-    all<{ refClass: RefClass; count: number }>(db, "SELECT ref_class AS refClass, SUM(count) AS count FROM referrer_daily WHERE day >= ? GROUP BY ref_class", [from]),
+    all<{ refClass: RefClass; count: number }>(
+      db, "SELECT ref_class AS refClass, SUM(count) AS count FROM referrer_daily WHERE day >= ? GROUP BY ref_class",
+      [from > ANON_TRUSTED_FROM_DAY ? from : ANON_TRUSTED_FROM_DAY],
+    ),
     all<{ day: string; count: number }>(db, "SELECT day, count FROM crawler_view_daily WHERE day >= ? ORDER BY count DESC", [from]),
     first<{ d: string | null }>(db, "SELECT MIN(day) AS d FROM crawler_view_daily"),
-    first<{ n: number | null }>(db, "SELECT SUM(count) AS n FROM page_view_daily WHERE day < ?", [CRAWLER_FILTER_FROM_DAY]),
+    // What the page leaves out: every view before the first gate, and anonymous views before the second.
+    first<{ n: number | null }>(db, `SELECT SUM(count) AS n FROM page_view_daily WHERE NOT (day >= ? AND ${TRUSTED_ROW})`, [CRAWLER_FILTER_FROM_DAY]),
     all<{ last_seen_at: number | null }>(db, "SELECT last_seen_at FROM users"),
     all<{ day: string; count: number }>(
       db, "SELECT strftime('%Y-%m-%d', created_at, 'unixepoch') AS day, COUNT(*) AS count FROM users WHERE created_at >= ? GROUP BY day", [since(days)],
@@ -400,10 +410,11 @@ export async function analyticsSnapshot(db: D1Database, days = 30, now: Date = n
     },
     excluded: {
       pageviews: before?.n ?? 0,
-      throughDay: dayNDaysAgo(1, new Date(`${CRAWLER_FILTER_FROM_DAY}T00:00:00Z`)),
-      inRange: firstDay < CRAWLER_FILTER_FROM_DAY,
+      // The last day whose anonymous views are left out.
+      throughDay: dayNDaysAgo(1, new Date(`${ANON_TRUSTED_FROM_DAY}T00:00:00Z`)),
+      inRange: firstDay < ANON_TRUSTED_FROM_DAY,
     },
-    // Named only when it falls inside the days shown, which since the filter of 2026-12-07 it never does.
+    // Named only when it falls inside the days shown.
     gap: from <= COUNTING_GAP.through && utcDay(now) >= COUNTING_GAP.from ? COUNTING_GAP : null,
     days,
     generatedAt: now.toISOString(),

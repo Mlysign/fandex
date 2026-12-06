@@ -135,7 +135,7 @@ is what varies; the local D1 said four) and at most about 3,900 for a full call 
 `POST /v1/t/pv` is the pageview beacon (`src/telemetry.ts`): `{path, ref}` from a page on fandex.org. It keeps a
 daily total per kind of page, signed in or not, and per class of referrer, and nothing that identifies anybody.
 A request that is not a browser on our own origin (by `Origin` or `Sec-Fetch-Site`, then by user agent, then from a data-centre network by `cf.asn`, `DATA_CENTER_ASNS`) is counted
-only as a crawler turned away. The page sends the beacon only after a touch, click, key, mouse move or wheel (since 2026-12-06), and days up to 2026-12-06 are left out of every figure (`CRAWLER_FILTER_FROM_DAY`). Views are gathered in the isolate and written together (below), capped at 5,000 views a day
+only as a crawler turned away. The page sends the beacon only after a touch, click, key, mouse move or wheel (since 2026-12-06), and anonymous views up to 2026-12-06 are left out of every figure, signed-in views kept (`ANON_TRUSTED_FROM_DAY`). Views are gathered in the isolate and written together (below), capped at 5,000 views a day
 (`DAILY_PAGEVIEW_CAP`), and it answers 200 whatever it decided. ⚠️ The privacy policy's "Usage statistics" section
 describes exactly this. Change one and the other is wrong.
 

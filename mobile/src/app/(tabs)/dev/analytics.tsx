@@ -89,11 +89,12 @@ function Dashboard() {
               />
             </View>
 
-            {clamped || data.gap || data.crawler.since === null ? (
+            {clamped || data.excluded.inRange || data.gap || data.crawler.since === null ? (
               <View style={styles.note}>
                 <Text style={devStyles.tiny}>
-                  {clamped
-                    ? `Showing ${covered} of the ${data.days} days asked for. Counts up to ${data.excluded.throughDay} are left out of every figure on this page (kept, not deleted): the ${num(data.excluded.pageviews)} pageviews before then were mostly crawlers posing as browsers. Since the next day a view counts only after a person touches, clicks, types or scrolls, and never from a data centre. `
+                  {clamped ? `Showing ${covered} of the ${data.days} days asked for: nothing before 2026-08-21 is trusted. ` : ''}
+                  {data.excluded.inRange
+                    ? `Anonymous views up to ${data.excluded.throughDay} are left out (kept, not deleted), and so are where they came from: they were mostly crawlers posing as browsers. Signed-in views are kept on every day. Since then a view counts only after a person touches, clicks, types or scrolls, and never from a data centre. `
                     : ''}
                   {data.gap
                     ? `Nothing was counted from ${data.gap.from} through ${data.gap.through}: the site had moved and the new counter was not built yet. Those days read as zero and mean "not measured". `
