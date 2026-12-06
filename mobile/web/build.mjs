@@ -337,8 +337,23 @@ const HEAD_START = '<!doctype html><html lang="en"><head><meta charset="utf-8"><
 // leaves the path in __fxpv so the app, when it does start here, does not count
 // the same visit again (mobile/src/lib/pageview.ts). What is counted and what is
 // not: worker/src/telemetry.ts and the privacy policy's "Usage statistics".
-const PV_SCRIPT = `(function(){try{window.__fxpv=location.pathname;fetch("/v1/t/pv",{method:"POST",headers:{"Content-Type":"application/json"},`
-  + `body:JSON.stringify({path:location.pathname,ref:document.referrer}),keepalive:true,credentials:"same-origin"}).catch(function(){})}catch(e){}})();`;
+//
+// It waits for a person (since 2026-12-06): the view is sent on the first touch,
+// click, key, mouse move or wheel, never on load. Scrapers that run a real
+// browser load the page and do none of those, and before this they were most
+// of the count. The same rule is in mobile/src/lib/pageview.ts.
+//
+// It is a file of its own (/pv.js), not inline, so changing it does not rewrite
+// every static page (see app-boot.js below). Loaded without async or defer, so
+// __fxpv is set before the app can start.
+const PV_JS = `(function(){try{var p=location.pathname,r=document.referrer,d=false;window.__fxpv=p;`
+  + `var e=["pointerdown","pointermove","keydown","wheel","touchstart"];`
+  + `function go(){if(d)return;d=true;e.forEach(function(n){removeEventListener(n,go,true)});`
+  + `fetch("/v1/t/pv",{method:"POST",headers:{"Content-Type":"application/json"},`
+  + `body:JSON.stringify({path:p,ref:r}),keepalive:true,credentials:"same-origin"}).catch(function(){})}`
+  + `e.forEach(function(n){addEventListener(n,go,{capture:true,passive:true})})}catch(x){}})();`;
+fs.writeFileSync(path.join(STAGE, 'pv.js'), PV_JS);
+const PV_TAG = '<script src="/pv.js"></script>';
 
 const ITEM_SCRIPT = `(function(){var b=document.querySelector('#prerender a[aria-label="Fandex, home"]');`
   + `if(b&&history.length>1&&document.referrer.indexOf(location.origin+"/")===0)b.addEventListener("click",function(e){e.preventDefault();history.back()});`
@@ -377,7 +392,7 @@ for (const item of details.values()) {
   const html = `${HEAD_START}<title>${esc(head.title)} · Fandex</title><meta name="description" content="${esc(head.description)}">`
     + `<link rel="canonical" href="${esc(head.canonical)}">${social({ title: head.title, description: head.description, url: head.canonical, image: head.image, alt: item.merged.title })}`
     + `<style>${fontCss}${FRAME_CSS}</style>${css}<style id="fandex-item-layout">${ITEM_PAGE_CSS}</style><script type="application/ld+json">${head.jsonLd}</script></head>`
-    + `<body><div id="prerender" data-page="item">${body}</div><div id="root"></div>${inline(PV_SCRIPT + ITEM_SCRIPT)}</body></html>`;
+    + `<body><div id="prerender" data-page="item">${body}</div><div id="root"></div>${PV_TAG}${inline(ITEM_SCRIPT)}</body></html>`;
   const dir = path.join(STAGE, item.type);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${item.slug}.html`), html);
@@ -407,7 +422,7 @@ for (const facet of facets) {
     + `<link rel="canonical" href="${esc(head.canonical)}">${indexed ? '' : '<meta name="robots" content="noindex, follow">'}`
     + `${social({ title: head.title, description: head.description, url: head.canonical })}`
     + `<style>${fontCss}${FRAME_CSS}${STATIC_GRID_CSS}</style>${css}</head>`
-    + `<body><div id="prerender" data-page="facet">${body}</div><div id="root"></div>${inline(PV_SCRIPT + ITEM_SCRIPT)}</body></html>`;
+    + `<body><div id="prerender" data-page="facet">${body}</div><div id="root"></div>${PV_TAG}${inline(ITEM_SCRIPT)}</body></html>`;
   const dir = path.join(STAGE, facet.kind);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${facet.slug}.html`), html);
@@ -456,7 +471,7 @@ for (const month of monthsShown) {
     + `<link rel="canonical" href="${esc(head.canonical)}">${cards.length < 3 ? '<meta name="robots" content="noindex, follow">' : ''}`
     + `${social({ title: head.title, description: head.description, url: head.canonical })}`
     + `<style>${fontCss}${FRAME_CSS}${STATIC_GRID_CSS}</style>${css}<script type="application/ld+json">${head.jsonLd}</script></head>`
-    + `<body><div id="prerender" data-page="calendar">${body}</div>${inline(PV_SCRIPT)}</body></html>`;
+    + `<body><div id="prerender" data-page="calendar">${body}</div>${PV_TAG}</body></html>`;
   fs.mkdirSync(path.join(STAGE, 'calendar'), { recursive: true });
   fs.writeFileSync(path.join(STAGE, 'calendar', `${month}.html`), html);
   if (cards.length >= 3) urls.push({ loc: head.canonical, lastmod: new Date().toISOString().slice(0, 10) });
@@ -483,7 +498,7 @@ for (const { path: route } of LAUNCH_PAGES) {
     + `${social({ title: head.title, description: head.description, url: canonical })}`
     // Frame's CSS without the app's root: these pages have no app under them.
     + `<style>${fontCss}${FRAME_CSS}</style>${css}</head>`
-    + `<body><div id="prerender" data-page="launch">${body}</div>${inline(PV_SCRIPT)}</body></html>`;
+    + `<body><div id="prerender" data-page="launch">${body}</div>${PV_TAG}</body></html>`;
   fs.writeFileSync(path.join(STAGE, `${kind}.html`), html);
   if (LAUNCHED) urls.push({ loc: canonical });
 }
@@ -589,7 +604,7 @@ for (const { locale, doc, content } of legal) {
       `<a href="/legal/${l}/${doc}"${l === locale ? ' aria-current="true"' : ''}>${l.toUpperCase()}</a>`).join('')}</nav></div>`
     + `<h1>${esc(content.title)}</h1><p class="updated">${locale === 'de' ? 'Zuletzt aktualisiert' : 'Last updated'}: ${esc(content.updated)}</p>`
     + (content.intro ?? []).map((p) => `<p>${esc(p)}</p>`).join('') + body + legalNav(locale)
-    + `</main>${inline(PV_SCRIPT)}${usesProtected ? inline(PROTECTED_SCRIPT) : ''}</body></html>`;
+    + `</main>${PV_TAG}${usesProtected ? inline(PROTECTED_SCRIPT) : ''}</body></html>`;
   const dir = path.join(STAGE, 'legal', locale);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${doc}.html`), html);
@@ -732,6 +747,9 @@ fs.writeFileSync(path.join(STAGE, '_headers'), [
   '  Cache-Control: public, max-age=31536000, immutable',
   '/assets/*',
   '  Cache-Control: public, max-age=31536000, immutable',
+  // The pageview beacon: an hour, so a change to what it counts reaches every page within one.
+  '/pv.js',
+  '  Cache-Control: public, max-age=3600',
   // Always asked for again: it is what points a static page at the current app.
   '/app-boot.js',
   '  Cache-Control: no-cache',

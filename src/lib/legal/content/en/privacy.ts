@@ -30,7 +30,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 // If the rule is ever removed, that sentence is false.
 const privacy: LegalDocument = {
   title: "Privacy Policy",
-  updated: "2026-11-29",
+  updated: "2026-12-06",
   intro: [
     "Fandex is run by one person, Nils Mlynarek, as a small business (InFlucx, a sole trader in Düsseldorf). This policy is written to be plain and accurate about exactly what the app stores and why, rather than assembled from a template.",
     "It covers the website at fandex.org and the Fandex app for Android. Both are the same app and work the same way.",
@@ -89,6 +89,7 @@ const privacy: LegalDocument = {
         "Fandex counts how much it is used, so the operator can tell what works, what breaks, and whether it is worth continuing to run. The counting is done by Fandex itself, in its own database. There is no Google Analytics, no other third-party analytics service, no tracking script, no advertising identifier and no fingerprinting.",
         "Every count is a running total for one calendar day, such as \"the calendar was opened 312 times on 3 March\". No count holds a user id, a device id, an IP address, or a time more precise than the day, and none records a single event. There is no way to work out from them what any one person did.",
         "On the website, each page opened adds to a count of: the day, what KIND of page it was, whether the visitor was signed in, and a coarse category for where the visit came from (a search engine, a social site, a link inside Fandex, or no referrer at all). \"Kind of page\" means a route template, so opening a specific tag, person or title page is recorded only as \"a tag page\", \"a person page\" or \"a title page\", never as the particular one you looked at.",
+        "So that automated visitors are left out, a page is counted only after you have touched, clicked, typed, moved the mouse or scrolled with a wheel on it, and not when the request comes from the network of a data centre or hosting company. Which network a request came from is read when it arrives and is not stored.",
         "Fandex's servers also count, by themselves:",
         {
           list: [

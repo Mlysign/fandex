@@ -10,6 +10,7 @@
 import { Platform } from 'react-native';
 import { api } from '~/lib/api';
 import { API_URL } from '~/lib/config';
+import { whenHuman } from '~/lib/humanGate';
 
 /** The website build is the one whose API address is its own origin. */
 const onWebsite = Platform.OS === 'web' && API_URL === '';
@@ -27,5 +28,5 @@ export function sendPageview(pathname: string): void {
   if (first && counted === pathname) return;
   // After the first page, the referrer is the page you came from, inside Fandex.
   const ref = first ? document.referrer : `${window.location.origin}${previous}`;
-  void api.pageview(pathname, ref).catch(() => { /* a count that did not arrive is not worth a word */ });
+  whenHuman(() => { void api.pageview(pathname, ref).catch(() => { /* a count that did not arrive is not worth a word */ }); });
 }

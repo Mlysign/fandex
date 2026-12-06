@@ -102,8 +102,50 @@ export function isSameOriginBeacon(headers: { origin: string | null; secFetchSit
   return secFetchSite === "same-origin";
 }
 
-/** Before this day the site had no crawler gate, and its numbers are mostly crawlers. */
-export const CRAWLER_FILTER_FROM_DAY = "2026-08-21";
+/**
+ * Networks that are data centres and hosting, by ASN (Cloudflare's `request.cf.asn`).
+ * A page view from one is a scraper running a real browser with a real browser's
+ * user agent, which no name list can catch (2026-12-06: thousands of "anonymous"
+ * views a day on title, tag and person pages, no referrer, before any launch).
+ * Never add Cloudflare (13335), Akamai (36183, 20940) or Fastly (54113): iCloud
+ * Private Relay and WARP send real people through them.
+ */
+export const DATA_CENTER_ASNS: ReadonlySet<number> = new Set([
+  16509, 14618, 8987, // Amazon / AWS
+  15169, 396982, 19527, // Google, Google Cloud
+  8075, 8068, // Microsoft / Azure
+  14061, // DigitalOcean
+  24940, 213230, // Hetzner
+  16276, // OVH
+  63949, // Linode (Akamai cloud)
+  20473, // Vultr (Choopa)
+  31898, // Oracle Cloud
+  45102, 37963, // Alibaba Cloud
+  132203, 45090, // Tencent Cloud
+  136907, // Huawei Cloud
+  396986, 138699, // ByteDance
+  32934, // Meta
+  51167, // Contabo
+  12876, // Scaleway
+  60781, 16265, // Leaseweb
+  9009, // M247
+  60068, // Datacamp / CDN77
+  8560, // IONOS
+  197540, // netcup
+  212238, // Datacamp
+]);
+
+export function isDataCenterNetwork(asn: unknown): boolean {
+  return typeof asn === "number" && DATA_CENTER_ASNS.has(asn);
+}
+
+/**
+ * Before this day the counts are not trusted and are left out of every figure.
+ * 2026-08-21: the first crawler gate. 2026-12-07: a view counts only after a
+ * person touched, clicked, typed or scrolled the page, and never from a data
+ * centre; the days before were mostly scrapers posing as browsers.
+ */
+export const CRAWLER_FILTER_FROM_DAY = "2026-12-07";
 const trustedFrom = (fromDay: string) => (fromDay > CRAWLER_FILTER_FROM_DAY ? fromDay : CRAWLER_FILTER_FROM_DAY);
 
 /** Nothing counted a view between the move off the old server and the day the Worker started. */
@@ -155,6 +197,7 @@ export async function countPageView(
   const day = utcDay(now);
   const url = new URL(request.url);
   const notABrowser = isCrawlerUserAgent(request.headers.get("user-agent"))
+    || isDataCenterNetwork((request as { cf?: { asn?: unknown } }).cf?.asn)
     || !isSameOriginBeacon({ origin: request.headers.get("origin"), secFetchSite: request.headers.get("sec-fetch-site"), host: url.host });
 
   const cap = capFrom(env.DAILY_PAGEVIEW_CAP, DEFAULT_DAILY_PAGEVIEW_CAP);
@@ -360,7 +403,8 @@ export async function analyticsSnapshot(db: D1Database, days = 30, now: Date = n
       throughDay: dayNDaysAgo(1, new Date(`${CRAWLER_FILTER_FROM_DAY}T00:00:00Z`)),
       inRange: firstDay < CRAWLER_FILTER_FROM_DAY,
     },
-    gap: firstDay <= COUNTING_GAP.through && utcDay(now) >= COUNTING_GAP.from ? COUNTING_GAP : null,
+    // Named only when it falls inside the days shown, which since the filter of 2026-12-07 it never does.
+    gap: from <= COUNTING_GAP.through && utcDay(now) >= COUNTING_GAP.from ? COUNTING_GAP : null,
     days,
     generatedAt: now.toISOString(),
   };

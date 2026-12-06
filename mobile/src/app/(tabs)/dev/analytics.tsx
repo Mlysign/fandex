@@ -93,7 +93,7 @@ function Dashboard() {
               <View style={styles.note}>
                 <Text style={devStyles.tiny}>
                   {clamped
-                    ? `Showing ${covered} of the ${data.days} days asked for. Counts before 2026-08-21 are excluded: the crawler filter shipped partway through ${data.excluded.throughDay}, and the ${num(data.excluded.pageviews)} pageviews before it are roughly 80% bot. They are left out of every figure on this page rather than deleted. `
+                    ? `Showing ${covered} of the ${data.days} days asked for. Counts up to ${data.excluded.throughDay} are left out of every figure on this page (kept, not deleted): the ${num(data.excluded.pageviews)} pageviews before then were mostly crawlers posing as browsers. Since the next day a view counts only after a person touches, clicks, types or scrolls, and never from a data centre. `
                     : ''}
                   {data.gap
                     ? `Nothing was counted from ${data.gap.from} through ${data.gap.through}: the site had moved and the new counter was not built yet. Those days read as zero and mean "not measured". `

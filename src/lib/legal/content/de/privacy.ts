@@ -10,7 +10,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 // Code. Entfällt die Regel, ist der Satz falsch.
 const privacy: LegalDocument = {
   title: "Datenschutzerklärung",
-  updated: "2026-11-29",
+  updated: "2026-12-06",
   intro: [
     "Fandex wird von einer Person betrieben, Nils Mlynarek, als kleines Unternehmen (InFlucx, Einzelunternehmen in Düsseldorf). Diese Erklärung ist bewusst einfach und exakt formuliert: Sie beschreibt genau, was die App speichert und warum, und ist kein Vorlagentext.",
     "Sie gilt für die Website fandex.org und für die Fandex-App für Android. Beide sind dieselbe App und funktionieren gleich.",
@@ -69,6 +69,7 @@ const privacy: LegalDocument = {
         "Fandex zählt, wie stark es genutzt wird, damit der Betreiber erkennen kann, was funktioniert, was nicht, und ob sich der weitere Betrieb lohnt. Gezählt wird von Fandex selbst, in der eigenen Datenbank. Es gibt kein Google Analytics, keinen anderen Analysedienst Dritter, kein Tracking-Skript, keine Werbe-Kennung und kein Fingerprinting.",
         "Jede Zählung ist eine laufende Summe für einen Kalendertag, etwa „der Kalender wurde am 3. März 312-mal geöffnet“. Keine Zählung enthält eine Nutzer-ID, eine Geräte-ID, eine IP-Adresse oder eine Uhrzeit, die genauer wäre als der Tag, und keine hält ein einzelnes Ereignis fest. Aus ihnen lässt sich nicht ableiten, was eine einzelne Person getan hat.",
         "Auf der Website erhöht jede geöffnete Seite eine Zählung aus: dem Tag, der ART der Seite, ob die Person angemeldet war, sowie einer groben Kategorie für die Herkunft des Aufrufs (Suchmaschine, soziales Netzwerk, ein Link innerhalb von Fandex oder gar kein Verweis). „Art der Seite“ bedeutet ein Routen-Muster: Der Aufruf einer bestimmten Tag-, Personen- oder Titelseite wird nur als „eine Tag-Seite“, „eine Personenseite“ bzw. „eine Titelseite“ gezählt, niemals als die konkrete Seite, die Sie angesehen haben.",
+        "Damit automatisierte Besucher nicht mitgezählt werden, wird eine Seite erst gezählt, nachdem Sie sie berührt, angeklickt, darauf getippt, die Maus bewegt oder mit dem Mausrad gescrollt haben, und nicht, wenn die Anfrage aus dem Netz eines Rechenzentrums oder Hosting-Anbieters kommt. Aus welchem Netz eine Anfrage kommt, wird beim Eingang gelesen und nicht gespeichert.",
         "Die Server von Fandex zählen außerdem von sich aus:",
         {
           list: [

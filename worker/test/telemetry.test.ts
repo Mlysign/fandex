@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  analyticsSnapshot, classifyReferrer, countPageView, flushPageViews, isCrawlerUserAgent, isSameOriginBeacon, normalizePathKey,
+  analyticsSnapshot, classifyReferrer, countPageView, flushPageViews, isCrawlerUserAgent, isDataCenterNetwork, isSameOriginBeacon, normalizePathKey,
 } from "../src/telemetry";
 import { count, db, env, wipe } from "./helpers";
 
@@ -91,6 +91,24 @@ describe("counting a pageview", () => {
     expect((await db.prepare("SELECT count FROM crawler_view_daily").first<{ count: number }>())?.count).toBe(2);
   });
 
+  it("turns away a real browser sent from a data centre, and lets a home network and Private Relay through", async () => {
+    const from = (asn: number) => {
+      const r = beacon();
+      Object.defineProperty(r, "cf", { value: { asn } });
+      return r;
+    };
+    expect(isDataCenterNetwork(16509)).toBe(true); // AWS
+    expect(isDataCenterNetwork(24940)).toBe(true); // Hetzner
+    expect(isDataCenterNetwork(3320)).toBe(false); // Deutsche Telekom
+    expect(isDataCenterNetwork(13335)).toBe(false); // Cloudflare: WARP and Private Relay are people
+    expect(isDataCenterNetwork(36183)).toBe(false); // Akamai's Private Relay
+    expect(isDataCenterNetwork(undefined)).toBe(false);
+    expect(await countPageView(env, from(16509), { path: "/person/keanu-reeves", ref: "" }, false, NOW)).toBe("crawler");
+    expect(await countPageView(env, from(3320), { path: "/person/keanu-reeves", ref: "" }, false, NOW)).toBe("counted");
+    expect((await db.prepare("SELECT count FROM page_view_daily").first<{ count: number }>())?.count).toBe(1);
+    expect((await db.prepare("SELECT count FROM crawler_view_daily").first<{ count: number }>())?.count).toBe(1);
+  });
+
   it("counts nothing for an address that is not a page, or a body that is not a beacon", async () => {
     expect(await countPageView(env, beacon(), { path: "/dev/users" }, true, NOW)).toBe("not-a-page");
     expect(await countPageView(env, beacon(), { path: 42 }, false, NOW)).toBe("bad-request");
@@ -108,31 +126,35 @@ describe("counting a pageview", () => {
 });
 
 describe("the traffic snapshot", () => {
-  it("adds the range up, zero-fills the days, and names the gap it crosses", async () => {
+  it("adds the range up, zero-fills the days, and leaves out every day before the filter", async () => {
+    const LATER = new Date("2026-12-20T09:00:00Z");
     await db.batch([
-      db.prepare("INSERT INTO page_view_daily (day, path_key, authed, count) VALUES ('2026-10-04', '/', 0, 40)"),
-      db.prepare("INSERT INTO page_view_daily (day, path_key, authed, count) VALUES ('2026-10-04', '/[type]/[id]', 1, 5)"),
-      db.prepare("INSERT INTO page_view_daily (day, path_key, authed, count) VALUES ('2026-10-11', '/[type]/[id]', 0, 7)"),
-      // Before the crawler gate existed: never in a chart, only in the note about it.
-      db.prepare("INSERT INTO page_view_daily (day, path_key, authed, count) VALUES ('2026-08-01', '/', 0, 9000)"),
-      db.prepare("INSERT INTO referrer_daily (day, ref_class, count) VALUES ('2026-10-11', 'search', 4)"),
-      db.prepare("INSERT INTO crawler_view_daily (day, count) VALUES ('2026-10-11', 13)"),
-      db.prepare("INSERT INTO users (id, created_at, last_seen_at) VALUES ('u1', ?, ?)").bind(Math.floor(NOW.getTime() / 1000) - 3600, Math.floor(NOW.getTime() / 1000) - 60),
+      db.prepare("INSERT INTO page_view_daily (day, path_key, authed, count) VALUES ('2026-12-13', '/', 0, 40)"),
+      db.prepare("INSERT INTO page_view_daily (day, path_key, authed, count) VALUES ('2026-12-13', '/[type]/[id]', 1, 5)"),
+      db.prepare("INSERT INTO page_view_daily (day, path_key, authed, count) VALUES ('2026-12-20', '/[type]/[id]', 0, 7)"),
+      // Scrapers posing as browsers, before 2026-12-07: never in a chart or a gate, only in the note about it.
+      db.prepare("INSERT INTO page_view_daily (day, path_key, authed, count) VALUES ('2026-12-01', '/person/[slug]', 0, 9000)"),
+      db.prepare("INSERT INTO referrer_daily (day, ref_class, count) VALUES ('2026-12-01', 'direct', 9000)"),
+      db.prepare("INSERT INTO referrer_daily (day, ref_class, count) VALUES ('2026-12-20', 'search', 4)"),
+      db.prepare("INSERT INTO crawler_view_daily (day, count) VALUES ('2026-12-20', 13)"),
+      db.prepare("INSERT INTO users (id, created_at, last_seen_at) VALUES ('u1', ?, ?)").bind(Math.floor(LATER.getTime() / 1000) - 3600, Math.floor(LATER.getTime() / 1000) - 60),
     ]);
-    const s = await analyticsSnapshot(db, 30, NOW);
-    expect(s.series).toHaveLength(30);
-    expect(s.series.at(-1)).toEqual({ day: "2026-10-11", anon: 7, authed: 0, total: 7 });
-    expect(s.series.find((p) => p.day === "2026-10-04")).toEqual({ day: "2026-10-04", anon: 40, authed: 5, total: 45 });
+    const s = await analyticsSnapshot(db, 30, LATER);
+    expect(s.series).toHaveLength(14); // 2026-12-07 to 2026-12-20
+    expect(s.series[0].day).toBe("2026-12-07");
+    expect(s.series.at(-1)).toEqual({ day: "2026-12-20", anon: 7, authed: 0, total: 7 });
+    expect(s.series.find((p) => p.day === "2026-12-13")).toEqual({ day: "2026-12-13", anon: 40, authed: 5, total: 45 });
     expect(s.gates).toMatchObject({ pageviews30d: 52, wau: 1 });
     expect(s.topPages).toEqual([{ pathKey: "/", count: 40 }, { pathKey: "/[type]/[id]", count: 12 }]);
     expect(s.referrers.find((r) => r.refClass === "search")?.count).toBe(4);
+    expect(s.referrers.find((r) => r.refClass === "direct")?.count).toBe(0);
     expect(s.referrers).toHaveLength(5);
-    expect(s.crawler).toMatchObject({ blockedInRange: 13, busiestDay: { day: "2026-10-11", count: 13 }, since: "2026-10-11" });
+    expect(s.crawler).toMatchObject({ blockedInRange: 13, busiestDay: { day: "2026-12-20", count: 13 }, since: "2026-12-20" });
     expect(s.crawler.sharePct).toBeCloseTo((13 / 65) * 100);
-    expect(s.excluded).toEqual({ pageviews: 9000, throughDay: "2026-08-20", inRange: false });
-    expect(s.gap).toEqual({ from: "2026-10-05", through: "2026-10-10" });
+    expect(s.excluded).toEqual({ pageviews: 9000, throughDay: "2026-12-06", inRange: true });
+    expect(s.gap).toBeNull();
     expect(s.users).toMatchObject({ total: 1, dau: 1, wau: 1, mau: 1 });
-    expect(s.users.signups.at(-1)).toEqual({ day: "2026-10-11", count: 1 });
+    expect(s.users.signups.at(-1)).toEqual({ day: "2026-12-20", count: 1 });
   });
 
   it("answers for an empty database", async () => {
