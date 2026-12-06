@@ -29,3 +29,13 @@ html,body{margin:0;padding:0;overflow:hidden;background:var(--bg)}
 .still h1{font:400 84px/1.1 var(--serif);color:var(--ink);margin:0}
 .still .scr{margin-top:90px;width:470px;height:810px;border-radius:40px 40px 0 0;overflow:hidden;border:2px solid rgba(237,231,220,.2);border-bottom:0;box-shadow:0 30px 90px rgba(0,0,0,.75)}
 .still .scr img{display:block;width:100%}
+
+/* Tablet store image (6 Dec): the same layout with a wider screen. 7 inch is 1080 x 1920 over a
+   600 dp capture (phone layout), 10 inch is the same page zoomed to 1440 x 2560 over an 800 dp
+   capture (the wide layout with the top bar, which the app switches to at 768 dp). */
+.store.tab h1{font-size:80px;padding:120px 80px 84px}
+.store.tab .scr{width:980px;border-radius:30px 30px 0 0}
+.store.t10{zoom:1.333333}
+/* The screen is as tall as its capture and sits on the bottom edge; the line is centred in the rest. */
+.store.tab h1{flex:1 0 auto;display:flex;align-items:center}
+.store.tab .scr{flex:0 1 auto;min-height:0}

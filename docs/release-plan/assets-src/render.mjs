@@ -1,6 +1,9 @@
 // Render local HTML files to PNG at an exact size with headless Edge over CDP.
 // Usage, from docs/release-plan: node assets-src/render.mjs <out.png> <width> <height> <file.html> [more groups of four]
-// Sizes: feature graphic 1024 500, store images 1080 1920, stills 1600 900, onboarding 1084 940.
+// Sizes: feature graphic 1024 500, store images 1080 1920, stills 1600 900, onboarding 1084 940,
+// tablet store images (tablet/) 1080 1920 for t7 and 1440 2560 for t10.
+// Look at what it wrote: on 6 Dec one 1440 x 2560 image came out as the caption tiled over the whole
+// picture. Its file was a quarter the size of its twin in the other language, and a second run was fine.
 // The phone captures in cap/ were taken at 412 x 892, scale 2.5, mobile user agent, from the live
 // site (calendar) and the local stack signed in as the second test account (the rest).
 import { spawn } from 'node:child_process';
