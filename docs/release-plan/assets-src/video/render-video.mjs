@@ -36,10 +36,21 @@ try {
   const ev = async (expression) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, s)).result.value;
   await ev('document.fonts.ready.then(() => 1)');
   const total = await ev('window.TOTAL'), fps = await ev('window.FPS');
+  // Now and then headless Edge hands back a picture of the bare background in tiles. It is far smaller than
+  // the frame before it, so a frame that shrinks a lot is taken again and the largest take is kept.
+  let last = 0;
   const shot = async (t, file) => {
-    await ev(`setTime(${t}).then(() => new Promise((r) => requestAnimationFrame(() => r(1))))`);
-    const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 96, clip: { x: 0, y: 0, width: w, height: h, scale: 1 } }, s);
-    fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
+    let best = null;
+    for (let i = 0; i < 4; i++) {
+      await ev(`setTime(${t}).then(() => new Promise((r) => requestAnimationFrame(() => r(1))))`);
+      const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 96, clip: { x: 0, y: 0, width: w, height: h, scale: 1 } }, s);
+      const buf = Buffer.from(r.data, 'base64');
+      if (!best || buf.length > best.length) best = buf;
+      if (best.length >= last * 0.6) break;
+      console.log('retake at', t);
+    }
+    last = best.length;
+    fs.writeFileSync(file, best);
   };
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   if (only) {

@@ -4,45 +4,56 @@
 <style>
 /* The launch video, portrait. Nothing here runs on a clock: render-video.mjs calls setTime(t) for
    every frame and takes a picture. The app footage is a phone recording (adb screenrecord),
-   cut to frames in frames/<clip>/NNNN.jpg by the command in render-video.mjs's header. */
+   cut to frames in frames/<clip>/NNNN.jpg by the command in render-video.mjs's header.
+   The brand never leaves: big in the middle on the first and last card, small at the top in between.
+   A line is ONE element: it comes in big in the middle, then moves up and shrinks as the phone comes in. */
 .v{position:relative;width:1080px;height:1920px;overflow:hidden;background:linear-gradient(180deg,#221d18,#0d0b09)}
 .v>*{position:absolute}
-.big{left:70px;right:70px;top:0;height:1920px;display:flex;align-items:center;justify-content:center;text-align:center;font:400 112px/1.1 var(--serif);color:var(--ink)}
-.big span,.small span,.slogan span{display:inline-block;white-space:pre}
-.small{left:60px;right:60px;top:0;height:372px;display:flex;align-items:center;justify-content:center;text-align:center;font:400 74px/1.12 var(--serif);color:var(--ink)}
-.phone{left:160px;top:372px;width:760px;height:1506px;border-radius:52px;overflow:hidden;border:3px solid rgba(237,231,220,.22);box-shadow:0 40px 110px rgba(0,0,0,.8);background:#0d0b09}
+.row{left:0;right:0;display:flex;justify-content:center;align-items:center}
+.brandrow{top:820px;height:180px;transform-origin:50% 50%}
+.brandrow .brand{font-size:150px;gap:34px}
+.brandrow .brand svg{width:132px;height:132px}
+.icons{top:650px;height:90px;gap:58px}
+.icons svg{width:86px;height:86px;fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.slogan{top:1040px;height:90px;font:400 78px/1.1 var(--serif);color:var(--ink)}
+.url{top:1190px;height:50px;font:400 40px/1 "Space Mono",ui-monospace,monospace;letter-spacing:.06em;color:var(--gold)}
+.line{left:70px;right:70px;top:0;height:1920px;display:flex;align-items:center;justify-content:center;text-align:center;font:400 112px/1.1 var(--serif);color:var(--ink);transform-origin:50% 50%}
+.line span,.slogan span{display:inline-block;white-space:pre}
+.phone{left:190px;top:500px;width:700px;height:1387px;border-radius:48px;overflow:hidden;border:3px solid rgba(237,231,220,.22);box-shadow:0 40px 110px rgba(0,0,0,.8);background:#0d0b09}
 .phone img{display:block;width:100%;height:100%}
 .ring{width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:6px solid var(--gold);background:rgba(200,162,75,.25)}
-.card{left:0;right:0;top:0;height:1920px;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.card .brand{font-size:150px;gap:34px}
-.card .brand svg{width:132px;height:132px}
-.slogan{margin-top:54px;font:400 78px/1.1 var(--serif);color:var(--gold)}
-.url{margin-top:70px;font:400 40px/1 "Space Mono",ui-monospace,monospace;letter-spacing:.06em;color:rgba(237,231,220,.6)}
 @font-face{font-family:"Space Mono";src:url("../../fonts/mono.ttf")}
 </style></head>
 <body>
 <div class="v" id="v">
-  <div class="card" id="card">
-    <div class="brand" id="brand"><svg viewBox="0 0 26 26"><rect x="0" y="5" width="18" height="20" rx="4" fill="#a78bfa" transform="rotate(-9 9 15)"/><rect x="7" y="2" width="18" height="20" rx="4" fill="#C8A24B" stroke="#1a1612" stroke-width="1"/></svg><b>Fandex</b></div>
-    <div class="slogan" id="slogan"></div>
-    <div class="url" id="url">fandex.org</div>
+  <div class="row icons" id="icons">
+    <svg viewBox="0 0 24 24"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="m6.18 5.276 3.1 3.899"/><path d="m12.296 3.464 3.02 3.956"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    <svg viewBox="0 0 24 24"><path d="m17 2-5 5-5-5"/><rect width="20" height="15" x="2" y="7" rx="2"/></svg>
+    <svg viewBox="0 0 24 24"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg>
   </div>
-  <div class="big" id="big"><div id="bigt"></div></div>
-  <div class="small" id="small"><div id="smallt"></div></div>
+  <div class="row brandrow" id="brandrow"><div class="brand"><svg viewBox="0 0 26 26"><rect x="0" y="5" width="18" height="20" rx="4" fill="#a78bfa" transform="rotate(-9 9 15)"/><rect x="7" y="2" width="18" height="20" rx="4" fill="#C8A24B" stroke="#1a1612" stroke-width="1"/></svg><b>Fandex</b></div></div>
+  <div class="row slogan" id="slogan"></div>
+  <div class="row url" id="url">fandex.org</div>
+  <div class="line" id="line"><div id="linet"></div></div>
   <div class="phone" id="phone"><img id="shot" alt=""></div>
   <div class="ring" id="ring"></div>
 </div>
 <script>
-// One beat: the line, then the app doing it. `from`..`to` are frame numbers of the clip (30 fps),
-// `tap` is the frame the app first reacts on (the ring lands just before it) at x, y of the 760 x 1506 screen.
+// One beat: the line, then the app doing it. `from`..`to` are frame numbers of the clip (30 fps).
+// A tap is the frame `f` the app first reacts on (the ring lands just before it) at x, y of the 760 x 1506 frame.
 const FPS = 30;
 const BEATS = [
-  { line: "Everything you're waiting for, on one calendar.", clip: 'cal', from: 14, to: 99, tap: 42, x: 162, y: 394, hold: 0.5 },
-  { line: "Know why you'll like it.", clip: 'why', from: 34, to: 182, tap: 57, x: 602, y: 750, hold: 0.3 },
-  { line: 'Films, shows, games and books in one app.', clip: 'ins', from: 34, to: 105, hold: 0.9 },
+  { line: "Everything you're waiting for, on one calendar.", clip: 'cal', from: 20, to: 192, hold: 0.7, taps: [{ f: 58, x: 380, y: 844 }, { f: 135, x: 271, y: 401 }] },
+  { line: "Know why you'll like it.", clip: 'why', from: 10, to: 244, hold: 1.0, taps: [{ f: 92, x: 601, y: 748 }] },
+  { line: 'Films, shows, games and books in one app.', clip: 'ins', from: 14, to: 230, hold: 0.8, taps: [{ f: 38, x: 247, y: 619 }, { f: 102, x: 619, y: 894 }] },
 ];
 const SLOGAN = "Know what's next.";
-const OPEN = 2.2, LINE = 1.25, MOVE = 0.45, ENTER = 0.6, EXIT = 0.4, END = 3.2;
+// OPEN: the first card. DOCK: the brand's way to the top. LINE: the line alone. MOVE: its way up. END: the last card.
+const OPEN = 3.3, DOCK = 0.55, LINE = 1.15, MOVE = 0.55, ENTER = 0.6, EXIT = 0.4, END = 4.0;
+// Where things sit: the phone, the small brand, the small line.
+const PH = { x: 190, y: 500, w: 700 }, K = PH.w / 760;
+const BRAND_SMALL = 0.38, BRAND_UP = 910 - 92, LINE_Y = 318, LINE_H = 290, LINE_W = 960;
 // The timeline, worked out once.
 let t0 = OPEN;
 for (const b of BEATS) { b.t = t0; b.play = b.t + LINE + MOVE + 0.25; b.dur = (b.to - b.from) / FPS; b.out = b.play + b.dur + b.hold; t0 = b.out + EXIT; }
@@ -57,48 +68,56 @@ const words = (el, text) => { el.innerHTML = ''; return text.split(' ').map((w, 
 // Words rise in one after another, starting at `at`.
 const rise = (spans, t, at, step = 0.07, len = 0.45) => spans.forEach((s, i) => { const p = out3((t - at - i * step) / len); s.style.opacity = p; s.style.transform = `translateY(${(1 - p) * 46}px)`; });
 const sloganSpans = words($('slogan'), SLOGAN);
-let shown = null, bigSpans = [], smallSpans = [];
+const iconEls = [...$('icons').children];
+let shown = null, lineSpans = [], lineScale = 0.6;
 
 window.setTime = async (t) => {
-  // Opening and closing card.
-  const opening = t < OPEN, closing = t >= END_AT;
-  const card = $('card');
-  if (opening || closing) {
-    const lt = opening ? t : t - END_AT;
-    const fade = opening ? 1 - clamp((t - (OPEN - 0.3)) / 0.3) : 1;
-    card.style.opacity = fade;
-    const p = out3((lt - 0.1) / 0.6);
-    $('brand').style.opacity = p; $('brand').style.transform = `scale(${0.86 + 0.14 * p})`;
-    rise(sloganSpans, lt, 0.65);
-    $('url').style.opacity = closing ? clamp((lt - 1.4) / 0.5) : 0;
-  } else card.style.opacity = 0;
+  // The card: brand, slogan, the four icons one by one, the address. First and last.
+  const closing = t >= END_AT;
+  const lt = closing ? t - END_AT : t;
+  // `dock` is 0 with the brand big in the middle, 1 with it small at the top.
+  const dock = closing ? 1 - io(lt / DOCK) : io((t - OPEN) / DOCK);
+  const cardT = closing ? lt - DOCK + 0.1 : lt;          // the card's own clock
+  const fade = closing ? 1 : 1 - clamp((t - (OPEN - 0.25)) / 0.3);
+  const br = $('brandrow');
+  const bin = closing ? 1 : out3((t - 0.1) / 0.6);
+  br.style.opacity = bin;
+  br.style.transform = `translateY(${-BRAND_UP * dock}px) scale(${(1 - (1 - BRAND_SMALL) * dock) * (0.86 + 0.14 * bin)})`;
+  $('slogan').style.opacity = fade; rise(sloganSpans, cardT, 0.6);
+  iconEls.forEach((el, i) => { const p = out3((cardT - 1.15 - i * 0.2) / 0.45); el.style.opacity = p * fade; el.style.transform = `translateY(${(1 - p) * 30}px) scale(${0.8 + 0.2 * p})`; });
+  const up = out3((cardT - 2.1) / 0.5);
+  $('url').style.opacity = up * fade; $('url').style.transform = `translateY(${(1 - up) * 24}px)`;
 
   const b = BEATS.find((b) => t >= b.t && t < b.out + EXIT);
-  const big = $('big'), small = $('small'), phone = $('phone'), ring = $('ring');
-  if (!b) { big.style.opacity = small.style.opacity = phone.style.opacity = ring.style.opacity = 0; return; }
-  if (shown !== b) { shown = b; bigSpans = words($('bigt'), b.line); smallSpans = words($('smallt'), b.line); }
-  const lt = t - b.t, exit = clamp((t - b.out) / EXIT);
-  // The line, big, then it hands over to the small one on top.
-  const hand = io((lt - LINE) / MOVE);
-  rise(bigSpans, lt, 0.05);
-  big.style.opacity = 1 - hand; big.style.transform = `translateY(${-hand * 260}px) scale(${1 - 0.22 * hand})`;
-  small.style.opacity = hand * (1 - exit); small.style.transform = `translateY(${(1 - hand) * 120}px)`;
-  smallSpans.forEach((s) => { s.style.opacity = 1; s.style.transform = 'none'; });
-  // The phone comes up from below and leaves the same way.
-  const enter = out3((lt - LINE - 0.1) / ENTER);
-  phone.style.opacity = lt > LINE ? 1 : 0;
+  const line = $('line'), phone = $('phone'), ring = $('ring');
+  if (!b) { line.style.opacity = phone.style.opacity = ring.style.opacity = 0; return; }
+  if (shown !== b) {
+    shown = b; lineSpans = words($('linet'), b.line);
+    const el = $('linet'); lineScale = Math.min(0.72, LINE_H / el.offsetHeight, LINE_W / el.offsetWidth);
+  }
+  const bt = t - b.t, exit = clamp((t - b.out) / EXIT);
+  // The line: big in the middle, then the same words move up and shrink to sit above the phone.
+  const move = io((bt - LINE) / MOVE);
+  rise(lineSpans, bt, 0.1);
+  line.style.opacity = 1 - exit;
+  line.style.transform = `translateY(${-(960 - LINE_Y) * move}px) scale(${1 - (1 - lineScale) * move})`;
+  // The phone comes up from below as the line moves, and leaves the same way.
+  const enter = out3((bt - LINE) / ENTER);
+  phone.style.opacity = bt > LINE ? 1 : 0;
   phone.style.transform = `translateY(${(1 - enter) * 1700 + io(exit) * 1700}px)`;
   // The footage.
   const f = Math.max(b.from, Math.min(b.to, b.from + Math.round((t - b.play) * FPS)));
   const src = `frames/${b.clip}/${String(f).padStart(4, '0')}.jpg`;
   const img = $('shot');
   if (img.dataset.src !== src) { img.dataset.src = src; img.src = src; await img.decode().catch(() => {}); }
-  // The tap.
-  if (b.tap) {
-    const tapAt = b.play + (b.tap - 5 - b.from) / FPS, p = (t - tapAt) / 0.5;
-    ring.style.left = 160 + b.x + 'px'; ring.style.top = 372 + b.y + 'px';
-    ring.style.opacity = p >= 0 && p <= 1 ? 1 - p * p : 0; ring.style.transform = `scale(${0.5 + 0.9 * out3(p)})`;
-  } else ring.style.opacity = 0;
+  // The taps.
+  ring.style.opacity = 0;
+  for (const tap of b.taps ?? []) {
+    const p = (t - (b.play + (tap.f - 5 - b.from) / FPS)) / 0.5;
+    if (p < 0 || p > 1) continue;
+    ring.style.left = PH.x + tap.x * K + 'px'; ring.style.top = PH.y + tap.y * K + 'px';
+    ring.style.opacity = 1 - p * p; ring.style.transform = `scale(${0.5 + 0.9 * out3(p)})`;
+  }
 };
 setTime(0);
 </script>
