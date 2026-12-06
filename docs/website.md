@@ -174,7 +174,7 @@ refresh replaces the refresh token, so two copies means one stops working.
 - **The Content-Security-Policy is ENFORCED since 2026-10-24** (report-only from 2026-10-23).
   `_headers` sends one `Content-Security-Policy`, built by `contentSecurityPolicy` in
   `mobile/web/buildChecks.mjs`, which lists why each source is there. The build's inline scripts
-  (the pageview beacon, the item page's boot check, the imprint's address) are allowed by their
+  (the item page's boot check, the imprint's address) are allowed by their
   sha256, computed by the build from the exact text it writes, so editing one needs no change
   here. It has no `report-uri`: a violation shows only in a browser's console. Checked before the
   switch: locally enforced on 2026-10-23 (an item page with its trailer, the imprint, `/discover`
