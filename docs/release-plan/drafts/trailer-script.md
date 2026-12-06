@@ -43,6 +43,10 @@ His own wording, from the takes picked out of his first recording. The times are
 
 **First cut (2026-12-06):** `assets/video/fandex-trailer-sound.mp4`, 56 s, drawn by `assets-src/video/trailer.html`. Every scene and every item in it carries the second it appears at, taken from the table above, so a new voice take means new numbers in that file and one render. The voice lines also run as a caption along the bottom (`CAPTIONS` in the page turns it off). The music is the store video's track at gain 0.13, well under the voice. The film holds his voice, so it is not in git; the page is.
 
+**Second cut (2026-12-06), on his notes:** the app's own UI is redrawn from its components (poster cards, the month view, the Insights chart stacked by media type with its star labels, the seal, the Why sheet), with real and famous titles. Frames 4 and 5 are one sequence: The Fellowship of the Ring (rated 9) and Elden Ring (rated 10) give up their facets, each facet takes your average for it, A Game of Thrones appears at your usual 64, and the facets it shares fly into its score: Fantasy +6, Epic +5, George R. R. Martin +4, Adventure +3, so 82. The camera goes into the seal, which opens into the Why sheet with the book's other reasons (dark +2, tense +1, sad -1, so 84), and the mood rows stay lit for "the right thing for tonight". Every facet is the catalog's own for that title, checked against `api.fandex.org/v1/items/...` (George R. R. Martin is a writer of Elden Ring). **The ratings, averages and points are an example, not a run of the score.** The calendar is December 2026 with that month's real releases.
+
+**The voice now disagrees with the picture in line 4:** it says "because of the films you love", the picture shows a film and a game. He said the line would change. Posters are real artwork: they sit in `footage/posters/` and are not in git.
+
 Line 7 is his: he put three examples back into the voice, so frame 7's lists follow his words (settings, directors you watch the most, franchises). Other wordings he tried for line 5: "right for you", "the right thing for right now", "the right thing for this moment".
 
 ## The draft he recorded from
