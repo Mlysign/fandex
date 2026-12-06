@@ -25,7 +25,25 @@ His note on the second draft: too many lists. It listed the apps, then the verbs
 
 He will reword lines as he records. These are a starting point, not a text to read off.
 
-## The script
+## As Nils recorded it (rough pass 1, 2026-12-06)
+
+His own wording, from the takes picked out of his first recording. The times are where each line starts in `footage/voice/rough-1-picked.wav` (54 s; not in git). **The animation is timed to this, not to the draft table below.**
+
+| # | Starts | He says |
+|---|---|---|
+| 1 | 0.0 s | Everything you enjoy has its own app, and none of them talk to each other. |
+| 2 | 5.5 s | Fandex puts it all in one place. |
+| 3 | 9.0 s | Rate things as you go, and it gets to know your taste. |
+| 4 | 13.4 s | So it can tell you what's next. Even a book, because of the films you love. |
+| 5 | 18.9 s | And it always shows you why, so you can tell whether it's the right thing for tonight. |
+| 6 | 24.8 s | It keeps a calendar of everything you are waiting for. |
+| 7 | 28.6 s | And it shows you your own taste. The settings you like, the directors you watch the most, and franchises you cannot resist. |
+| 8 | 37.7 s | And there is much more. Bring in what you've already rated elsewhere. Browse a discovery page made just for you. And search only what's on the services that you have. |
+| 9 | 50.8 s | Fandex. Know what's next. |
+
+Line 7 is his: he put three examples back into the voice, so frame 7's lists follow his words (settings, directors you watch the most, franchises). Other wordings he tried for line 5: "right for you", "the right thing for right now", "the right thing for this moment".
+
+## The draft he recorded from
 
 | # | Time | The voice says | On screen |
 |---|---|---|---|
