@@ -1,6 +1,6 @@
 # Feature trailer: voiceover script
 
-A second film beside the store video. The store video shows the real app, because Play asks for that. This one is the advert: drawn motion graphics in the app's look, one voice, a feature at a time. Landscape, about 54 seconds, 115 words.
+A second film beside the store video. The store video shows the real app, because Play asks for that. This one is the advert: drawn motion graphics in the app's look, one voice, a feature at a time. Landscape, about 52 seconds, 105 words. Third draft.
 
 The model is a spec ad for Letterboxd that Nils liked on 2026-12-06 ("Your Life in Film", by a motion designer, not by Letterboxd).
 
@@ -8,7 +8,7 @@ The frames are in `trailer-storyboard.png` beside this file. Its source is `asse
 
 ## What it is built on
 
-Nils's own pitch to a friend (2026-12-06), in his order. This order is the priority, and the second draft follows it:
+Nils's own pitch to a friend (2026-12-06), in his order. This order is the priority:
 
 1. It is many apps in one: you track and rate books, films, games and shows in the same place.
 2. Your ratings become a personal profile of what you like.
@@ -17,30 +17,39 @@ Nils's own pitch to a friend (2026-12-06), in his order. This order is the prior
 5. Apart from this: you keep track of everything you are waiting for.
 6. And you get insights into your habits: how you rate, your favourite settings and directors, which ones you seek out.
 
-The first draft opened on the calendar and spent a line on reminders. He turned that down: a reminder "is not a revolutionary thing that we need to mention". Reminders and the imports are out of the voice.
+Smaller things he wants touched briefly near the end, "only if it doesn't bloat the video": the import from Letterboxd, Trakt and Steam, the Discovery page with personal recommendations, and the search that filters by the platforms you own or subscribe to.
+
+## How the voice talks
+
+His note on the second draft: too many lists. It listed the apps, then the verbs, then the facets, then the facets again. So in this draft **the voice talks plainly and the picture holds the examples.** The four media are drawn, not read out. The reasons behind a recommendation are drawn, not read out. The voice reads one list in the whole film, the extras in frame 8.
+
+He will reword lines as he records. These are a starting point, not a text to read off.
 
 ## The script
 
 | # | Time | The voice says | On screen |
 |---|---|---|---|
-| 1 | 0 to 6 s | A film app. A show app. One for games, one for books. And none of them talk to each other. | Four separate app tiles, one per medium, apart |
-| 2 | 6 to 10 s | Fandex is all of them in one. | The tiles slide together into the logo; four posters on one shelf |
-| 3 | 10 to 17 s | Rate what you watch, play and read, and Fandex builds a picture of what you like. | Stars fill, and a taste profile grows out of them |
-| 4 | 17 to 26 s | Then it tells you what's next, across all of it. A book, because of the films you love. | Two rated films, a thread through what they share, a book at the end of it |
-| 5 | 26 to 35 s | Every recommendation shows its reasons: the setting, the mood, the people behind it. So you can tell whether it fits what you're in the mood for. | The seal opens into its reasons, a line at a time |
-| 6 | 35 to 40 s | Everything you're waiting for sits on one calendar. | The posters fly into a month |
-| 7 | 40 to 49 s | And you learn a few things about yourself. Your favourite settings. The directors you rate highest, and the ones you seek out. | A rating chart, then three short lists |
-| 8 | 49 to 54 s | Fandex. Know what's next. | The closing card, with fandex.org |
+| 1 | 0 to 5 s | Everything you enjoy has its own app, and none of them know about each other. | Four separate app tiles, one per medium, apart |
+| 2 | 5 to 8 s | Fandex puts it all in one place. | The tiles slide together into the logo; four posters on one shelf |
+| 3 | 8 to 13 s | Rate things as you go, and it gets to know your taste. | Stars land, and a taste profile grows out of them |
+| 4 | 13 to 21 s | So it can tell you what's next. Even a book, because of the films you love. | Two rated films, a thread through what they share, a book at the end of it |
+| 5 | 21 to 28 s | And it always shows you why, so you can tell whether it's right for tonight. | The seal opens into its reasons, a line at a time |
+| 6 | 28 to 32 s | It keeps a calendar of everything you're waiting for. | A month fills with all four media |
+| 7 | 32 to 38 s | And it shows you patterns in your own taste that you might never have noticed. | A rating chart, then three short lists |
+| 8 | 38 to 46 s | There's more. Bring in what you've already rated elsewhere, browse a Discovery page made for you, and search only what's on the services you have. | Three small cards: Import, Discovery, Search |
+| 9 | 46 to 52 s | Fandex. Know what's next. | The closing card, with fandex.org |
 
-Frame 4 is the centre of the film and gets the most time. If the film is ever cut to 15 seconds, frames 2, 4 and 8 are what stays.
+Frame 4 is the centre of the film and gets the most time. Frame 8 is the one to cut if the film runs long. If the film is ever cut to 15 seconds, frames 2, 4 and 9 are what stays.
 
 ## What every line rests on
 
-Each claim is something the app does today: four media types in one library, ratings, the Fandex Score and the recommendation label, the Why sheet, the Recommendations page, the calendar, Insights with its settings, people and "seek out" lists. Nothing says "free" and nothing names a number of titles.
+Each claim is something the app does today: four media types in one library, ratings, the Fandex Score and the recommendation label, the Why sheet, the calendar, Insights, the Trakt and Letterboxd imports and the Steam connection, the Discovery page, and the platform filter. Nothing says "free" and nothing names a number of titles.
+
+**To check before the film is drawn:** frame 8's search card shows "On services I have" and "On consoles I own". Its final wording must match what the app's search and platform setting offer.
 
 ## Open
 
-- **The voice.** Nils's own, a hired one, or a generated one. Not decided.
+- **The voice.** Nils records it himself ("I can do this when I record it", 2026-12-06).
 - **Posters.** Stand-ins with invented titles and people, so nobody's artwork or name is in an advert and the film can be in the public repo.
 - **Music.** The jazz track of the store video ("Faster Does It", CC BY 4.0), lower still under a voice.
 - **German.** A second voice track later; the pictures carry little text.
