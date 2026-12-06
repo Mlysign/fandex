@@ -85,7 +85,7 @@ This product uses TMDB and the TMDB APIs but is not endorsed, certified, or othe
 Game data comes from IGDB. Book data comes from Open Library and Hardcover.
 ```
 
-**Optional line. Use only once Steam connect ships.** It goes under "Also in Fandex". Today a new account cannot connect Steam.
+**The Steam line. In use:** Steam connect is live since 0.3.64, and the listing saved in Google Play on 2026-12-06 has this line under "Also in Fandex" (the German one under „Außerdem dabei“).
 <!-- count:en-steam -->
 ```text
 - Connect Steam to bring in the games you own and your Steam wishlist.
