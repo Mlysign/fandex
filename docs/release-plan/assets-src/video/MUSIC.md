@@ -6,11 +6,14 @@ The music is somebody else's, both tracks under **CC0 1.0** (public domain dedic
 
 | Version | Track | By | Page | Used from | Gain |
 |---|---|---|---|---|---|
-| A, `fandex-portrait-sound-a.mp4` | Synthwave 4k | The Cynic Project (cynicmusic) | https://opengameart.org/content/calm-ambient-1-synthwave-4k | 15.5 s | 1.25 |
-| B, `fandex-portrait-sound-b.mp4` | Celestial Harmony | vitalezzz | https://opengameart.org/content/celestial-harmony | 20 s | 0.8 |
+| C, `fandex-portrait-sound-c.mp4` | Dawn of the New Era | see the page | https://opengameart.org/content/dawn-of-the-new-era | 27.9 s | 0.5 |
+| D, `fandex-portrait-sound-d.mp4` | Progress | see the page (the uploader did not write it) | https://opengameart.org/content/progress | 17 s | 1.1 |
+| E, `fandex-portrait-sound-e.mp4` | Happy Moments (piano 1.4) | see the page | https://opengameart.org/content/happy-moments | 5 s | 2.0 |
 
-Celestial Harmony has a short gap near 14.8 s, so a cut must not cross it.
+Dawn of the New Era has a quiet opening and comes in full at 32.4 s. Starting it at 27.9 s puts that moment on the first phone sliding in.
 
-Neither licence asks for a credit. The Cynic Project asks for one as a courtesy on the track's page, and a line in the YouTube description costs nothing.
+Versions A and B (Synthwave 4k by The Cynic Project, Celestial Harmony by vitalezzz) were turned down on 2026-12-06 as too moody and serene. Their files are still in `footage/music/`.
+
+None of the licences asks for a credit. Where a page asks for one as a courtesy, a line in the YouTube description costs nothing.
 
 Check the licence on the track's page again before the video goes public: a page can change, and the page is the proof.

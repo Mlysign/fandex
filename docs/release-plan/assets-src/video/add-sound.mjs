@@ -11,9 +11,10 @@ const [video, json, music, start = '0', gain = '1', out] = process.argv.slice(2)
 const { total, sounds } = JSON.parse(fs.readFileSync(json, 'utf8'));
 
 // One ffmpeg source per kind of sound. Each is short and dies away by itself.
-const POP = [520, 585, 655, 735];
+// An icon gets a soft tick: one fixed, high note that is gone at once. A note that slides in pitch
+// (the first try) reads as a cartoon blip, which Nils did not want (2026-12-06).
 const source = (s) => {
-  if (s.kind === 'pop') return `aevalsrc='0.22*sin(2*PI*${POP[s.n]}*t*(1-1.2*t))*exp(-26*t)':d=0.2:s=48000`;
+  if (s.kind === 'pop') return `aevalsrc='0.07*sin(2*PI*1320*t)*exp(-48*t)+0.035*sin(2*PI*2640*t)*exp(-75*t)':d=0.14:s=48000`;
   if (s.kind === 'tap') return `aevalsrc='0.34*sin(2*PI*170*t)*exp(-55*t)+0.10*sin(2*PI*1500*t)*exp(-130*t)':d=0.14:s=48000`;
   return 'anoisesrc=color=pink:d=0.6:r=48000:a=0.5';
 };
