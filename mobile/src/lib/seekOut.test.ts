@@ -168,6 +168,35 @@ describe('the rails', () => {
     expect(rails.filter((r) => r.facet.kind === 'person')).toHaveLength(MAX_RAILS_PER_KIND);
   });
 
+  it('gives a person’s slot to the recommended franchise their rail is made of', () => {
+    // Satoshi Tajiri: four Pokémon titles. Pokémon: those four and two more. Tajiri also made one other game.
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'other'];
+    const w = world(
+      { 'person||tajiri': ['p1', 'p2', 'p3', 'p4'], 'ip||pokemon': ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'] },
+      Object.fromEntries(ids.map((id, i) => [id, 90 - i])),
+    );
+    const rails = seekRails({ facets: [facet('tajiri', 'person'), facet('pokemon', 'ip')], ...w });
+    expect(rails.map((r) => r.facet.id)).toEqual(['ip|pokemon']);
+    expect(rails[0].items.map((c) => c.id)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
+  });
+
+  it('keeps the person’s rail when their titles are not mostly one franchise, or the franchise is not recommended', () => {
+    const scores = Object.fromEntries(['p1', 'p2', 'x1', 'x2', 'x3'].map((id, i) => [id, 90 - i]));
+    const w = world({ 'person||tajiri': ['p1', 'p2', 'x1', 'x2', 'x3'], 'ip||pokemon': ['p1', 'p2'] }, scores);
+    expect(seekRails({ facets: [facet('tajiri', 'person'), facet('pokemon', 'ip')], ...w }).map((r) => r.facet.id)).toEqual(['person|tajiri']);
+    const all = world({ 'person||tajiri': ['p1', 'p2', 'x1', 'x2'], 'ip||pokemon': ['p1', 'p2', 'x1', 'x2'] }, scores);
+    expect(seekRails({ facets: [facet('tajiri', 'person')], ...all }).map((r) => r.facet.id)).toEqual(['person|tajiri']);
+  });
+
+  it('lets the person come back with what lies outside the franchise, when that is a rail', () => {
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11', 'p12', 'x1', 'x2', 'x3', 'x4'];
+    const pokemon = ids.filter((id) => id.startsWith('p'));
+    const w = world({ 'person||tajiri': ids, 'ip||pokemon': pokemon }, Object.fromEntries(ids.map((id, i) => [id, 90 - i])));
+    const rails = seekRails({ facets: [facet('tajiri', 'person'), facet('pokemon', 'ip')], ...w });
+    expect(rails.map((r) => r.facet.id)).toEqual(['ip|pokemon', 'person|tajiri']);
+    expect(rails[1].items.map((c) => c.id).sort()).toEqual(['x1', 'x2', 'x3', 'x4']);
+  });
+
   it('passes over a facet that makes no rail and takes the next of its kind in the same turn', () => {
     const w = plenty(['tag', 2], ['person', 1]);
     // The strongest tag is on three titles only: not a rail.

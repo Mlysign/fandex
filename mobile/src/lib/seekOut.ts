@@ -166,6 +166,8 @@ export const MIN_SEEK_RAIL = 4;
 export const MAX_SEEK_RAILS = 12;
 /** At most this many of them about one kind of thing, when another kind runs short of rails. */
 export const MAX_RAILS_PER_KIND = 5;
+/** A person's, studio's or tag's rail this much made of one recommended franchise becomes that franchise's rail. */
+export const FRANCHISE_COVERS = 0.75;
 /**
  * The kinds take turns, in this order: a tag, a person, a studio, a franchise,
  * then the next strongest of each. By weight alone the page was franchises to
@@ -194,6 +196,12 @@ export interface SeekRail<T, F extends RailFacet = SeekFacet> { facet: F; items:
  * best match first and each media type gets an even share, as on Home
  * (`balanceByType`), so a tag that is mostly games does not make a rail that
  * is all games. A title sits in the first rail that claims it and in no other.
+ *
+ * A person's, studio's or tag's rail that is at least `FRANCHISE_COVERS` one
+ * recommended franchise (counted over every title it could show, not the
+ * day's window) gives its slot to that franchise's rail, and comes back on its
+ * next turn with what lies outside it (since 2026-12-06: "Because you like
+ * Satoshi Tajiri" was the Pokémon rail under another name).
  */
 export function seekRails<T extends { id: string | null; type: string }, F extends RailFacet = SeekFacet>(input: {
   facets: F[];
@@ -210,6 +218,8 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
 }): SeekRail<T, F>[] {
   const day = input.day ?? dayISO();
   const taken = new Set<string>();
+  /** Every title a facet's rail was picked from on its last try, before the day's window: what it is about does not change daily. */
+  const candidatesOf = new Map<string, T[]>();
   /** The rail a facet makes of what no earlier rail took, or null when that is too little to be one. */
   const railOf = (facet: F): T[] | null => {
     const seen = new Set<string>();
@@ -233,6 +243,7 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
     // A rail short of them is topped up to its minimum with the best of the rest, and no further.
     const high = allowed.filter((r) => r.high);
     const capped = (high.length >= MIN_SEEK_RAIL ? high : [...high, ...allowed.filter((r) => !r.high).slice(0, MIN_SEEK_RAIL - high.length)]).map((r) => r.card);
+    candidatesOf.set(facet.id, capped);
     const items = balanceByType(capped, RAIL_SIZE, `seek:${facet.id}`, Math.floor(Date.parse(day) / 86_400_000)); // daily: one slot a day
     return items.length < MIN_SEEK_RAIL ? null : items;
   };
@@ -241,6 +252,34 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
   const waiting = new Map<string, F[]>(KIND_TURNS.map((k) => [k, input.facets.filter((f) => f.kind === k)]));
   const perKind = new Map<string, number>();
   const rails: SeekRail<T, F>[] = [];
+
+  // A franchise's titles, asked once each.
+  const franchiseSets = new Map<string, ReadonlySet<string>>();
+  const carriesFranchise = (franchise: F, id: string) => {
+    let set = franchiseSets.get(franchise.id);
+    if (!set) {
+      set = new Set(franchise.facetIds.flatMap((f) => input.carriers(f)));
+      franchiseSets.set(franchise.id, set);
+    }
+    return set.has(id);
+  };
+  /**
+   * The recommended franchise a rail is really about: one still waiting that
+   * carries at least FRANCHISE_COVERS of its titles. "Because you like Satoshi
+   * Tajiri" made of Pokémon titles is the Pokémon rail under another name, and
+   * since a person takes its turn before a franchise, the Pokémon rail was
+   * then left too little to be one (Nils, 2026-12-06).
+   */
+  const franchiseOf = (facet: F): F | null => {
+    if (facet.kind === 'ip' || (perKind.get('ip') ?? 0) >= MAX_RAILS_PER_KIND) return null;
+    const ids = (candidatesOf.get(facet.id) ?? []).map((c) => c.id).filter((id): id is string => !!id);
+    for (const franchise of waiting.get('ip') as F[]) {
+      const carried = ids.filter((id) => carriesFranchise(franchise, id)).length;
+      if (carried >= ids.length * FRANCHISE_COVERS) return franchise;
+    }
+    return null;
+  };
+
   for (let added = true; added && rails.length < MAX_SEEK_RAILS;) {
     added = false;
     for (const kind of KIND_TURNS) {
@@ -249,10 +288,23 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
       const queue = waiting.get(kind) as F[];
       // This kind's turn: its next facet that makes a rail. One that does not is passed over for good.
       for (let facet = queue.shift(); facet; facet = queue.shift()) {
-        const items = railOf(facet);
+        let items = railOf(facet);
         if (!items) continue;
+        // The franchise takes the slot, and the facet that found it waits for its next turn,
+        // when what is left of it (anything outside the franchise) may still make a rail.
+        const franchise = franchiseOf(facet);
+        if (franchise) {
+          const ips = waiting.get('ip') as F[];
+          ips.splice(ips.indexOf(franchise), 1);
+          const own = railOf(franchise);
+          if (own) {
+            queue.unshift(facet);
+            facet = franchise;
+            items = own;
+          }
+        }
         for (const c of items) if (c.id) taken.add(c.id);
-        perKind.set(kind, (perKind.get(kind) ?? 0) + 1);
+        perKind.set(facet.kind, (perKind.get(facet.kind) ?? 0) + 1);
         rails.push({ facet, items });
         added = true;
         break;
