@@ -139,11 +139,11 @@ svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
 
 <!-- 4 and 5, one sequence. A: two ratings give up their facets, the facets take a value, a new title appears and the
      facets it shares fly into its score. B: the camera goes into the score, which opens into every reason behind it. -->
-<section class="sc" data-in="13.2" data-out="24.55" id="s45">
+<section class="sc" data-in="13.2" data-out="33.4" id="s45">
   <div id="stA" style="left:0;top:0;width:1920px;height:1080px;transform-origin:1620px 790px">
-    <div class="eyebrow" style="left:440px;top:128px" data-at="13.8" data-fx="fade">What you like in them</div>
-    <div class="tag gold" style="left:1500px;top:56px" data-at="15.9" data-fx="fade">A book for you</div>
-    <div id="bigseal" style="left:1520px;top:690px;width:200px;height:200px" data-at="15.95" data-fx="pop" data-d="0.5"></div>
+    <div class="eyebrow" style="left:440px;top:128px" data-at="15.2" data-fx="fade">What you like in them</div>
+    <div class="tag gold" style="left:1500px;top:56px" data-at="21.5" data-fx="fade">A book for you</div>
+    <div id="bigseal" style="left:1520px;top:690px;width:200px;height:200px" data-at="22.1" data-fx="pop" data-d="0.5"></div>
     <div class="meta" id="usual" style="left:1520px;top:906px;width:200px;text-align:center">your usual 64</div>
   </div>
   <div id="stB" style="left:0;top:0;width:1920px;height:1080px;transform-origin:1620px 790px">
@@ -214,7 +214,10 @@ svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
 <div class="cap" id="cap"></div>
 </div>
 <script>
-const FPS = 30, TOTAL = 56;
+const FPS = 30, TOTAL = 65;
+// The score sequence (scenes 4 and 5) was given 8.85 s more on 2026-12-06: one step after another. Every time in this
+// file outside that sequence is still the voice's original time; setTime moves it by SHIFT once the sequence is over.
+const SEQ = [13.2, 33.4], SHIFT = 8.85;
 window.FPS = FPS; window.TOTAL = TOTAL;
 // What the voice says, and when (the starts of the pieces in footage/voice/rough-1-picked.wav). Shown as a caption
 // for people who watch without sound. Set CAPTIONS to false to leave it out.
@@ -222,12 +225,12 @@ const CAPTIONS = true;
 const CAPS = [
   [0, 'Everything you enjoy has its own app,'], [2.6, 'and none of them talk to each other.'],
   [5.46, 'Fandex puts it all in one place.'], [9.03, 'Rate things as you go, and it gets to know your taste.'],
-  [13.38, 'So it can tell you what’s next.'], [15.41, 'Even a book, because of the films you love.'],
-  [18.86, 'And it always shows you why,'], [21.3, 'so you can tell whether it’s the right thing for tonight.'],
-  [24.78, 'It keeps a calendar of everything you are waiting for.'], [28.61, 'And it shows you your own taste.'],
-  [31.05, 'The settings you like,'], [32.54, 'the directors you watch the most,'], [34.65, 'and franchises you cannot resist.'],
-  [37.66, 'And there is much more.'], [39.44, 'Bring in what you’ve already rated elsewhere.'],
-  [42.22, 'Browse a discovery page made just for you.'], [46.4, 'And search only what’s on the services that you have.'], [50.6, ''],
+  [13.38, 'So it can tell you what’s next.'], [20.8, 'Even a book, because of the films you love.'],
+  [27.0, 'And it always shows you why,'], [29.44, 'so you can tell whether it’s the right thing for tonight.'],
+  [33.63, 'It keeps a calendar of everything you are waiting for.'], [37.46, 'And it shows you your own taste.'],
+  [39.9, 'The settings you like,'], [41.39, 'the directors you watch the most,'], [43.5, 'and franchises you cannot resist.'],
+  [46.51, 'And there is much more.'], [48.29, 'Bring in what you’ve already rated elsewhere.'],
+  [51.07, 'Browse a discovery page made just for you.'], [55.25, 'And search only what’s on the services that you have.'], [59.45, ''],
 ];
 const $ = (id) => document.getElementById(id);
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -263,7 +266,7 @@ function card(parent, { p, type, date, x, y, u, at, fx = 'rise', d = 0.5, seal, 
     `<div class="card"><div class="ps" style="background-image:url(${poster(p)})"><div class="tc">${icon(type, MEDIA[type])}<span>${type}</span></div></div>`
     + `<div class="bd">${date}${seal != null ? `<div class="sl">${sealSvg(seal, seal >= 75)}</div>` : ''}</div>`
     + `<div class="bt"><div class="rb"><span class="r0">${icon('star')}Rate</span><span class="r1">${icon('star')}${rate ? rate.n : ''}</span></div><div class="bm">${icon('mark')}</div></div></div>`);
-  if (rate) RATES.push({ card: c.firstChild, r1: c.querySelector('.r1'), at: rate.at });
+  if (rate) RATES.push({ card: c.firstChild, r1: c.querySelector('.r1'), at: rate.at, seq: !!parent.closest('#s45') });
   return c;
 }
 
@@ -286,30 +289,30 @@ const LINES = [0, 1, 2].map((i) => {
 
 // Scenes 4 and 5. The film and the game, what the catalog says they are, and the book that shares it.
 const A = $('stA');
-card(A, { p: 'lotr', type: 'movie', date: 'Dec 2001', x: 120, y: 110, u: 1.05, at: 13.3, rate: { n: 9, at: 13.6 } });
-card(A, { p: 'elden', type: 'game', date: 'Feb 2022', x: 120, y: 480, u: 1.05, at: 13.45, rate: { n: 10, at: 13.75 } });
+card(A, { p: 'lotr', type: 'movie', date: 'Dec 2001', x: 120, y: 110, u: 1.05, at: 13.3, rate: { n: 9, at: 13.9 } });
+card(A, { p: 'elden', type: 'game', date: 'Feb 2022', x: 120, y: 480, u: 1.05, at: 14.3, rate: { n: 10, at: 14.9 } });
 const SRC = { film: [200, 250], game: [200, 620] }, SEAL = [1620, 790];
 // label, kind, which card it comes out of, your average for it, and the points it gives the book (null: the book has none of it).
 const TASTE = [
   ['Fantasy', 'genre', 'film', 9.5, 6], ['Epic', 'genre', 'film', 9.5, 5], ['George R. R. Martin', 'person', 'game', 10, 4],
   ['Adventure', 'genre', 'game', 9.5, 3], ['Magic', 'tag', 'film', 9.5, null], ['Dark Fantasy', 'genre', 'game', 9.5, null],
 ].map(([label, kind, from, avg, pts], i) => {
-  const x = 440, y = 190 + i * 104, out = 13.95 + i * 0.2;
+  const x = 440, y = 190 + i * 104, out = 15.5 + i * 0.5, fillAt = 18.8 + i * 0.35;
   const row = el('trow', `left:${x}px;top:${y}px;width:900px;height:70px`, A);
   const chip = el(`chip k-${kind}`, 'left:0;top:0', row, {}, label);
   const bar = el('bar', 'left:500px;top:28px;width:240px', row), fill = el('fill', `left:500px;top:28px;width:${24 * avg}px;background:${KIND[kind]}`, row);
   const val = el('val', 'left:764px;top:20px', row, {}, '');
   const fly = pts == null ? null : el(`chip k-${kind}`, `left:${x}px;top:${y}px`, A, {}, label);
   const plus = pts == null ? null : el('plus', 'left:1750px;top:760px', A, {}, '+' + pts);
-  return { row, chip, bar, fill, val, fly, plus, x, y, src: SRC[from], out, avg, pts };
+  return { row, chip, bar, fill, val, fly, plus, x, y, src: SRC[from], out, fillAt, avg, pts };
 });
-let n = 0; for (const r of TASTE) if (r.pts != null) { r.land = 16.4 + n * 0.55; n++; }
-card(A, { p: 'got', type: 'book', date: 'Aug 1996', x: 1500, y: 130, u: 1.6, at: 15.45, d: 0.7 });
+let n = 0; for (const r of TASTE) if (r.pts != null) { r.land = 23.9 + n * 0.8; n++; }
+card(A, { p: 'got', type: 'book', date: 'Aug 1996', x: 1500, y: 130, u: 1.6, at: 20.9, d: 0.7 });
 // The Why sheet (ScoreSeal.tsx, WhySheet): a ring with one slice per reason, and a row per reason.
 const WHY = [
-  ['Fantasy', 'genre', 'Genre', '9.5 avg · 2 titles', 6, 19.5], ['Epic', 'genre', 'Genre', '9.5 avg · 2 titles', 5, 19.7],
-  ['George R. R. Martin', 'person', 'Creator', '10.0 avg · 1 title', 4, 19.9], ['Adventure', 'genre', 'Genre', '9.5 avg · 2 titles', 3, 20.1],
-  ['dark', 'tag', 'Mood', '8.6 avg · 5 titles', 2, 20.6], ['tense', 'tag', 'Mood', '8.2 avg · 4 titles', 1, 21.0], ['sad', 'tag', 'Mood', '6.9 avg · 3 titles', -1, 21.4],
+  ['Fantasy', 'genre', 'Genre', '9.5 avg · 2 titles', 6, 27.9], ['Epic', 'genre', 'Genre', '9.5 avg · 2 titles', 5, 28.4],
+  ['George R. R. Martin', 'person', 'Creator', '10.0 avg · 1 title', 4, 28.9], ['Adventure', 'genre', 'Genre', '9.5 avg · 2 titles', 3, 29.4],
+  ['dark', 'tag', 'Mood', '8.6 avg · 5 titles', 2, 30.2], ['tense', 'tag', 'Mood', '8.2 avg · 4 titles', 1, 30.8], ['sad', 'tag', 'Mood', '6.9 avg · 3 titles', -1, 31.4],
 ];
 const C = 2 * Math.PI * 46, SUM = WHY.reduce((s, r) => s + Math.abs(r[4]), 0);
 let acc = 0;
@@ -352,8 +355,8 @@ for (const t of document.querySelectorAll('.tile')) t.style.backgroundImage = `u
 $('ico').innerHTML = ['movie', 'show', 'game', 'book'].map((k, i) => icon(k).replace('<svg', `<svg data-at="${51.5 + i * 0.15}" data-fx="rise"`)).join('');
 const SLOGAN = 'Know what’s next.'.split(' ').map((w, i, a) => { const s = document.createElement('span'); s.textContent = w + (i < a.length - 1 ? ' ' : ''); $('slogan').appendChild(s); return s; });
 
-const SCENES = [...document.querySelectorAll('.sc')].map((e) => ({ el: e, in: +e.dataset.in, out: +e.dataset.out }));
-const ITEMS = [...document.querySelectorAll('[data-at]')].map((e) => ({ el: e, at: +e.dataset.at, fx: e.dataset.fx || 'rise', d: +(e.dataset.d || 0.5) })).concat(CELLS);
+const SCENES = [...document.querySelectorAll('.sc')].map((e) => ({ el: e, in: +e.dataset.in, out: +e.dataset.out, seq: e.id === 's45' }));
+const ITEMS = [...document.querySelectorAll('[data-at]')].map((e) => ({ el: e, at: +e.dataset.at, fx: e.dataset.fx || 'rise', d: +(e.dataset.d || 0.5), seq: !!e.closest('#s45') })).concat(CELLS);
 const CARDS = [[$('c1'), 39.44, 42.22], [$('c2'), 42.22, 46.4], [$('c3'), 46.4, 50.6]];
 // Every poster is loaded before the first frame is taken.
 const READY = Promise.all([...new Set([...document.querySelectorAll('[style*="footage/posters"]')].map((e) => e.style.backgroundImage.slice(5, -2)))].map((src) => new Promise((ok) => { const im = new Image(); im.onload = im.onerror = ok; im.src = src; })).concat(document.fonts.ready));
@@ -368,11 +371,13 @@ function appear(e, fx, x) {
   else if (fx === 'growy') { e.style.opacity = x > 0 ? .88 : 0; e.style.transform = `scaleY(${out3(x)})`; }
 }
 
-window.setTime = async (t) => {
+window.setTime = async (T) => {
   await READY;
-  for (const s of SCENES) s.el.style.opacity = clamp((t - s.in) / 0.3) * (1 - clamp((t - s.out) / 0.25));
-  for (const it of ITEMS) appear(it.el, it.fx, (t - it.at) / it.d);
-  for (const r of RATES) { r.card.classList.toggle('rated', t >= r.at); r.r1.style.transform = `scale(${0.6 + 0.4 * back((t - r.at) / 0.4)})`; }
+  // T is the film's time. t is the voice's original time, for everything outside the score sequence.
+  const t = T <= 13.5 ? T : T >= SEQ[1] ? T - SHIFT : 13.5, clock = (x) => (x.seq ? T : t);
+  for (const s of SCENES) s.el.style.opacity = clamp((clock(s) - s.in) / 0.3) * (1 - clamp((clock(s) - s.out) / 0.25));
+  for (const it of ITEMS) appear(it.el, it.fx, (clock(it) - it.at) / it.d);
+  for (const r of RATES) { r.card.classList.toggle('rated', clock(r) >= r.at); r.r1.style.transform = `scale(${0.6 + 0.4 * back((clock(r) - r.at) / 0.4)})`; }
   // Scene 1: the tiles land, the lines reach and break, then everything is pulled into the middle (where the logo appears).
   const pull = io((t - 5.3) / 0.6);
   for (const k of TILES) {
@@ -386,38 +391,38 @@ window.setTime = async (t) => {
     l.line.style.opacity = (t > l.grow ? 1 - 0.7 * cut : 0) * (1 - pull);
     l.x.style.opacity = clamp((t - l.cut) * 4) * (1 - pull); l.x.style.transform = `scale(${0.5 + 0.5 * back((t - l.cut) / 0.35)})`;
   }
-  // Scenes 4 and 5, part A. Each facet leaves its card for a row, its bar fills to your average for it,
-  // then the ones the book shares fly on into the book's score, which climbs with each.
+  // Scenes 4 and 5, part A. One step after another: each facet leaves its card for a row; when all are out, each bar
+  // fills to your average for it; the book appears; then the facets it shares fly, one at a time, into its score.
   let score = 64;
   for (const r of TASTE) {
-    const p = out3((t - r.out) / 0.6), dim = r.pts == null ? 1 - 0.65 * clamp((t - 16.1) / 0.4) : 1;
-    r.chip.style.opacity = clamp((t - r.out) * 5) * dim;
+    const p = out3((T - r.out) / 0.6), dim = r.pts == null ? 1 - 0.65 * clamp((T - 22.9) / 0.5) : 1;
+    r.chip.style.opacity = clamp((T - r.out) * 5) * dim;
     r.chip.style.transform = `translate(${(r.src[0] - r.x) * (1 - p)}px,${(r.src[1] - r.y) * (1 - p)}px) scale(${0.5 + 0.5 * p})`;
-    const g = out3((t - r.out - 0.55) / 0.6);
-    r.bar.style.opacity = clamp((t - r.out - 0.5) * 4) * dim; r.fill.style.opacity = r.bar.style.opacity; r.fill.style.transform = `scaleX(${g})`;
+    const g = out3((T - r.fillAt) / 0.7);
+    r.bar.style.opacity = clamp((T - r.fillAt + 0.25) * 4) * dim; r.fill.style.opacity = r.bar.style.opacity; r.fill.style.transform = `scaleX(${g})`;
     r.val.style.opacity = r.bar.style.opacity; r.val.textContent = (r.avg * g).toFixed(1) + ' avg';
     if (r.fly) {
-      const f = io((t - (r.land - 0.55)) / 0.55), gone = clamp((t - r.land) / 0.12);
+      const f = io((T - (r.land - 0.7)) / 0.7), gone = clamp((T - r.land) / 0.12);
       r.fly.style.opacity = (f > 0 ? 1 : 0) * (1 - gone);
       r.fly.style.transform = `translate(${(SEAL[0] - 70 - r.x) * f}px,${(SEAL[1] - 34 - r.y) * f}px) scale(${1 - 0.45 * f})`;
-      const a = (t - r.land) / 0.55;
+      const a = (T - r.land) / 0.75;
       r.plus.style.opacity = a > 0 ? 1 - clamp((a - 0.45) / 0.55) : 0; r.plus.style.transform = `translateY(${-70 * out3(a)}px)`;
-      if (t >= r.land) score += r.pts;
+      if (T >= r.land) score += r.pts;
     }
   }
-  const landed = TASTE.filter((r) => r.land && t >= r.land).map((r) => (t - r.land) / 0.35), bump = landed.length ? Math.sin(clamp(landed[landed.length - 1]) * Math.PI) : 0;
+  const landed = TASTE.filter((r) => r.land && T >= r.land).map((r) => (T - r.land) / 0.35), bump = landed.length ? Math.sin(clamp(landed[landed.length - 1]) * Math.PI) : 0;
   $('bigseal').innerHTML = sealSvg(score, score >= 75);
-  if (t > 16.45) $('bigseal').style.transform = `scale(${1 + 0.12 * bump})`;
-  $('usual').style.opacity = clamp((t - 16.0) / 0.3) * (1 - clamp((t - 16.9) / 0.4));
+  if (T > 23.9) $('bigseal').style.transform = `scale(${1 + 0.12 * bump})`;
+  $('usual').style.opacity = clamp((T - 22.3) / 0.3) * (1 - clamp((T - 24.4) / 0.4));
   // Part B: into the seal. The first stage grows past the camera, the Why sheet grows out of the same point.
-  const zin = io((t - 18.7) / 0.7), zout = io((t - 18.9) / 0.7);
-  A.style.transform = `scale(${1 + 5 * zin})`; A.style.opacity = 1 - clamp((t - 18.75) / 0.45);
-  $('stB').style.transform = `scale(${0.25 + 0.75 * zout})`; $('stB').style.opacity = clamp((t - 18.95) / 0.45);
-  let total = 64; const mood = clamp((t - 21.9) / 0.4);
+  const zin = io((T - 26.9) / 0.7), zout = io((T - 27.1) / 0.7);
+  A.style.transform = `scale(${1 + 5 * zin})`; A.style.opacity = 1 - clamp((T - 26.95) / 0.45);
+  $('stB').style.transform = `scale(${0.25 + 0.75 * zout})`; $('stB').style.opacity = clamp((T - 27.15) / 0.45);
+  let total = 64; const mood = clamp((T - 32.0) / 0.4);
   for (const r of ROWS) {
-    r.slice.style.opacity = clamp((t - r.at) / 0.35);
-    if (t >= r.at + 0.2) total += r.pts;
-    if (t >= r.at + 0.45) r.row.style.opacity = r.mood ? 1 : 1 - 0.5 * mood;
+    r.slice.style.opacity = clamp((T - r.at) / 0.35);
+    if (T >= r.at + 0.2) total += r.pts;
+    if (T >= r.at + 0.45) r.row.style.opacity = r.mood ? 1 : 1 - 0.5 * mood;
   }
   $('rn').textContent = Math.max(total, 82);
   // Scene 6: the eighteenth is picked, and its two films drop in beside the month.
@@ -430,7 +435,7 @@ window.setTime = async (t) => {
   // The small brand in the corner, between the first card and the last, and the caption.
   $('corner').style.opacity = clamp((t - 9.0) / 0.4) * (1 - clamp((t - 50.4) / 0.3));
   let cap = '', since = 0;
-  for (const [at, text] of CAPS) if (t >= at) { cap = text; since = t - at; }
+  for (const [at, text] of CAPS) if (T >= at) { cap = text; since = T - at; }
   $('cap').textContent = CAPTIONS ? cap : ''; $('cap').style.opacity = clamp(since / 0.2);
 };
 setTime(0);
