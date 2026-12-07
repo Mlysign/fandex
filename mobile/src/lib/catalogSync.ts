@@ -60,6 +60,22 @@ export async function lastSyncedAt(db: SQLiteDatabase): Promise<number | null> {
   return raw ? Number(raw) : null;
 }
 
+/**
+ * Whether any of the account's rows names a title the copy does not hold. Only
+ * an item row puts a title in the pool (the Worker's promotion), so only those
+ * are asked about. True on a failed read: a wasted check beats a missing title.
+ */
+export async function rowsNameTitlesNotHeld(db: SQLiteDatabase): Promise<boolean> {
+  try {
+    const row = await db.getFirstAsync<{ n: number }>(
+      'SELECT 1 AS n FROM item_state s WHERE NOT EXISTS (SELECT 1 FROM catalog c WHERE c.id = s.media_item_id) LIMIT 1',
+    );
+    return !!row;
+  } catch {
+    return true;
+  }
+}
+
 /** Forget everything and start again from zero on the next sync. */
 export async function resetCatalog(db: SQLiteDatabase): Promise<void> {
   await inTransaction(db, async () => {

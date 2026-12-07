@@ -355,6 +355,10 @@ export interface ScoreSummaryMedium {
 /** `GET /v1/admin/score`: every user's report summed, per medium and in all. */
 export interface ScoreSummary { version: number; binFrom: number; media: ScoreSummaryMedium[]; all: ScoreSummaryMedium }
 
+/** State writes this device has sent since the app started. `stateSync.ts` reuses a check of the account's rows only while this has not moved. */
+let stateWritesSent = 0;
+export const stateWritesSentSoFar = (): number => stateWritesSent;
+
 export const api = {
   health: () => request<Health>('/v1/health'),
 
@@ -510,7 +514,11 @@ export const api = {
    * Explicit upserts and explicit deletes, at most 2,000 rows. The Worker never
    * infers a delete, so what is sent here is the whole of what changes.
    */
-  writeState: (write: StateWrite) => request<StateWriteResult>('/v1/me/state', json('PUT', write)),
+  writeState: (write: StateWrite) => {
+    // Counted before it is sent: once it may have landed, a check made before it is out of date.
+    stateWritesSent++;
+    return request<StateWriteResult>('/v1/me/state', json('PUT', write));
+  },
 
   /** The Steam library and wishlist of the signed-in account, read by the Worker with its key (lib/steamSync.ts). */
   steamLibrary: () => request<SteamLibrary>('/v1/me/steam'),

@@ -589,7 +589,7 @@ export async function syncTrakt(
   const accessToken = await traktAccessToken();
   // The comparison is against the Worker's rows, so the device's copy of them
   // has to be current first.
-  const rowsPulled = (await syncState(db, false, opts.stillCurrent)).changed;
+  const rowsPulled = (await syncState(db, false, opts.stillCurrent, { reuseRecentCheck: true })).changed;
 
   // Trakt's own "when did anything last change". The full pull is seven lists
   // read to their last page, the episode history included, and on most runs

@@ -12,9 +12,10 @@ const worker = vi.hoisted(() => ({
   stateHidden: vi.fn(),
   stateFollows: vi.fn(),
 }));
-vi.mock('~/lib/api', () => ({ api: worker }));
+const writesSent = vi.hoisted(() => ({ n: 0 }));
+vi.mock('~/lib/api', () => ({ api: worker, stateWritesSentSoFar: () => writesSent.n }));
 
-const { syncState, clearState, applyLocalWrite } = await import('./stateSync');
+const { syncState, clearState, applyLocalWrite, forgetRecentCheck } = await import('./stateSync');
 
 function fakeDb() {
   let tables: Record<string, Map<string, unknown[]>> = {
@@ -84,6 +85,49 @@ function serve(items: ReturnType<typeof item>[], episodes: ReturnType<typeof epi
 
 beforeEach(() => {
   for (const fn of Object.values(worker)) fn.mockReset();
+  forgetRecentCheck();
+  writesSent.n = 0;
+});
+
+describe('a check right behind another', () => {
+  it('reuses the answer only where asked, only for ten seconds, and never across a write', async () => {
+    serve([item('a')], [], []);
+    const f = fakeDb();
+    await syncState(f.db);
+    expect(worker.stateCounts).toHaveBeenCalledTimes(1);
+
+    // The head of a Trakt or Steam run, right after the start's pull: no second request.
+    await syncState(f.db, false, undefined, { reuseRecentCheck: true });
+    expect(worker.stateCounts).toHaveBeenCalledTimes(1);
+    // A caller that did not ask for it always asks the Worker.
+    await syncState(f.db);
+    expect(worker.stateCounts).toHaveBeenCalledTimes(2);
+    // Forced: always asks.
+    await syncState(f.db, true, undefined, { reuseRecentCheck: true });
+    expect(worker.stateCounts).toHaveBeenCalledTimes(3);
+
+    // A write this device sent makes the answer out of date: the next check asks.
+    writesSent.n++;
+    await syncState(f.db, false, undefined, { reuseRecentCheck: true });
+    expect(worker.stateCounts).toHaveBeenCalledTimes(4);
+
+    // So does a write mirrored into the copy, and signing out.
+    await applyLocalWrite(f.db, { hidden: { add: ['x'] } });
+    await syncState(f.db, false, undefined, { reuseRecentCheck: true });
+    expect(worker.stateCounts).toHaveBeenCalledTimes(5);
+    await clearState(f.db);
+    await syncState(f.db, false, undefined, { reuseRecentCheck: true });
+    expect(worker.stateCounts).toHaveBeenCalledTimes(6);
+
+    // And it lasts ten seconds.
+    vi.useFakeTimers({ now: Date.now() + 11_000 });
+    try {
+      await syncState(f.db, false, undefined, { reuseRecentCheck: true });
+      expect(worker.stateCounts).toHaveBeenCalledTimes(7);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('a pull', () => {

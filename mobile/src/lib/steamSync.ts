@@ -163,7 +163,7 @@ async function localSteamRows(db: SQLiteDatabase): Promise<LocalItemRow[]> {
 export async function syncSteam(db: SQLiteDatabase, opts: { stillCurrent?: () => boolean } = {}): Promise<SteamSyncResult> {
   const current = () => { if (opts.stillCurrent && !opts.stillCurrent()) throw new StaleSync(); };
   // The comparison is against the Worker's rows, so the device's copy of them has to be current first.
-  await syncState(db, false, opts.stillCurrent);
+  await syncState(db, false, opts.stillCurrent, { reuseRecentCheck: true });
   const before = await localSteamRows(db);
   const pull = await api.steamLibrary();
   const { ids, newTitles, deferred } = await matchApps([...pull.library, ...pull.wishlist].map((g) => g.appid));

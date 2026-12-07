@@ -14,7 +14,7 @@
 // half-empty library.
 
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { api, type EpisodeStateRow, type ItemStateRow, type StateCounts, type StateWrite } from '~/lib/api';
+import { api, stateWritesSentSoFar, type EpisodeStateRow, type ItemStateRow, type StateCounts, type StateWrite } from '~/lib/api';
 import { getMeta, setMeta, inTransaction, OWN_GAINS_KEY, PULL_FIT_KEY, KEPT_RECOMMENDED_KEY, REC_TITLE_CUTS_KEY, TRAKT_PLAYS_SENT_KEY } from '~/lib/db';
 
 /**
@@ -82,8 +82,43 @@ async function allEpisodes(): Promise<EpisodeStateRow[]> {
  * transaction: a pull started for one session must not land after a sign-out
  * cleared the device, or after another account signed in. It throws StaleSync.
  */
-export async function syncState(db: SQLiteDatabase, force = false, stillCurrent?: () => boolean): Promise<StateSyncResult> {
-  const counts = await api.stateCounts();
+export async function syncState(
+  db: SQLiteDatabase,
+  force = false,
+  stillCurrent?: () => boolean,
+  opts: { reuseRecentCheck?: boolean } = {},
+): Promise<StateSyncResult> {
+  const asked = Date.now();
+  const writes = stateWritesSentSoFar();
+  const recent = opts.reuseRecentCheck && !force && lastCheck && asked - lastCheck.at < RECENT_CHECK_MS && lastCheck.writes === writes ? lastCheck.counts : null;
+  const counts = recent ?? await api.stateCounts();
+  const result = await pullIfChanged(db, counts, force, stillCurrent);
+  // Only a check that went through stands for the next caller, timed from
+  // when it was asked, never from when it landed.
+  if (!recent) lastCheck = { at: asked, writes, counts };
+  return result;
+}
+
+/**
+ * The last answer to "how many rows of each kind", for a caller that runs
+ * right behind another check. A start asked it up to three times in a second:
+ * the plain pull, then again at the head of the Trakt sync and of the Steam
+ * sync (the free plan's 100,000 requests a day, item pf-start). Reused only
+ * where a caller asks for it (`reuseRecentCheck`), only for RECENT_CHECK_MS,
+ * and dropped by any state write this device sends (`stateWritesSentSoFar`),
+ * by every local write and by signing out: `applyLocalWrite`
+ * leaves the signatures stale on purpose so the next check pulls the truth,
+ * and a reused answer would skip that pull.
+ */
+let lastCheck: { at: number; writes: number; counts: StateCounts } | null = null;
+const RECENT_CHECK_MS = 10_000;
+
+/** For tests: a fresh start's view. */
+export function forgetRecentCheck(): void {
+  lastCheck = null;
+}
+
+async function pullIfChanged(db: SQLiteDatabase, counts: StateCounts, force: boolean, stillCurrent?: () => boolean): Promise<StateSyncResult> {
   const due: Kind[] = [];
   for (const k of KINDS) if (force || (await getMeta(db, signatureKey(k))) !== signature(counts, k)) due.push(k);
   if (!due.length) {
@@ -166,6 +201,7 @@ export async function syncState(db: SQLiteDatabase, force = false, stillCurrent?
  * the account does not have.
  */
 export async function applyLocalWrite(db: SQLiteDatabase, write: StateWrite, skipped = 0): Promise<void> {
+  lastCheck = null; // the next check must ask: see lastCheck
   if (skipped > 0) return applySkippedWrite(db, write);
   const now = Math.floor(Date.now() / 1000);
   await inTransaction(db, async () => {
@@ -230,6 +266,7 @@ async function applySkippedWrite(db: SQLiteDatabase, write: StateWrite): Promise
 
 /** Signing out: the device forgets the account's rows. The Worker's copy is untouched. */
 export async function clearState(db: SQLiteDatabase): Promise<void> {
+  lastCheck = null;
   await inTransaction(db, async () => {
     await db.runAsync('DELETE FROM item_state');
     await db.runAsync('DELETE FROM episode_state');

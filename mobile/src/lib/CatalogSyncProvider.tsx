@@ -6,7 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '~/lib/api';
 import { useAuth } from '~/lib/AuthProvider';
-import { lastSyncedAt, resetCatalog, syncCatalog } from '~/lib/catalogSync';
+import { lastSyncedAt, resetCatalog, rowsNameTitlesNotHeld, syncCatalog } from '~/lib/catalogSync';
 import { catalogCount } from '~/lib/db';
 import { fillRegionalDates, pointDatesAt } from '~/lib/localDates';
 import { pointTitlesAt } from '~/lib/localTitles';
@@ -128,14 +128,16 @@ export function CatalogSyncProvider({ children }: { children: ReactNode }) {
   }, [db, run]);
 
   // Writing state for a title puts it in the pool, so a change to your rows can
-  // mean a title this device does not hold yet. One delta request finds out.
+  // mean a title this device does not hold yet. One delta request finds out,
+  // and only then: rating a title the copy already holds adds nothing to the
+  // pool, and asking anyway was a request per rating (item pf-start).
   const { rowsRevision } = useAuth();
   const seenRows = useRef(rowsRevision);
   useEffect(() => {
     if (seenRows.current === rowsRevision) return;
     seenRows.current = rowsRevision;
-    void run(false);
-  }, [rowsRevision, run]);
+    void rowsNameTitlesNotHeld(db).then((missing) => { if (missing) void run(false); });
+  }, [db, rowsRevision, run]);
 
   // Every film's date in the country you chose (lib/localDates.ts): pointed at
   // that country at once, from what this device already knows, then the films
