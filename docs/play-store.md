@@ -41,11 +41,8 @@ steps it shares with this one written out click by click, is archived at
     anonymous usage counts are built and off (docs/app.md); if they go live before the form is
     filled, the answers change. Check each answer against
     `src/lib/legal/content/en/privacy.ts`.
-  - **Two things docs/app.md says to do before the store, both keyed to the Play app signing
-    certificate**, which only exists once Play has the app: the Trakt redirect moved from
-    `fandex://` to an `https://` App Link (an `assetlinks.json` on fandex.org naming
-    `org.fandex.app`), and Google sign-in on Android (an Android OAuth client with that
-    certificate's SHA-1).
+  - **The Trakt redirect is an `https://` App Link since 0.3.82** (step 4 below). Google sign-in on
+    Android needs no Android OAuth client: it runs through the site.
   - Re-check Play's current target API level requirement against the Expo SDK the app is on
     before the first upload.
 
@@ -94,8 +91,14 @@ to terms of service.
    what `assetlinks.json` and Google's Android OAuth client name):
    SHA-256 `15:23:5E:A5:E0:40:18:35:C1:C5:9B:12:56:3D:86:4C:20:45:86:CB:A8:06:2E:BC:77:2E:29:27:CC:8C:7A:94`,
    SHA-1 `D1:ED:FD:C2:E2:E1:35:B4:AC:F6:1C:7B:7B:E1:99:A8:4F:56:6B:BF`.
-4. Mine, now unblocked: `assetlinks.json` on fandex.org, the `https://` Trakt redirect, Google
-   sign-in on Android.
+4. Done 2026-12-07 (0.3.82): `https://fandex.org/.well-known/assetlinks.json` names
+   `org.fandex.app` with the SHA-256 above; `app.json`'s `intentFilters` claims
+   `https://fandex.org/auth/trakt` with `autoVerify`; Trakt's redirect is that address, added to the
+   Trakt app beside `fandex://auth/trakt` (docs/app.md, "Signing in"). **Google sign-in on Android
+   needed nothing**: it has gone through the site with the Web client since 0.3.23, so no Android
+   OAuth client and no SHA-1 is used. ⚠️ The App Link half (the address opening the app itself) works
+   only on a Play install and is unchecked until a Play build is on a phone:
+   `adb shell pm get-app-links org.fandex.app` should say `fandex.org: verified`.
 5. Testers if the rule still applies, then production.
 
 ## The upload key

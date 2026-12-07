@@ -229,7 +229,8 @@ such name" since 2026-10-05 and resolvers remember that for 30 minutes. It does 
 
 ## Not built yet
 
-- **The KPI feed, `assetlinks.json`, a web manifest.**
+- **The KPI feed, a web manifest.** (`/.well-known/assetlinks.json` is built since 2026-12-07,
+  `build.mjs`: it lets the Play app open `https://fandex.org/auth/trakt` itself.)
 - **A Google Play badge and "Get the app" link.** They show only once `PLAY_STORE_URL` in `mobile/src/lib/launch.ts` holds the listing's address.
 - **Plain http redirects to https** because "Always Use HTTPS" is on in the Cloudflare dashboard
   (SSL/TLS, Edge Certificates, since 2026-10-11). Nothing in the repo holds that switch.

@@ -4,7 +4,7 @@ vi.mock('expo-crypto', () => ({}));
 vi.mock('~/lib/storage', () => ({ secretGet: vi.fn(), secretSet: vi.fn(), secretDelete: vi.fn() }));
 
 import { secretGet } from '~/lib/storage';
-import { activationUrl, codeFromRedirect, traktAccessToken, TraktAuthError, traktSignInMessage } from './trakt';
+import { activationUrl, codeFromRedirect, isTraktReturn, TRAKT_REDIRECT_URI, traktAccessToken, traktAppReturnUrl, TraktAuthError, traktSignInMessage } from './trakt';
 
 describe('the address Trakt sends the person back to', () => {
   it('gives up the code when the state is the one this sign-in sent', () => {
@@ -19,6 +19,32 @@ describe('the address Trakt sends the person back to', () => {
   it('has nothing to exchange when Trakt sent an error instead of a code', () => {
     expect(codeFromRedirect('fandex://auth/trakt?error=access_denied&state=s1', 's1')).toBeNull();
     expect(codeFromRedirect('fandex://auth/trakt', 's1')).toBeNull();
+  });
+
+  it('reads the code the same from the site address a Play install opens itself', () => {
+    expect(codeFromRedirect('https://fandex.org/auth/trakt?code=abc123&state=s1', 's1')).toBe('abc123');
+  });
+});
+
+describe('the two ways the answer reaches the app', () => {
+  it('knows both addresses and nothing else', () => {
+    expect(TRAKT_REDIRECT_URI).toBe('https://fandex.org/auth/trakt');
+    expect(isTraktReturn('https://fandex.org/auth/trakt?code=a&state=s')).toBe(true);
+    expect(isTraktReturn('fandex://auth/trakt?code=a&state=s')).toBe(true);
+    expect(isTraktReturn('https://fandex.org/auth/trakt-other?code=a')).toBe(false);
+    expect(isTraktReturn('https://evil.example/auth/trakt?code=a')).toBe(false);
+    expect(isTraktReturn('fandex://auth/google#id_token=x')).toBe(false);
+  });
+
+  it('has the site hand a sign-in on to the app, query and all', () => {
+    expect(traktAppReturnUrl('?code=abc&state=s1')).toBe('fandex://auth/trakt?code=abc&state=s1');
+    expect(traktAppReturnUrl('?error=access_denied&state=s1')).toBe('fandex://auth/trakt?error=access_denied&state=s1');
+  });
+
+  it('hands nothing on for a visit that carries no sign-in', () => {
+    expect(traktAppReturnUrl('')).toBeNull();
+    expect(traktAppReturnUrl('?code=abc')).toBeNull();
+    expect(traktAppReturnUrl('?state=s1')).toBeNull();
   });
 });
 

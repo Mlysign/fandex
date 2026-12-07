@@ -5,9 +5,9 @@
 //
 //   the BROWSER flow   the Android app's default. Trakt's consent page opens in
 //                      a browser tab and hands a code back to the app through
-//                      its own address (fandex://auth/trakt). One tap for
-//                      somebody already signed in to Trakt. That address has to
-//                      be listed as a redirect URI on the Trakt app.
+//                      https://fandex.org/auth/trakt (TRAKT_REDIRECT_URI). One
+//                      tap for somebody already signed in to Trakt. That address
+//                      has to be listed as a redirect URI on the Trakt app.
 //   the DEVICE flow    the fallback, and what the web build uses. The app shows
 //                      a short code, the person confirms it at trakt.tv, and
 //                      the app polls until Trakt says yes. It needs no redirect.
@@ -54,8 +54,20 @@ export type PollResult =
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-/** Where Trakt sends the person back to. Must match a redirect URI on the Trakt app exactly. */
-export const TRAKT_REDIRECT_URI = 'fandex://auth/trakt';
+/**
+ * Where Trakt sends the person back to. Must match a redirect URI on the Trakt
+ * app exactly. An https address since 0.3.82: Trakt flags a custom scheme as
+ * insecure, since any app can claim `fandex://`. On a Play install Android
+ * verifies fandex.org for this app (App Links: app.json's intentFilters, the
+ * site's /.well-known/assetlinks.json), so the address opens the app itself. On
+ * any other install the page opens in the browser and hands the answer on to
+ * TRAKT_APP_RETURN (below). The code is useless without the PKCE verifier, which
+ * never leaves this device, so the hand-on gives nothing away.
+ */
+export const TRAKT_REDIRECT_URI = 'https://fandex.org/auth/trakt';
+/** The app's own address, where the site passes Trakt's answer on to. The redirect before 0.3.82. */
+export const TRAKT_APP_RETURN = 'fandex://auth/trakt';
+const TRAKT_RETURN_PATH = '/auth/trakt';
 
 function tokensFrom(d: Record<string, unknown>): TraktTokens {
   if (typeof d.access_token !== 'string') throw new Error('Trakt approved the sign-in but sent no token.');
@@ -111,6 +123,32 @@ export function codeFromRedirect(url: string, state: string): string | null {
   if (params.get('state') !== state) return null;
   return params.get('code');
 }
+
+/** Is this address Trakt's answer, by either way it reaches the app? */
+export function isTraktReturn(url: string): boolean {
+  return url.startsWith(`${TRAKT_REDIRECT_URI}?`) || url.startsWith(`${TRAKT_APP_RETURN}?`);
+}
+
+/**
+ * The app address a return to the site is handed on to, or null when the page
+ * was opened without one. Only a sign-in has a `state`; the web build never
+ * starts the browser flow, so any `state` here is a phone's.
+ */
+export function traktAppReturnUrl(search: string): string | null {
+  const bare = search.replace(/^\?/, '');
+  const params = new URLSearchParams(bare);
+  return params.get('state') && (params.get('code') || params.get('error')) ? `${TRAKT_APP_RETURN}?${bare}` : null;
+}
+
+/**
+ * A phone's sign-in that came back to the site, handed on to the app at once,
+ * before anything else runs (as lib/discord.ts does), and kept for the page's
+ * "Open the app" button in case the browser wants a tap first.
+ */
+export const TRAKT_SITE_HANDS_ON = typeof window !== 'undefined' && window.location?.pathname === TRAKT_RETURN_PATH
+  ? traktAppReturnUrl(window.location.search)
+  : null;
+if (TRAKT_SITE_HANDS_ON) window.location.replace(TRAKT_SITE_HANDS_ON);
 
 export async function exchangeCode(code: string, verifier: string): Promise<TraktTokens> {
   const res = await fetch(`${BASE}/oauth/token`, {
@@ -232,11 +270,11 @@ const REFRESH_MARGIN_SECONDS = 300;
 
 async function refreshTokens(refreshToken: string): Promise<TraktTokens> {
   // The redirect has to be the one the tokens were issued under. A browser
-  // sign-in used the app's address; a code sign-in had none, which Trakt spells
-  // as the out-of-band URN. The device does not record which it was, so it
-  // tries the first and then the second.
+  // sign-in used the site's address (the app's own before 0.3.82); a code
+  // sign-in had none, which Trakt spells as the out-of-band URN. The device does
+  // not record which it was, so it tries them in that order.
   let status = 0;
-  for (const redirect of [TRAKT_REDIRECT_URI, 'urn:ietf:wg:oauth:2.0:oob']) {
+  for (const redirect of [TRAKT_REDIRECT_URI, TRAKT_APP_RETURN, 'urn:ietf:wg:oauth:2.0:oob']) {
     const res = await fetch(`${BASE}/oauth/token`, {
       method: 'POST',
       headers: JSON_HEADERS,

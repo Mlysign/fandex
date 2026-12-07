@@ -16,7 +16,7 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { api, ApiError, pendingMergeFrom, setSessionToken, type MergeResolution, type PendingMerge, type PrefsPatch, type Profile, type SignInResult } from '~/lib/api';
 import { deviceRegion } from '~/lib/region';
 import { DISCORD_CLIENT_ID, GOOGLE_CLIENT_ID, traktConfigured } from '~/lib/config';
@@ -30,7 +30,7 @@ import { secretDelete, secretGet, secretSet, SESSION_KEY } from '~/lib/storage';
 import { publishWidget } from '~/lib/widget';
 import {
   clearTraktTokens, codeFromRedirect, exchangeCode, loadTraktTokens, pollDeviceToken, requestDeviceCode, saveTraktTokens,
-  startBrowserSignIn, TRAKT_REDIRECT_URI, TraktAuthError, traktSignInMessage, type TraktTokens,
+  isTraktReturn, startBrowserSignIn, TRAKT_APP_RETURN, TraktAuthError, traktSignInMessage, type TraktTokens,
 } from '~/lib/trakt';
 import { clearUpNext } from '~/lib/upNext';
 import { siteStatus } from '~/lib/siteStatus';
@@ -488,11 +488,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const asked = await startBrowserSignIn();
-        const result = await WebBrowser.openAuthSessionAsync(asked.url, TRAKT_REDIRECT_URI);
+        // Trakt's answer reaches the app one of two ways (lib/trakt.ts): the site's
+        // https address itself on a Play install (App Links), or fandex:// handed on
+        // by that page anywhere else. The auth session waits for the second only,
+        // so this listener catches the first. Android resumes the app and delivers
+        // the link close together, in either order, hence the short wait.
+        let caught: string | null = null;
+        const heard = Linking.addEventListener('url', ({ url }) => { if (!caught && isTraktReturn(url)) caught = url; });
+        let returned: string | null;
+        try {
+          const result = await WebBrowser.openAuthSessionAsync(asked.url, TRAKT_APP_RETURN);
+          if (result.type !== 'success' && !caught) await new Promise((r) => setTimeout(r, 1000));
+          returned = result.type === 'success' ? result.url : caught;
+        } finally {
+          heard.remove();
+        }
         if (!alive()) return;
         // The person closed the tab. Not an error: they are back where they started.
-        if (result.type !== 'success') { setTrakt({ phase: 'idle' }); return; }
-        const code = codeFromRedirect(result.url, asked.state);
+        if (!returned) { setTrakt({ phase: 'idle' }); return; }
+        const code = codeFromRedirect(returned, asked.state);
         if (!code) {
           setTrakt({ phase: 'error', message: 'Trakt did not confirm the sign-in. Try again, or use a code instead.' });
           return;

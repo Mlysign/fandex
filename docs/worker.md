@@ -654,7 +654,6 @@ What it showed a real restore still needs:
 
 ## Not built yet
 
-- **App Links** (`assetlinks.json`, needed once Play holds the app). The pageview beacon is built (`POST /v1/t/pv`, above).
 - **Dropping stale rows.** A `browsed = 1` row nobody acted on should be dropped, not refreshed,
   once it is 150 days old. The first such row is due in March 2027. Needs the same schema-derived
   "is anything pointing at this" check erasure uses, before anything deletes. ⚠️ Two costs to

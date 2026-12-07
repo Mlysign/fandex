@@ -269,6 +269,21 @@ if (screenshots.length) {
   for (const f of screenshots) fs.copyFileSync(path.join(SHOTS_DIR, f), path.join(STAGE, 'press-kit', 'screenshots', f));
 }
 
+// Android's proof that fandex.org and the Play app belong together (App Links). With it, a
+// verified install opens https://fandex.org/auth/trakt itself instead of the browser
+// (app.json's intentFilters, docs/app.md). The fingerprint is Play's app signing certificate,
+// read in Play Console (docs/play-store.md); a sideloaded debug build is not named and so never
+// verifies: its Trakt return goes through the page's hand-on to fandex://.
+fs.mkdirSync(path.join(STAGE, '.well-known'), { recursive: true });
+fs.writeFileSync(path.join(STAGE, '.well-known', 'assetlinks.json'), JSON.stringify([{
+  relation: ['delegate_permission/common.handle_all_urls'],
+  target: {
+    namespace: 'android_app',
+    package_name: 'org.fandex.app',
+    sha256_cert_fingerprints: ['15:23:5E:A5:E0:40:18:35:C1:C5:9B:12:56:3D:86:4C:20:45:86:CB:A8:06:2E:BC:77:2E:29:27:CC:8C:7A:94'],
+  },
+}], null, 2) + '\n');
+
 // The app loads its fonts in JavaScript. A static page has to name them itself,
 // under the family names the app's styles use (src/theme.ts).
 const FAMILIES = ['DMSerifDisplay_400Regular', 'SpaceGrotesk_400Regular', 'SpaceGrotesk_600SemiBold', 'SpaceMono_400Regular'];

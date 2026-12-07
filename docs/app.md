@@ -73,12 +73,19 @@ since it was reworked ("Use a code instead", the prefilled link, tap to copy), "
 again" after Trakt drops a token, and a Trakt token refresh (a token lasts a day; none had expired).
 
 The Trakt app is "Release Calendar" at `developer.trakt.tv/apps` (not under trakt.tv Settings any
-more), and editing it needs GitHub connected there, which Nils did. ⚠️ **Trakt saves a
-custom-scheme redirect with an "Insecure redirect URIs" warning**: any app on the phone can claim
-`fandex://`. PKCE is what makes that tolerable, since a stolen code is useless without the
-verifier. The fix Trakt asks for is an `https://` redirect backed by verified App Links, which
-needs an `assetlinks.json` on a domain and the release signing certificate. Do it before the app
-is on the Play Store, not before.
+more), and editing it needs GitHub connected there, which Nils did. **The redirect is
+`https://fandex.org/auth/trakt` since 0.3.82** (2026-12-07), because Trakt flags `fandex://` as
+insecure (any app can claim it) and its edit page says custom schemes "only work on Development
+apps". The answer reaches the app one of two ways. On a Play install Android has verified
+fandex.org for the app (`/.well-known/assetlinks.json`, Play's signing certificate; `app.json`'s
+`intentFilters`, that one path only, so a phone browser's own sign-ins on fandex.org are never
+taken), and the address opens the app itself. Anywhere else (the sideloaded debug build, or Chrome
+declining to hand over a redirect no tap started) the page opens in the browser and hands the query
+on to `fandex://auth/trakt` before anything renders (`TRAKT_SITE_HANDS_ON`, `lib/trakt.ts`). PKCE
+is what makes that second leg safe: a code is useless without the verifier. `AuthProvider` listens
+for both. ⚠️ `fandex://auth/trakt` stays listed on Trakt until no phone runs an app older than
+0.3.82, and so tokens issued under it can still be refreshed; then it can go, with the two dead
+Railway and `/api/` ones.
 
 ### Driving the phone from a session
 
@@ -283,7 +290,7 @@ write nothing; that is how the sync was proven before it was allowed to delete.
   and the inserts are one transaction: a pull that fails leaves the library as it was. That is the
   prune invariant, on the device.
 - **Signing in has two flows, and neither needs the client secret.** On Android the default opens
-  Trakt's consent page in a browser tab, which returns to the app at `fandex://auth/trakt` with a
+  Trakt's consent page in a browser tab, which returns to the app through `https://fandex.org/auth/trakt` (above) with a
   code the app exchanges itself (with PKCE and a `state` check). One tap for somebody already
   signed in to Trakt. `src/app/auth/trakt.tsx` exists only so the router has a screen for that
   address. The fallback, and the web build's only flow, is Trakt's device flow: a short code,
@@ -404,7 +411,7 @@ write nothing; that is how the sync was proven before it was allowed to delete.
   device and so no score until it is opened.
 - **The Trakt token is refreshed on the device**, without a secret. The redirect sent with the
   refresh has to be the one the token was issued under, which the device does not record, so it
-  tries the app's address and then the out-of-band URN.
+  tries the site's address, the app's own (before 0.3.82) and then the out-of-band URN.
 - **Two public values ship in the app**, as `EXPO_PUBLIC_*`: the TMDB key (TMDB's terms allow it)
   and the Trakt client id (public by construction). `node mobile/scripts/sync-env.mjs` writes them
   into `mobile/.env` from the repo's `.env` without printing them. Anything `EXPO_PUBLIC_*` is
