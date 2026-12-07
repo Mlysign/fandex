@@ -7,11 +7,11 @@
 // the counters start the day they are switched on.
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { AdminOnly, DashHeader, DaySeriesChart, devStyles, Heading, num, Panel, RangeTabs, RankedBars, Stat } from '~/components/dev/parts';
+import { AdminOnly, DashHeader, DaySeriesChart, devStyles, Heading, num, Panel, RangeTabs, RankedBars } from '~/components/dev/parts';
 import { Screen } from '~/components/ui';
 import { api, type UsageSnapshot } from '~/lib/api';
 import { usePageTitle } from '~/lib/pageTitle';
-import { byPrefix, multiMedia, perDay, perWeek, retention, share, total } from '~/lib/usageReport';
+import { byPrefix, perDay, perWeek, retention, share, total } from '~/lib/usageReport';
 import { color, font, radius } from '~/theme';
 
 const RANGES = [7, 30, 90] as const;
@@ -57,8 +57,6 @@ function Dashboard() {
   useEffect(() => { void load(days); }, [days, load]);
 
   const c = data?.counters ?? [];
-  const deviceDays = total(c, 'app:day');
-  const mix = data ? multiMedia(data.mediaMix) : { many: null, all: null };
   const ret = retention(c);
   const daily = perDay(c, 'active');
   const phones = perDay(c, 'app:day');
@@ -82,25 +80,6 @@ function Dashboard() {
 
         {data ? (
           <>
-            <Heading>The three messages</Heading>
-            <View style={devStyles.grid}>
-              <Stat
-                label="Rated in 2 or more types" value={share(mix.many, mix.all)}
-                sub={mix.all != null ? `${num(mix.many ?? 0)} of ${num(mix.all)} accounts with a rating` : NO_DATA}
-                hint="Accounts with ratings in at least two media types, of every account with a rating. All time, from the ratings themselves, so the range tabs do not move it."
-              />
-              <Stat
-                label="Device-days with a reminder set" value={share(total(c, 'app:day:reminder'), deviceDays)}
-                sub={deviceDays != null ? `of ${num(deviceDays)} device-days · ${covered}d` : NO_DATA}
-                hint="Each phone sends 'used today' and 'has a reminder set' at most once a UTC day, with no id. One over the other is the share of phone-days with a reminder."
-              />
-              <Stat
-                label="Device-days that opened Why?" value={share(total(c, 'app:day:why'), deviceDays)}
-                sub={deviceDays != null ? `of ${num(deviceDays)} device-days · ${covered}d` : NO_DATA}
-                hint="The same once-a-day flags: phone-days on which a Why? sheet was opened, from the item page's seal or a card's long press."
-              />
-            </View>
-
             <Heading>Do people stay</Heading>
             <View style={devStyles.grid}>
               <Panel
@@ -134,10 +113,7 @@ function Dashboard() {
 
             <Heading>What people use</Heading>
             <View style={devStyles.grid}>
-              <Panel title={`Screens opened · ${covered}d`} hint="Each time a screen of the Android app is opened. The website is counted on the Website page instead.">
-                <RankedBars rows={byPrefix(c, 'app:screen:')} emptyNote={NO_DATA} />
-              </Panel>
-              <Panel title={`Why? and Insights opened · ${covered}d`} hint="Why: every Why? sheet opened, from a title's seal or a card's long press. insights: the Insights screen opened. The share of phone-days is under The three messages.">
+              <Panel title={`Why? and Insights opened · ${covered}d`} hint="Why: every Why? sheet opened, from a title's seal or a card's long press. insights: the Insights screen opened. The share of phone-days is on the Overview.">
                 <RankedBars
                   rows={[
                     { label: 'why', count: total(c, 'app:why') ?? 0 },
@@ -154,9 +130,6 @@ function Dashboard() {
               </Panel>
               <Panel title={`First-start steps · ${covered}d`} hint="picker: the types question answered. rated5: the rating step left with five ratings. skipped: left with fewer.">
                 <RankedBars rows={byPrefix(c, 'app:first:')} emptyNote={NO_DATA} />
-              </Panel>
-              <Panel title={`Visit lengths · ${covered}d`} hint="Minutes from the app coming to the front to it going to the background, in four buckets.">
-                <RankedBars rows={byPrefix(c, 'app:session:')} emptyNote={NO_DATA} />
               </Panel>
               <Panel title={`Signups per sign-in method · ${covered}d`}>
                 <RankedBars rows={byPrefix(c, 'signup:')} emptyNote={NO_DATA} />

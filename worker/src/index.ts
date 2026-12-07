@@ -36,7 +36,7 @@
 import { providerBreakerSnapshot } from "@/lib/http";
 import { discoverIgdbFacetCards, discoverIgdbUpcoming, igdbConfigured, igdbImageUrl, igdbReleaseDate, isIgdbAddon, searchIgdbGames } from "@/lib/sources/igdb";
 import { buildAccountExportJson, deleteAccount, disconnectIdentity, type MergeResolution } from "./account";
-import { isAdmin, parseDays, usersSnapshot } from "./admin";
+import { accountDetail, isAdmin, parseDays, usersSnapshot } from "./admin";
 import { analyticsSnapshot, countPageView, flushPageViews } from "./telemetry";
 import { bump, countAppBatch, countRequest, countSignup, flushUsage, usageOn, usageSnapshot } from "./usage";
 import { parseScoreReports, saveScoreReports, scoreSummary } from "./scoreReport";
@@ -758,6 +758,11 @@ async function admin(c: Ctx, method: string, b?: string, d?: string): Promise<Re
   if (b === "analytics" && method === "GET") {
     await flushPageViews(c.env.DB);
     return json(await analyticsSnapshot(c.env.DB, parseDays(c.url.searchParams.get("days"))), 200, PRIVATE);
+  }
+  // One account's detail: that account's rows only, so it is read fresh and never kept.
+  if (b === "users" && method === "GET" && d) {
+    const detail = await accountDetail(c.env.DB, d);
+    return detail ? json(detail, 200, PRIVATE) : error(404, "not-found");
   }
   // The Users and Usage pages read every account's rows: half a million rows
   // a look at three hundred accounts (measured 2026-11-22), so a few looks at a

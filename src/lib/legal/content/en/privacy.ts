@@ -30,7 +30,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 // If the rule is ever removed, that sentence is false.
 const privacy: LegalDocument = {
   title: "Privacy Policy",
-  updated: "2026-12-06",
+  updated: "2026-12-07",
   intro: [
     "Fandex is run by one person, Nils Mlynarek, as a small business (InFlucx, a sole trader in Düsseldorf). This policy is written to be plain and accurate about exactly what the app stores and why, rather than assembled from a template.",
     "It covers the website at fandex.org and the Fandex app for Android. Both are the same app and work the same way.",
@@ -88,7 +88,7 @@ const privacy: LegalDocument = {
       body: [
         "Fandex counts how much it is used, so the operator can tell what works, what breaks, and whether it is worth continuing to run. The counting is done by Fandex itself, in its own database. There is no Google Analytics, no other third-party analytics service, no tracking script, no advertising identifier and no fingerprinting.",
         "Every count is a running total for one calendar day, such as \"the calendar was opened 312 times on 3 March\". No count holds a user id, a device id, an IP address, or a time more precise than the day, and none records a single event. There is no way to work out from them what any one person did.",
-        "On the website, each page opened adds to a count of: the day, what KIND of page it was, whether the visitor was signed in, and a coarse category for where the visit came from (a search engine, a social site, a link inside Fandex, or no referrer at all). \"Kind of page\" means a route template, so opening a specific tag, person or title page is recorded only as \"a tag page\", \"a person page\" or \"a title page\", never as the particular one you looked at.",
+        "On the website, each page opened adds to a count of: the day, what KIND of page it was, whether the visitor was signed in, and a coarse category for where the visit came from (a search engine, a social site, a link inside Fandex, or no referrer at all). It also adds to a count of whether the browser said it was on a phone, a tablet or a computer. That is read from the description every browser sends with a request, and only those three words are kept, in a count of their own for the day. \"Kind of page\" means a route template, so opening a specific tag, person or title page is recorded only as \"a tag page\", \"a person page\" or \"a title page\", never as the particular one you looked at.",
         "So that automated visitors are left out, a page is counted only after you have touched, clicked, typed, moved the mouse or scrolled with a wheel on it, and not when the request comes from the network of a data centre or hosting company. Which network a request came from is read when it arrives and is not stored.",
         "Fandex's servers also count, by themselves:",
         {
@@ -101,6 +101,7 @@ const privacy: LegalDocument = {
           ],
         },
         "The operator can also see a few totals worked out from what accounts already store, at the moment the admin page is opened: how many accounts rated titles of one, two, three or four kinds; per signup week, how many new accounts rated five titles within their first week; and how many accounts added their first title of a kind they had none of before. These totals are not stored.",
+        "The operator can also open a single account on the admin page. It shows the account's display name, country, sign-in providers, when it was created and last seen, and what its library holds: how many titles of each kind, the ratings, the follows and hidden titles, and which tags, people, studios and series come up most among the titles it rated. This is there to understand how people use Fandex and to help when someone writes in. It is read from what the account already stores, only while that page is open, and nothing new is stored by looking.",
         "The Android app counts how it is used and sends those counts to Fandex. The website does not do this; it has the page count above. The app may send only these counts, and the server ignores anything else:",
         {
           list: [
@@ -169,6 +170,7 @@ const privacy: LegalDocument = {
             "Your account, library, ratings, episodes, hidden titles, follows, country and display preferences, and the sign-in and Steam data above: to provide the service you signed up for (Art. 6(1)(b) GDPR).",
             "Syncing with Trakt or Steam: because you asked for it, by connecting that account (Art. 6(1)(b) GDPR).",
             "The last-seen day, the usage counts, the match counts, the rate limit and the short technical logs: Fandex's legitimate interest in running the service safely and knowing whether it works (Art. 6(1)(f) GDPR).",
+            "The operator looking at a single account, as described under \"Usage statistics\": Fandex's legitimate interest in understanding how the service is used and in supporting the people who use it (Art. 6(1)(f) GDPR).",
             "Keeping records that the law requires a business to keep, if any ever apply to your data: Art. 6(1)(c) GDPR.",
           ],
         },

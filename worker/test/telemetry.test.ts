@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  analyticsSnapshot, classifyReferrer, countPageView, flushPageViews, isCrawlerUserAgent, isDataCenterNetwork, isSameOriginBeacon, normalizePathKey,
+  analyticsSnapshot, classifyReferrer, countPageView, deviceClass, flushPageViews, isCrawlerUserAgent, isDataCenterNetwork, isSameOriginBeacon, normalizePathKey,
 } from "../src/telemetry";
 import { count, db, env, wipe } from "./helpers";
 
@@ -196,5 +196,24 @@ describe("views gathered and written together", () => {
     await flushPageViews(db);
     expect(await countPageView(capped, beacon(), { path: "/" }, false, NOW, defer)).toBe("capped");
     expect((await db.prepare("SELECT count FROM page_view_daily").first<{ count: number }>())?.count).toBe(3);
+  });
+});
+
+describe("the device a browser says it is", () => {
+  it("tells a phone, a tablet and a computer apart", () => {
+    expect(deviceClass("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148")).toBe("phone");
+    expect(deviceClass("Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")).toBe("phone");
+    expect(deviceClass("Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 Chrome/131.0 Safari/537.36")).toBe("tablet");
+    expect(deviceClass("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15")).toBe("tablet");
+    expect(deviceClass("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36")).toBe("computer");
+    expect(deviceClass(null)).toBe("computer");
+    // Chrome's client hint wins over a user agent it has frozen.
+    expect(deviceClass("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36", "?1")).toBe("phone");
+  });
+
+  it("files a series page and the app's other screens as their own kinds", () => {
+    expect(normalizePathKey("/franchise/star-wars")).toBe("/franchise/[slug]");
+    expect(normalizePathKey("/recommendations")).toBe("/recommendations");
+    expect(normalizePathKey("/score")).toBe("/score");
   });
 });

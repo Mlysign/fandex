@@ -185,7 +185,9 @@ export function countRequest(env: Env, method: string, parts: string[], status: 
  */
 export const APP_COUNT_KEYS: ReadonlySet<string> = new Set([
   "screen:home", "screen:search", "screen:calendar", "screen:wishlist", "screen:library",
-  "screen:title", "screen:insights", "screen:settings", "screen:facet", "screen:discover",
+  "screen:title", "screen:insights", "screen:settings", "screen:discover",
+  // A person, tag, studio or series page. `screen:facet` is all four, from an app before 0.3.81.
+  "screen:person", "screen:tag", "screen:studio", "screen:franchise", "screen:facet",
   "why",
   "rec:movie", "rec:show", "rec:game", "rec:book",
   "reminder:set", "reminder:arrived", "reminder:tapped",

@@ -489,6 +489,7 @@ export const api = {
   pageview: (path: string, ref: string) => request<{ ok: boolean }>('/v1/t/pv', { ...json('POST', { path, ref }), keepalive: true }),
   adminAnalytics: (days: number) => request<AnalyticsSnapshot>(`/v1/admin/analytics${q({ days })}`),
   adminUsers: (days: number) => request<UsersSnapshot>(`/v1/admin/users${q({ days })}`),
+  adminAccount: (id: string) => request<AccountDetail>(`/v1/admin/users/${encodeURIComponent(id)}`),
   /** One batch of the app's usage counts (lib/usageCounts.ts). Sent WITHOUT the session token: a count never says whose it is. */
   usageCounts: (counts: Record<string, number>) =>
     request<{ ok: boolean }>('/v1/t/usage', { ...json('POST', { counts }), keepalive: true }, { anonymous: true }),
@@ -587,7 +588,31 @@ export interface UsersSnapshot {
   signups: { day: string; count: number }[];
   writeActivity: { day: string; count: number }[];
   signedInPageviews: { day: string; count: number }[];
-  users: { id: string; createdAt: number; lastSeenAt: number | null; library: number; wishlist: number; rated: number; providers: string[] }[];
+  /** `name` and `country` since 2026-12-07; an answer kept from before has neither. */
+  users: {
+    id: string; name?: string | null; country?: string | null; createdAt: number; lastSeenAt: number | null;
+    library: number; wishlist: number; rated: number; providers: string[];
+  }[];
+  generatedAt: string;
+}
+
+/** /v1/admin/users/{id}: one account (worker/src/admin.ts `accountDetail`). */
+export interface AccountFacet { kind: string; key: string; label: string; titles: number; avg: number | null }
+export interface AccountDetail {
+  id: string;
+  names: { provider: string; name: string | null; since: number }[];
+  country: string | null;
+  mediaTypes: string[] | null;
+  platforms: string[] | null;
+  createdAt: number;
+  lastSeenAt: number | null;
+  byType: { type: string; library: number; wishlist: number; rated: number; avg: number | null }[];
+  ratings: number[];
+  weeks: { week: string; added: number; rated: number }[];
+  episodes: number;
+  hidden: number;
+  follows: { label: string; mode: string }[];
+  facets: { tags: AccountFacet[]; people: AccountFacet[]; companies: AccountFacet[]; franchises: AccountFacet[] };
   generatedAt: string;
 }
 

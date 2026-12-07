@@ -71,8 +71,10 @@ describe('buckets and keys', () => {
     expect(screenKey('/calendar')).toBe('screen:calendar');
     expect(screenKey('/movie/dune')).toBe('screen:title');
     expect(screenKey('/item/abc')).toBe('screen:title');
-    expect(screenKey('/person/denis-villeneuve')).toBe('screen:facet');
-    expect(screenKey('/tag/time-loop')).toBe('screen:facet');
+    expect(screenKey('/person/denis-villeneuve')).toBe('screen:person');
+    expect(screenKey('/tag/time-loop')).toBe('screen:tag');
+    expect(screenKey('/studio/a24')).toBe('screen:studio');
+    expect(screenKey('/franchise/star-wars')).toBe('screen:franchise');
     expect(screenKey('/profile')).toBeNull();
     expect(screenKey('/dev/usage')).toBeNull();
     expect(screenKey('/import')).toBeNull();

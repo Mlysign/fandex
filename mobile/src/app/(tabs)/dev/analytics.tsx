@@ -94,13 +94,7 @@ function Dashboard() {
             </Panel>
 
             <View style={devStyles.grid}>
-              <Panel
-                title={`Top pages · ${covered}d`}
-                hint="Route templates, not raw URLs: every tag page counts under /tag/[slug]. A per-slug key set would grow a row per slug per day, so the template is what keeps the table bounded."
-                note="The admin pages are excluded, so looking at this dashboard cannot inflate it."
-              >
-                <RankedBars rows={data.topPages.map((p) => ({ label: p.pathKey, count: p.count }))} emptyNote="No pageviews yet in this window." />
-              </Panel>
+              {/* Which pages: the Overview's "Pages opened", website and app on one chart. */}
               <Panel
                 title={`How they arrived · ${covered}d`}
                 hint="Only the class is stored, never the referring URL, which can carry someone's search query. 'internal' is in-app navigation; 'direct' means no referrer at all, which also covers most app and bookmark opens."

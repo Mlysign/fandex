@@ -16,6 +16,22 @@ export function num(n: number): string {
   return n.toLocaleString('en-US');
 }
 
+/** An account id short enough for a table cell. */
+export function shortId(id: string): string {
+  return id.length > 12 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
+}
+
+/** How long ago a moment in seconds was, in a word or two. */
+export function ago(ts: number | null): string {
+  if (!ts) return 'never';
+  const days = Math.floor(Date.now() / 1000 - ts) / 86_400;
+  if (days < 1) return 'today';
+  if (days < 2) return 'yesterday';
+  if (days < 30) return `${Math.floor(days)}d ago`;
+  if (days < 365) return `${Math.floor(days / 30)}mo ago`;
+  return `${Math.floor(days / 365)}y ago`;
+}
+
 /**
  * Only an admin sees an admin page. Everybody else gets what an address that
  * does not exist gets, which is also what the Worker answers them.
@@ -177,6 +193,34 @@ export function RankedBars({ rows, emptyNote, mono = true }: { rows: { label: st
     </View>
   );
 }
+
+/** Bars of two parts each, one colour per part, with a legend: the website and the app on one chart. */
+export function SplitBars({ rows, labelA, labelB, emptyNote }: {
+  rows: { label: string; a: number; b: number }[]; labelA: string; labelB: string; emptyNote: string;
+}) {
+  const max = Math.max(1, ...rows.map((r) => r.a + r.b));
+  if (!rows.some((r) => r.a + r.b > 0)) return <Text style={styles.small}>{emptyNote}</Text>;
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={[styles.legend, { marginBottom: 4 }]}>
+        <View style={[styles.swatch, { backgroundColor: SPLIT_A }]} /><Text style={styles.tiny}>{labelA}</Text>
+        <View style={[styles.swatch, { backgroundColor: SPLIT_B, marginLeft: 8 }]} /><Text style={styles.tiny}>{labelB}</Text>
+      </View>
+      {rows.filter((r) => r.a + r.b > 0).map((r) => (
+        <View key={r.label} style={styles.barRow}>
+          <Text numberOfLines={1} style={[styles.small, { flex: 1, color: color.textPrimary }]}>{r.label}</Text>
+          <View style={[styles.barTrack, { width: 140, flexDirection: 'row' }]}>
+            <View style={{ height: '100%', width: `${(r.a / max) * 100}%`, backgroundColor: SPLIT_A }} />
+            <View style={{ height: '100%', width: `${(r.b / max) * 100}%`, backgroundColor: SPLIT_B }} />
+          </View>
+          <Text style={[styles.small, { width: 96, textAlign: 'right' }]}>{num(r.a)} · {num(r.b)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+const SPLIT_A = color.accent;
+const SPLIT_B = color.scoreBaseline;
 
 export type DevPage = 'overview' | 'website' | 'app' | 'accounts' | 'scorecheck' | 'weights' | 'taxonomy';
 

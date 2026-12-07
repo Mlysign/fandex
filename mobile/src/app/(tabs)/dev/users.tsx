@@ -1,9 +1,10 @@
 // /dev/users, shown as "Accounts": who is registered, what they collected, how
 // recently they used it. Every account number lives here, signups included. The numbers
 // come from the Worker's /v1/admin/users, which answers an admin only.
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { AdminOnly, DashHeader, DaySeriesChart, devStyles, num, Panel, RangeTabs, RankedBars, Stat } from '~/components/dev/parts';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AdminOnly, ago, DashHeader, DaySeriesChart, devStyles, num, Panel, RangeTabs, RankedBars, shortId, Stat } from '~/components/dev/parts';
 import { Screen } from '~/components/ui';
 import { api, type UsersSnapshot } from '~/lib/api';
 import { usePageTitle } from '~/lib/pageTitle';
@@ -11,21 +12,8 @@ import { color, font, radius } from '~/theme';
 
 const RANGES = [7, 30, 90] as const;
 
-function shortId(id: string): string {
-  return id.length > 12 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
-}
-
-function ago(ts: number | null): string {
-  if (!ts) return 'never';
-  const days = Math.floor(Date.now() / 1000 - ts) / 86_400;
-  if (days < 1) return 'today';
-  if (days < 2) return 'yesterday';
-  if (days < 30) return `${Math.floor(days)}d ago`;
-  if (days < 365) return `${Math.floor(days / 30)}mo ago`;
-  return `${Math.floor(days / 365)}y ago`;
-}
-
 function Dashboard() {
+  const router = useRouter();
   const [days, setDays] = useState<number>(30);
   const [data, setData] = useState<UsersSnapshot | null>(null);
   const [error, setError] = useState<{ days: number; message: string } | null>(null);
@@ -72,28 +60,8 @@ function Dashboard() {
                 hint="Accounts seen at least once in the selected range, from users.last_seen_at (stamped once per user per day on any signed-in request). Someone who only reads still counts here; someone browsing logged out does not."
               />
               <Stat label={`New · ${days}d`} value={num(signupsInRange)} hint="Accounts created inside the selected range, from users.created_at." />
-              <Stat
-                label="Stickiness" value={data.engagement.stickiness != null ? `${Math.round(data.engagement.stickiness)}%` : '-'}
-                sub={`${num(data.engagement.active1)} daily / ${num(data.engagement.active30)} monthly`}
-                hint="DAU divided by MAU: of everyone active in the last 30 days, the share active today. The usual habit measure. Fixed windows, so the range tabs do not move it. Shows a dash rather than 0% when nobody was active at all, because those are different facts."
-              />
             </View>
-
-            <Panel
-              title="How recently people used the app"
-              hint="Recency buckets, not frequency. users.last_seen_at is a single timestamp rather than a visit history, so the schema genuinely cannot say how MANY days somebody visited. These buckets and the activity chart below are the honest substitutes. Buckets are cumulative: everyone in '1 day' is also in '7 days'."
-            >
-              <RankedBars
-                mono={false} emptyNote="No users yet."
-                rows={[
-                  { label: 'Last 1 day', count: data.engagement.active1 },
-                  { label: 'Last 7 days', count: data.engagement.active7 },
-                  { label: 'Last 30 days', count: data.engagement.active30 },
-                  { label: 'Last 90 days', count: data.engagement.active90 },
-                  { label: 'Never seen', count: data.engagement.neverSeen },
-                ]}
-              />
-            </Panel>
+            {/* How often people come back (last visit, the daily share) is on the Overview. */}
 
             <View style={devStyles.grid}>
               <Stat
@@ -157,24 +125,29 @@ function Dashboard() {
               <DaySeriesChart series={data.signups.map((s) => ({ day: s.day, a: 0, b: s.count }))} emptyNote="No signups in this window." />
             </Panel>
 
-            <Panel title="Per user" hint="One row per account. Deliberately shows a truncated id rather than the display name or avatar the provider gave us: this table exists to size an audience, and names are other people's personal data that nothing here needs.">
+            <Panel title="Per person" hint="One row per account, by the name its sign-in provider gives (the privacy policy says you can see it). Tap a row for how that person uses Fandex.">
               <ScrollView horizontal>
                 <View>
                   <View style={styles.tr}>
-                    {['User', 'Library', 'Wishlist', 'Rated', 'Providers', 'Last seen', 'Joined'].map((h, i) => (
+                    {['Name', 'Country', 'Library', 'Wishlist', 'Rated', 'Signs in with', 'Last seen', 'Joined'].map((h, i) => (
                       <Text key={h} style={[devStyles.small, styles.cell, COLS[i]]}>{h}</Text>
                     ))}
                   </View>
                   {data.users.map((u) => (
-                    <View key={u.id} style={[styles.tr, styles.trBody]}>
-                      <Text style={[devStyles.small, styles.cell, COLS[0], { fontFamily: font.mono, color: color.textPrimary }]}>{shortId(u.id)}</Text>
-                      <Text style={[devStyles.small, styles.cell, COLS[1], { color: color.textPrimary }]}>{num(u.library)}</Text>
-                      <Text style={[devStyles.small, styles.cell, COLS[2]]}>{num(u.wishlist)}</Text>
-                      <Text style={[devStyles.small, styles.cell, COLS[3]]}>{num(u.rated)}</Text>
-                      <Text style={[devStyles.small, styles.cell, COLS[4]]}>{u.providers.join(', ') || '-'}</Text>
-                      <Text style={[devStyles.small, styles.cell, COLS[5]]}>{ago(u.lastSeenAt)}</Text>
-                      <Text style={[devStyles.small, styles.cell, COLS[6]]}>{ago(u.createdAt)}</Text>
-                    </View>
+                    <Pressable
+                      key={u.id} onPress={() => router.push(`/dev/account?id=${encodeURIComponent(u.id)}` as never)}
+                      accessibilityRole="link" accessibilityLabel={`Open ${u.name ?? shortId(u.id)}`}
+                      style={({ hovered }: { hovered?: boolean }) => [styles.tr, styles.trBody, hovered && { backgroundColor: color.surfaceOverlay }]}
+                    >
+                      <Text numberOfLines={1} style={[devStyles.small, styles.cell, COLS[0], { color: color.accent }, !u.name && { fontFamily: font.mono }]}>{u.name ?? shortId(u.id)}</Text>
+                      <Text style={[devStyles.small, styles.cell, COLS[1]]}>{u.country ?? '-'}</Text>
+                      <Text style={[devStyles.small, styles.cell, COLS[2], { color: color.textPrimary }]}>{num(u.library)}</Text>
+                      <Text style={[devStyles.small, styles.cell, COLS[3]]}>{num(u.wishlist)}</Text>
+                      <Text style={[devStyles.small, styles.cell, COLS[4]]}>{num(u.rated)}</Text>
+                      <Text style={[devStyles.small, styles.cell, COLS[5]]}>{u.providers.join(', ') || '-'}</Text>
+                      <Text style={[devStyles.small, styles.cell, COLS[6]]}>{ago(u.lastSeenAt)}</Text>
+                      <Text style={[devStyles.small, styles.cell, COLS[7]]}>{ago(u.createdAt)}</Text>
+                    </Pressable>
                   ))}
                 </View>
               </ScrollView>
@@ -196,8 +169,8 @@ export default function DevUsersScreen() {
 }
 
 const COLS = [
-  { width: 130 }, { width: 70, textAlign: 'right' as const }, { width: 70, textAlign: 'right' as const },
-  { width: 60, textAlign: 'right' as const }, { width: 170 }, { width: 90 }, { width: 80 },
+  { width: 170 }, { width: 64 }, { width: 70, textAlign: 'right' as const }, { width: 70, textAlign: 'right' as const },
+  { width: 60, textAlign: 'right' as const }, { width: 150 }, { width: 90 }, { width: 80 },
 ];
 
 const styles = StyleSheet.create({

@@ -10,7 +10,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 // Code. Entfällt die Regel, ist der Satz falsch.
 const privacy: LegalDocument = {
   title: "Datenschutzerklärung",
-  updated: "2026-12-06",
+  updated: "2026-12-07",
   intro: [
     "Fandex wird von einer Person betrieben, Nils Mlynarek, als kleines Unternehmen (InFlucx, Einzelunternehmen in Düsseldorf). Diese Erklärung ist bewusst einfach und exakt formuliert: Sie beschreibt genau, was die App speichert und warum, und ist kein Vorlagentext.",
     "Sie gilt für die Website fandex.org und für die Fandex-App für Android. Beide sind dieselbe App und funktionieren gleich.",
@@ -68,7 +68,7 @@ const privacy: LegalDocument = {
       body: [
         "Fandex zählt, wie stark es genutzt wird, damit der Betreiber erkennen kann, was funktioniert, was nicht, und ob sich der weitere Betrieb lohnt. Gezählt wird von Fandex selbst, in der eigenen Datenbank. Es gibt kein Google Analytics, keinen anderen Analysedienst Dritter, kein Tracking-Skript, keine Werbe-Kennung und kein Fingerprinting.",
         "Jede Zählung ist eine laufende Summe für einen Kalendertag, etwa „der Kalender wurde am 3. März 312-mal geöffnet“. Keine Zählung enthält eine Nutzer-ID, eine Geräte-ID, eine IP-Adresse oder eine Uhrzeit, die genauer wäre als der Tag, und keine hält ein einzelnes Ereignis fest. Aus ihnen lässt sich nicht ableiten, was eine einzelne Person getan hat.",
-        "Auf der Website erhöht jede geöffnete Seite eine Zählung aus: dem Tag, der ART der Seite, ob die Person angemeldet war, sowie einer groben Kategorie für die Herkunft des Aufrufs (Suchmaschine, soziales Netzwerk, ein Link innerhalb von Fandex oder gar kein Verweis). „Art der Seite“ bedeutet ein Routen-Muster: Der Aufruf einer bestimmten Tag-, Personen- oder Titelseite wird nur als „eine Tag-Seite“, „eine Personenseite“ bzw. „eine Titelseite“ gezählt, niemals als die konkrete Seite, die Sie angesehen haben.",
+        "Auf der Website erhöht jede geöffnete Seite eine Zählung aus: dem Tag, der ART der Seite, ob die Person angemeldet war, sowie einer groben Kategorie für die Herkunft des Aufrufs (Suchmaschine, soziales Netzwerk, ein Link innerhalb von Fandex oder gar kein Verweis). Außerdem erhöht sie eine Zählung danach, ob der Browser angab, auf einem Smartphone, einem Tablet oder einem Computer zu laufen. Das wird aus der Beschreibung gelesen, die jeder Browser mit einer Anfrage mitschickt, und nur diese drei Wörter werden behalten, in einer eigenen Zählung für den Tag. „Art der Seite“ bedeutet ein Routen-Muster: Der Aufruf einer bestimmten Tag-, Personen- oder Titelseite wird nur als „eine Tag-Seite“, „eine Personenseite“ bzw. „eine Titelseite“ gezählt, niemals als die konkrete Seite, die Sie angesehen haben.",
         "Damit automatisierte Besucher nicht mitgezählt werden, wird eine Seite erst gezählt, nachdem Sie sie berührt, angeklickt, darauf getippt, die Maus bewegt oder mit dem Mausrad gescrollt haben, und nicht, wenn die Anfrage aus dem Netz eines Rechenzentrums oder Hosting-Anbieters kommt. Aus welchem Netz eine Anfrage kommt, wird beim Eingang gelesen und nicht gespeichert.",
         "Die Server von Fandex zählen außerdem von sich aus:",
         {
@@ -81,6 +81,7 @@ const privacy: LegalDocument = {
           ],
         },
         "Der Betreiber sieht außerdem einige Summen, die beim Öffnen der Admin-Seite aus dem berechnet werden, was die Konten ohnehin speichern: wie viele Konten Titel aus einer, zwei, drei oder vier Arten bewertet haben; je Anmeldewoche, wie viele neue Konten in ihrer ersten Woche fünf Titel bewertet haben; und wie viele Konten ihren ersten Titel einer Art hinzugefügt haben, von der sie vorher keinen hatten. Diese Summen werden nicht gespeichert.",
+        "Der Betreiber kann auf der Admin-Seite außerdem ein einzelnes Konto öffnen. Es zeigt den Anzeigenamen des Kontos, das Land, die Anmeldeanbieter, wann es angelegt und zuletzt gesehen wurde, und was seine Bibliothek enthält: wie viele Titel jeder Art, die Bewertungen, die Follows und ausgeblendeten Titel, und welche Tags, Personen, Studios und Reihen unter den bewerteten Titeln am häufigsten vorkommen. Das dient dazu, zu verstehen, wie Fandex genutzt wird, und zu helfen, wenn jemand schreibt. Es wird aus dem gelesen, was das Konto ohnehin speichert, nur solange diese Seite offen ist, und durch das Ansehen wird nichts Neues gespeichert.",
         "Die Android-App zählt, wie sie genutzt wird, und übermittelt diese Zählungen an Fandex. Die Website tut das nicht; für sie gibt es die Seitenzählung oben. Die App darf nur die folgenden Zählungen senden, alles andere verwirft der Server:",
         {
           list: [
@@ -149,6 +150,7 @@ const privacy: LegalDocument = {
             "Ihr Konto, Ihre Bibliothek, Bewertungen, Episoden, ausgeblendeten Titel, Folgen, Ihr Land und Ihre Anzeige-Einstellungen sowie die Anmelde- und Steam-Daten oben: zur Bereitstellung des Dienstes, für den Sie sich angemeldet haben (Art. 6 Abs. 1 lit. b DSGVO).",
             "Der Abgleich mit Trakt oder Steam: weil Sie ihn durch das Verbinden dieses Kontos veranlasst haben (Art. 6 Abs. 1 lit. b DSGVO).",
             "Der letzte Besuchstag, die Nutzungszählungen, die Match-Zählwerte, die Rate-Begrenzung und die kurzlebigen technischen Protokolle: das berechtigte Interesse von Fandex, den Dienst sicher zu betreiben und zu wissen, ob er funktioniert (Art. 6 Abs. 1 lit. f DSGVO).",
+            "Das Ansehen eines einzelnen Kontos durch den Betreiber, wie unter „Nutzungsstatistik“ beschrieben: das berechtigte Interesse von Fandex, zu verstehen, wie der Dienst genutzt wird, und die Menschen zu unterstützen, die ihn nutzen (Art. 6 Abs. 1 lit. f DSGVO).",
             "Aufzeichnungen, die ein Unternehmen gesetzlich aufbewahren muss, falls solche Ihre Daten je betreffen: Art. 6 Abs. 1 lit. c DSGVO.",
           ],
         },

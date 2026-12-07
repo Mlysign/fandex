@@ -69,8 +69,11 @@ export function screenKey(pathname: string): string | null {
     case 'settings': return 'screen:settings';
     case 'item': case 'movie': case 'show': case 'game': case 'book': case 'boardgame':
       return 'screen:title';
-    case 'person': case 'tag': case 'studio': case 'franchise':
-      return 'screen:facet';
+    // Each its own kind since 0.3.81, as the website counts them. Before, all four were `screen:facet`.
+    case 'person': return 'screen:person';
+    case 'tag': return 'screen:tag';
+    case 'studio': return 'screen:studio';
+    case 'franchise': return 'screen:franchise';
     default: return null;
   }
 }

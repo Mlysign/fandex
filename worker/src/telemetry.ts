@@ -19,6 +19,7 @@
 import { capFrom } from "./budget";
 import { all, first } from "./d1";
 import type { Env } from "./env";
+import { bump } from "./usage";
 
 export type RefClass = "search" | "social" | "internal" | "direct" | "other";
 const REF_CLASSES: RefClass[] = ["search", "social", "internal", "direct", "other"];
@@ -32,7 +33,8 @@ export function utcDay(now: Date = new Date()): string {
 const dayNDaysAgo = (days: number, now: Date = new Date()) => utcDay(new Date(now.getTime() - days * 86_400_000));
 
 const MEDIA_TYPES = new Set(["game", "movie", "show", "book", "boardgame"]);
-const STATIC_PATHS = new Set(["/", "/calendar", "/discover", "/insights", "/library", "/wishlist", "/profile", "/settings"]);
+/** The same kinds of page the app counts as screens (mobile/src/lib/usageCounts.ts `screenKey`). */
+const STATIC_PATHS = new Set(["/", "/calendar", "/discover", "/recommendations", "/insights", "/library", "/wishlist", "/profile", "/settings", "/score", "/import"]);
 
 /**
  * The KIND of page an address is, or null for one that is not a page. A slug or
@@ -54,6 +56,7 @@ export function normalizePathKey(rawPath: string): string | null {
     if (seg[0] === "person") return "/person/[slug]";
     if (seg[0] === "tag") return "/tag/[slug]";
     if (seg[0] === "studio") return "/studio/[slug]";
+    if (seg[0] === "franchise") return "/franchise/[slug]";
     if (seg[0] === "calendar") return "/calendar/[month]";
     // The app's own address for a title is the same page as the public one.
     if (MEDIA_TYPES.has(seg[0]) || seg[0] === "item") return "/[type]/[id]";
@@ -185,6 +188,20 @@ export function classifyReferrer(referrer: string | null | undefined, selfHost?:
   return "other";
 }
 
+export type DeviceClass = "phone" | "tablet" | "computer";
+
+/**
+ * What kind of device a browser says it is. Read once and never stored on its
+ * own. An iPad's Safari describes itself as a Mac, so it counts as a computer.
+ */
+export function deviceClass(userAgent: string | null | undefined, chMobile?: string | null): DeviceClass {
+  if (chMobile === "?1") return "phone";
+  const ua = userAgent ?? "";
+  if (/ipad|tablet|kindle|silk|playbook/i.test(ua) || (/android/i.test(ua) && !/mobile/i.test(ua))) return "tablet";
+  if (/mobi|iphone|ipod|android|windows phone/i.test(ua)) return "phone";
+  return "computer";
+}
+
 export type PageViewOutcome = "counted" | "crawler" | "not-a-page" | "capped" | "bad-request";
 
 /**
@@ -224,6 +241,9 @@ export async function countPageView(
     g.views.set(viewKey, (g.views.get(viewKey) ?? 0) + 1);
     const refClass = classifyReferrer(ref, url.hostname);
     g.refs.set(refClass, (g.refs.get(refClass) ?? 0) + 1);
+    // Phone, tablet or computer, from what the browser says it is: a usage
+    // counter per day, like the rest, and the privacy policy says so.
+    bump(env, `web:device:${deviceClass(request.headers.get("user-agent"), request.headers.get("sec-ch-ua-mobile"))}`, 1, defer);
     outcome = "counted";
   }
   if (!defer) {
@@ -351,7 +371,7 @@ export async function analyticsSnapshot(db: D1Database, days = 30, now: Date = n
     ),
     first<{ n: number | null }>(db, `SELECT SUM(count) AS n FROM page_view_daily WHERE day >= ? AND ${TRUSTED_ROW}`, [from30]),
     all<{ pathKey: string; count: number }>(
-      db, `SELECT path_key AS pathKey, SUM(count) AS count FROM page_view_daily WHERE day >= ? AND ${TRUSTED_ROW} GROUP BY path_key ORDER BY count DESC LIMIT 15`, [from],
+      db, `SELECT path_key AS pathKey, SUM(count) AS count FROM page_view_daily WHERE day >= ? AND ${TRUSTED_ROW} GROUP BY path_key ORDER BY count DESC LIMIT 40`, [from],
     ),
     all<{ refClass: RefClass; count: number }>(
       db, "SELECT ref_class AS refClass, SUM(count) AS count FROM referrer_daily WHERE day >= ? GROUP BY ref_class",

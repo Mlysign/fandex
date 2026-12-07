@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { isAdmin, parseDays, usersSnapshot } from "../src/admin";
+import { accountDetail, isAdmin, parseDays, usersSnapshot } from "../src/admin";
 import { upsertMediaItem } from "../src/catalog/ingest";
 import type { Env } from "../src/env";
 import { db, gameItem, movieItem, wipe } from "./helpers";
@@ -76,5 +76,74 @@ describe("the users snapshot", () => {
     expect(s.totals).toEqual({ users: 0, library: 0, wishlist: 0, ignored: 0, rated: 0, meanRating: null });
     expect(s.engagement.stickiness).toBeNull();
     expect(s.signups).toHaveLength(7);
+  });
+});
+
+describe("the users snapshot's names", () => {
+  it("names an account by its sign-in provider before Steam", async () => {
+    await db.batch([
+      db.prepare("INSERT INTO users (id, country, created_at, last_seen_at) VALUES ('u1', 'DE', ?, ?)").bind(nowSec - 3600, nowSec - 60),
+      db.prepare("INSERT INTO user_identities (provider, provider_user_id, user_id, display_name) VALUES ('steam', 's1', 'u1', 'steamy')"),
+      db.prepare("INSERT INTO user_identities (provider, provider_user_id, user_id, display_name) VALUES ('google', 'g1', 'u1', 'Ada Lovelace')"),
+      db.prepare("INSERT INTO users (id, created_at, last_seen_at) VALUES ('u2', ?, ?)").bind(nowSec - 3600, nowSec - 60),
+    ]);
+    const s = await usersSnapshot(db, 30, NOW);
+    expect(s.users.find((u) => u.id === "u1")).toMatchObject({ name: "Ada Lovelace", country: "DE" });
+    expect(s.users.find((u) => u.id === "u2")).toMatchObject({ name: null, country: null });
+  });
+});
+
+describe("one account's detail", () => {
+  it("is null for an account that does not exist", async () => {
+    expect(await accountDetail(db, "nobody", NOW)).toBeNull();
+  });
+
+  it("counts one account's titles once per source, its ratings by point, and its weeks", async () => {
+    const film = await upsertMediaItem(db, movieItem());
+    const game = await upsertMediaItem(db, gameItem());
+    await db.batch([
+      db.prepare("INSERT INTO users (id, country, media_types, created_at, last_seen_at) VALUES ('u1', 'DE', '[\"movie\",\"game\"]', ?, ?)").bind(nowSec - 3600, nowSec - 60),
+      db.prepare("INSERT INTO users (id, created_at, last_seen_at) VALUES ('u2', ?, ?)").bind(nowSec, nowSec),
+      db.prepare("INSERT INTO user_identities (provider, provider_user_id, user_id, display_name) VALUES ('google', 'g1', 'u1', 'Ada')"),
+      db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, status, rating, added_at, reviewed_at) VALUES ('u1', ?, 'trakt', 'library', 'watched', 7, ?, ?)").bind(film.id, nowSec - 120, nowSec - 120),
+      db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, status, rating, added_at) VALUES ('u1', ?, 'tmdb', 'library', 'watched', 9, ?)").bind(film.id, nowSec - 120),
+      db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, added_at) VALUES ('u1', ?, 'steam', 'wishlist', ?)").bind(game.id, nowSec - 40 * 86_400),
+      // Somebody else's row never shows.
+      db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, rating, added_at) VALUES ('u2', ?, 'local', 'library', 2, ?)").bind(game.id, nowSec),
+    ]);
+    const a = await accountDetail(db, "u1", NOW);
+    expect(a).toMatchObject({ id: "u1", country: "DE", mediaTypes: ["movie", "game"], platforms: null, episodes: 0, hidden: 0, follows: [] });
+    expect(a?.names).toEqual([expect.objectContaining({ provider: "google", name: "Ada" })]);
+    expect(a?.byType).toEqual([
+      { type: "movie", library: 1, wishlist: 0, rated: 1, avg: 8 },
+      { type: "game", library: 0, wishlist: 1, rated: 0, avg: null },
+    ]);
+    expect(a?.ratings).toHaveLength(11);
+    expect(a?.ratings[8]).toBe(1);
+    expect(a?.ratings.reduce((x, y) => x + y, 0)).toBe(1);
+    // The film was added and rated this week; the wishlisted game 40 days ago.
+    expect(a?.weeks.reduce((x, w) => x + w.added, 0)).toBe(2);
+    expect(a?.weeks.reduce((x, w) => x + w.rated, 0)).toBe(1);
+    expect(a?.weeks.at(-1)).toEqual({ week: "2026-10-05", added: 1, rated: 1 });
+  });
+});
+
+describe("one account's taste", () => {
+  it("groups the rated titles' facets by the facet, never by its place in the list", async () => {
+    const one = await upsertMediaItem(db, movieItem());
+    const two = await upsertMediaItem(db, movieItem({ id: 604, title: "The Matrix Reloaded", release_date: "2003-05-15", credits: { cast: [{ name: "Keanu Reeves", character: "Neo" }], crew: [{ job: "Director", name: "Lana Wachowski" }, { job: "Screenplay", name: "Lana Wachowski" }] } }));
+    await db.batch([
+      db.prepare("INSERT INTO users (id, created_at, last_seen_at) VALUES ('u1', ?, ?)").bind(nowSec, nowSec),
+      db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, rating, added_at) VALUES ('u1', ?, 'local', 'library', 9, ?)").bind(one.id, nowSec),
+      db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, rating, added_at) VALUES ('u1', ?, 'local', 'library', 7, ?)").bind(two.id, nowSec),
+    ]);
+    const a = await accountDetail(db, "u1", NOW);
+    const all = [...a!.facets.tags, ...a!.facets.people, ...a!.facets.companies, ...a!.facets.franchises];
+    // Each facet once.
+    expect(new Set(all.map((f) => `${f.kind}:${f.key}`)).size).toBe(all.length);
+    const keanu = a!.facets.people.find((f) => f.label === "Keanu Reeves");
+    expect(keanu).toMatchObject({ titles: 2, avg: 8 });
+    // Directing and writing the same film counts it once.
+    expect(a!.facets.people.find((f) => f.label === "Lana Wachowski")).toMatchObject({ titles: 2, avg: 8 });
   });
 });
