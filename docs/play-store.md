@@ -87,8 +87,15 @@ to terms of service.
    settings (2026-11-22, below). Then mine: build the real `.aab`.
 3. Nils: create the `org.fandex.app` entry, fill App content (privacy policy, Data safety,
    content rating, target audience, ads: none), upload the `.aab` to a test track.
-4. Mine, once Play shows the app signing certificate: `assetlinks.json` on fandex.org, the
-   `https://` Trakt redirect, Google sign-in on Android.
+   **The 0.3.79 bundle is uploaded (2026-12-07, by a session through Chrome: the file went in
+   as nine 9 MB pieces joined inside the page, SHA-256 checked against the file on disk).**
+   Internal testing release "379 (0.3.79)", saved as a draft, not rolled out, no testers. Play
+   App Signing is on (no terms dialog appeared). **The app signing certificate** (public; it is
+   what `assetlinks.json` and Google's Android OAuth client name):
+   SHA-256 `15:23:5E:A5:E0:40:18:35:C1:C5:9B:12:56:3D:86:4C:20:45:86:CB:A8:06:2E:BC:77:2E:29:27:CC:8C:7A:94`,
+   SHA-1 `D1:ED:FD:C2:E2:E1:35:B4:AC:F6:1C:7B:7B:E1:99:A8:4F:56:6B:BF`.
+4. Mine, now unblocked: `assetlinks.json` on fandex.org, the `https://` Trakt redirect, Google
+   sign-in on Android.
 5. Testers if the rule still applies, then production.
 
 ## The upload key
