@@ -281,6 +281,8 @@ The one switch that still works once the API has spent its 100,000 requests: a f
 
 Set both back to their normal values (`false`, `true`) the next morning. An app older than this version ignores the file.
 
+**Tried on the live site 2026-12-07:** `busy` set to `true` and back. The publish took 31 s and fandex.org served the new file about 40 s after it started; the file goes out with `max-age=300`, so a phone sees it within about six minutes. Not yet seen from a phone (the app that reads it is the next APK).
+
 ### Not switches
 
 - The rate limits: an edit of `worker/wrangler.jsonc` and a deploy.
@@ -416,8 +418,8 @@ Things this runbook could not confirm from the repository:
 - **How many requests one app start makes.** Never counted, so the number of daily users the 100,000 allows is unknown. Count it on Monday with `wrangler tail` and one cold start of the app.
 - **A normal day's row writes and requests.** Never measured; only a day's reads (about 290,000, 2026-10-15) is on record.
 - **The cron's daily row writes** (the export, the walks). Not measured, and they come out of the same 100,000.
-- **That `wrangler secret put` is the right way to set a switch.** The repo never does it for a switch; `push-secrets.mjs` uses `wrangler secret bulk`. Confirm on Monday with a harmless one (`DAILY_PAGEVIEW_CAP`), then delete it. Also not measured: how fast a secret reaches every isolate.
-- **That `process.env.IGDB_ENABLED` sees a secret.** `igdb.ts` reads `process.env`, filled from bindings by `nodejs_compat` (comment in `worker/wrangler.jsonc`). `TMDB_API_KEY` is a secret read the same way, so it should hold; it was not tested.
+- ~~**That `wrangler secret put` is the right way to set a switch.**~~ **Confirmed 2026-12-07** on the live API with `IGDB_ENABLED=0`: `printf 0 | npx wrangler secret put IGDB_ENABLED` took 4 s, games search answered empty within about 4 s, and `wrangler secret delete IGDB_ENABLED` brought results back within 5 s. A put or a delete makes a new Worker version from the deployed code, never from the working tree.
+- ~~**That `process.env.IGDB_ENABLED` sees a secret.**~~ **Confirmed** by the same test.
 - **Whether a secret named `DAILY_FETCH_CAP` can override the variable of the same name.** It may be refused as a duplicate binding.
 - **A rollback of the website Worker** (`npx wrangler rollback --name fandex-web` from `worker/`). The command takes `--name`, but no doc says whether it brings back the files of that version.
 - **Switching the cron off without a deploy** (the triggers in the dashboard). Not documented, and a deploy restores them from `wrangler.jsonc`.
