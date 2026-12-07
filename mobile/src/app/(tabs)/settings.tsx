@@ -1019,10 +1019,7 @@ function AdminLinks() {
     <Section eyebrow="Admin" hint="Only your account sees this.">
       <Card>
         <View style={styles.actions}>
-          <Button label="Scoring" onPress={() => router.push('/dev/scoring' as never)} />
-          <Button label="Users" onPress={() => router.push('/dev/users' as never)} />
-          <Button label="Traffic" onPress={() => router.push('/dev/analytics' as never)} />
-          <Button label="Usage" onPress={() => router.push('/dev/usage' as never)} />
+          <Button label="Open admin" onPress={() => router.push('/dev/overview' as never)} />
           {remindersAvailable ? <Button label="Test reminders" onPress={testReminders} /> : null}
         </View>
       </Card>

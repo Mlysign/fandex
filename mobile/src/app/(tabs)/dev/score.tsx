@@ -71,7 +71,7 @@ function Dashboard() {
   return (
     <Screen wide>
       <ScrollView contentContainerStyle={devStyles.main}>
-        <DashHeader title="Score" subtitle="Every device's counts of how the score fits its owner's own ratings, summed. No title or rating is in them." here="score">
+        <DashHeader title="Score check" subtitle="How close the Fandex Score lands to the ratings people actually give, summed over every device. No title or rating is in it." here="scorecheck">
           <View style={styles.tabs}>
             {MEDIA.map(([key, label]) => (
               <Pressable key={key} onPress={() => setMedium(key)} accessibilityRole="button" style={[styles.tab, medium === key && styles.tabOn]}>
@@ -132,7 +132,7 @@ function Dashboard() {
 }
 
 export default function ScoreDashboardScreen() {
-  usePageTitle('Score · Fandex dev');
+  usePageTitle('Score check');
   return <AdminOnly><Dashboard /></AdminOnly>;
 }
 

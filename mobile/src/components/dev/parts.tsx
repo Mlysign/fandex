@@ -46,6 +46,40 @@ export function HintMark({ open, onPress, label }: { open: boolean; onPress: () 
   );
 }
 
+export function Heading({ children }: { children: string }) {
+  return <Text accessibilityRole="header" style={[type.serifSm, { marginTop: 8 }]}>{children}</Text>;
+}
+
+/** A number against the threshold it is counted for, as a bar. */
+export function Gate({ label, value, gate, unit, hint, note }: {
+  label: string; value: number | null; gate: number; unit: string; hint: string; note?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const v = value ?? 0;
+  const pct = Math.min(100, (v / gate) * 100);
+  const reached = v >= gate;
+  return (
+    <View style={styles.gate}>
+      <View style={styles.gateHead}>
+        <View style={styles.statLabel}>
+          <Text style={[type.label, { color: color.textSecondary }]}>{label}</Text>
+          <HintMark open={open} onPress={() => setOpen((x) => !x)} label={label} />
+        </View>
+        <Text style={[styles.small, reached && { color: color.success }]}>{value == null ? '-' : `${pct < 1 && v > 0 ? '<1' : Math.round(pct)}%`}</Text>
+      </View>
+      {open ? <Text style={[styles.tiny, { color: color.textPrimary }]}>{hint}</Text> : null}
+      <View style={styles.gateValue}>
+        <Text style={styles.statValue}>{value == null ? '-' : num(v)}</Text>
+        <Text style={styles.small}>/ {num(gate)} {unit}</Text>
+      </View>
+      <View style={styles.gateTrack}>
+        <View style={{ height: '100%', borderRadius: radius.full, width: `${Math.max(v > 0 ? 1 : 0, pct)}%`, backgroundColor: reached ? color.success : color.accent }} />
+      </View>
+      {note ? <Text style={styles.tiny}>{note}</Text> : null}
+    </View>
+  );
+}
+
 export function RangeTabs({ value, options, onChange }: { value: number; options: readonly number[]; onChange: (v: number) => void }) {
   return (
     <View style={styles.tabs}>
@@ -144,29 +178,50 @@ export function RankedBars({ rows, emptyNote, mono = true }: { rows: { label: st
   );
 }
 
-export type DevPage = 'traffic' | 'usage' | 'users' | 'scoring' | 'score';
-const DEV_LINKS: [DevPage, string, string][] = [
-  ['traffic', 'Traffic', '/dev/analytics'], ['usage', 'Usage', '/dev/usage'], ['users', 'Users', '/dev/users'], ['scoring', 'Scoring', '/dev/scoring'], ['score', 'Score', '/dev/score'],
+export type DevPage = 'overview' | 'website' | 'app' | 'accounts' | 'scorecheck' | 'weights' | 'taxonomy';
+
+/**
+ * The admin area in two groups (Nils, 2026-12-07): numbers you only read, and the
+ * score's settings, which change every user's score. Every number lives on one
+ * page only; the Overview holds the few that answer "how is Fandex doing".
+ * The addresses are the old ones where a page only changed its name.
+ */
+const DEV_GROUPS: { label: string; links: [DevPage, string, string][] }[] = [
+  {
+    label: 'Numbers',
+    links: [
+      ['overview', 'Overview', '/dev/overview'], ['website', 'Website', '/dev/analytics'], ['app', 'App', '/dev/usage'],
+      ['accounts', 'Accounts', '/dev/users'], ['scorecheck', 'Score check', '/dev/score'],
+    ],
+  },
+  { label: 'Score settings', links: [['weights', 'Weights', '/dev/weights'], ['taxonomy', 'Taxonomy', '/dev/taxonomy']] },
 ];
 
 export function DashHeader({ title, subtitle, here, children }: { title: string; subtitle: string; here: DevPage; children?: ReactNode }) {
   const router = useRouter();
   return (
-    <View style={styles.header}>
-      <View style={{ flexShrink: 1, minWidth: 0 }}>
-        <View style={styles.headerTop}>
-          <Text style={type.serifLg}>{title}</Text>
-          <View style={styles.tabs}>
-            {DEV_LINKS.map(([key, label, href]) => (
-              <Pressable key={key} onPress={() => router.push(href as never)} accessibilityRole="link" style={[styles.tab, here === key && styles.tabOn]}>
-                <Text style={[styles.tabText, here === key && { color: color.accent }]}>{label}</Text>
-              </Pressable>
-            ))}
+    <View style={{ gap: 16 }}>
+      <View style={styles.nav}>
+        {DEV_GROUPS.map((g) => (
+          <View key={g.label} style={styles.navGroup}>
+            <Text style={[styles.tiny, styles.navLabel]}>{g.label}</Text>
+            <View style={styles.tabs}>
+              {g.links.map(([key, label, href]) => (
+                <Pressable key={key} onPress={() => router.push(href as never)} accessibilityRole="link" style={[styles.tab, here === key && styles.tabOn]}>
+                  <Text style={[styles.tabText, here === key && { color: color.accent }]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
-        </View>
-        <Text style={[styles.small, { marginTop: 2 }]}>{subtitle}</Text>
+        ))}
       </View>
-      {children}
+      <View style={styles.header}>
+        <View style={{ flexShrink: 1, minWidth: 0 }}>
+          <Text style={type.serifLg}>{title}</Text>
+          <Text style={[styles.small, { marginTop: 2 }]}>{subtitle}</Text>
+        </View>
+        {children}
+      </View>
     </View>
   );
 }
@@ -187,7 +242,10 @@ const styles = StyleSheet.create({
   },
   hintMarkText: { fontFamily: font.sans, fontSize: 9, lineHeight: 11, color: color.textSecondary },
   hintText: { fontFamily: font.sans, fontSize: 11, lineHeight: 15, color: color.textPrimary, marginTop: 8 },
-  tabs: { flexDirection: 'row', gap: 4 },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  nav: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 10, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: color.border },
+  navGroup: { gap: 4, flexShrink: 1, minWidth: 0, maxWidth: '100%' },
+  navLabel: { textTransform: 'uppercase', letterSpacing: 0.6 },
   tab: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.md, borderWidth: 1, borderColor: color.border },
   tabOn: { borderColor: color.accent, backgroundColor: color.accentSubtle },
   tabText: { fontFamily: font.sans, fontSize: 12, lineHeight: 16, color: color.textSecondary },
@@ -201,6 +259,13 @@ const styles = StyleSheet.create({
     flexGrow: 1, flexBasis: 320, minWidth: 0, padding: 16,
     borderRadius: radius.lg, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceElevated,
   },
+  gate: {
+    flexGrow: 1, flexBasis: 320, minWidth: 0, padding: 16, gap: 8,
+    borderRadius: radius.lg, borderWidth: 1, borderColor: color.border, backgroundColor: color.surfaceElevated,
+  },
+  gateHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  gateValue: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 6 },
+  gateTrack: { height: 6, borderRadius: radius.full, backgroundColor: color.surfaceInset, overflow: 'hidden' },
   panelHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
   chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 1, height: 160 },
   chartDay: { flex: 1, minWidth: 0, height: '100%', justifyContent: 'flex-end' },
@@ -211,5 +276,4 @@ const styles = StyleSheet.create({
   barTrack: { width: 96, height: 6, borderRadius: radius.full, backgroundColor: color.surfaceInset, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: radius.full, backgroundColor: color.accent },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
-  headerTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
 });

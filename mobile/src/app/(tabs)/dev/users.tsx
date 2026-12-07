@@ -1,5 +1,5 @@
-// /dev/users: who is registered, what they collected, how recently they used
-// it. A port of the site's src/app/dev/users/UsersDashboard.tsx. The numbers
+// /dev/users, shown as "Accounts": who is registered, what they collected, how
+// recently they used it. Every account number lives here, signups included. The numbers
 // come from the Worker's /v1/admin/users, which answers an admin only.
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -49,7 +49,7 @@ function Dashboard() {
   return (
     <Screen wide>
       <ScrollView contentContainerStyle={devStyles.main}>
-        <DashHeader title="Users" subtitle="Who is registered, what they have collected, and how recently they used it." here="users">
+        <DashHeader title="Accounts" subtitle="Who signed up, what their libraries hold, and how recently they used Fandex." here="accounts">
           <RangeTabs value={days} options={RANGES} onChange={setDays} />
         </DashHeader>
 
@@ -153,8 +153,8 @@ function Dashboard() {
               <DaySeriesChart series={data.writeActivity.map((w) => ({ day: w.day, a: 0, b: w.count }))} emptyNote="No adds or ratings recorded in this window." />
             </Panel>
 
-            <Panel title={`Signed-in pageviews · last ${days} days`} hint="The signed-in half of the traffic dashboard's chart. Nothing has counted a pageview since the site moved on 2026-10-04, so this ends there.">
-              <DaySeriesChart series={data.signedInPageviews.map((p) => ({ day: p.day, a: 0, b: p.count }))} emptyNote="No signed-in pageviews recorded in this window." />
+            <Panel title={`Signups · last ${days} days`} hint="From users.created_at. An account is created the first time someone connects a provider, so this is also the first-connection count.">
+              <DaySeriesChart series={data.signups.map((s) => ({ day: s.day, a: 0, b: s.count }))} emptyNote="No signups in this window." />
             </Panel>
 
             <Panel title="Per user" hint="One row per account. Deliberately shows a truncated id rather than the display name or avatar the provider gave us: this table exists to size an audience, and names are other people's personal data that nothing here needs.">
@@ -191,7 +191,7 @@ function Dashboard() {
 }
 
 export default function DevUsersScreen() {
-  usePageTitle('Users');
+  usePageTitle('Accounts');
   return <AdminOnly><Dashboard /></AdminOnly>;
 }
 
