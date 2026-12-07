@@ -34,6 +34,18 @@ export async function spend(db: D1Database, kind: string, cap: number, units = 1
   return ok;
 }
 
+/**
+ * Give back units a `spend` charged for writes that did not happen: a delete
+ * that matched nothing, an upsert of an unknown title. Without it, a request of
+ * five thousand deletes of rows that never existed spent five thousand of the
+ * day's shared writes and wrote none (audit D7, 2026-11-22). One row write, and
+ * only when there is something to give back. Never below zero.
+ */
+export async function refund(db: D1Database, kind: string, units: number): Promise<void> {
+  if (!(units > 0)) return;
+  await run(db, "UPDATE daily_budget SET n = MAX(0, n - ?) WHERE day = ? AND kind = ?", [Math.floor(units), utcDay(), kind]);
+}
+
 /** Kinds this isolate has seen refused, and the UTC day it saw it. */
 const exhausted = new Map<string, string>();
 

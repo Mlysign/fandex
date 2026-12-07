@@ -34,8 +34,12 @@ interface CoverCtx {
   defer: (p: Promise<unknown>) => void;
 }
 
-/** Copies allowed per UTC day. A copy happens once per cover, ever; a normal day is a few dozen. */
-const DEFAULT_DAILY_COVER_CAP = 3000;
+/**
+ * Copies allowed per UTC day. A copy happens once per cover, ever; a normal day
+ * is a few dozen. At 3,000 a day of up to 3 MB each, one day could have put 9 GB
+ * into R2 against 10 GB free (audit D16, 2026-11-22); 1,000 bounds it at 3 GB.
+ */
+const DEFAULT_DAILY_COVER_CAP = 1000;
 const MAX_BYTES = 3 * 1024 * 1024;
 const YEAR = 31_536_000;
 const USER_AGENT = "Fandex/1.0 (https://fandex.org; hello@fandex.org)";

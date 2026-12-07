@@ -220,6 +220,10 @@ async function route(c: Ctx): Promise<Response> {
     const asked = request.headers.get("If-None-Match");
     const notModified = (etag: string) => new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "no-cache" } });
     if (asked && asked === (await keptTaxonomyEtag(c.env.DB))) return notModified(asked);
+    // The full answer is limited; the 304 above is one kept row and stays open,
+    // so phones sharing a carrier's address are not refused (audit D8). A
+    // refused device keeps the taxonomy it stored.
+    if (!(await allow(c.env.RL_READ, `taxonomy:${clientIp(request)}`))) return error(429, "rate-limited");
     const { body, etag } = await keptTaxonomy(c.env.DB);
     if (asked === etag) return notModified(etag);
     return json(body, 200, { ETag: etag, "Cache-Control": "no-cache" });
@@ -391,9 +395,16 @@ function methodsFor(path: string): string | null {
 // ── Public ───────────────────────────────────────────────────────────────────
 
 async function health(c: Ctx): Promise<Response> {
-  // Is D1 answering, and how much of today's budgets is gone. `hardcover` is
-  // requests against Hardcover's 5,000 a day (capped at 4,000 here), `covers`
-  // the covers copied from it today.
+  // Is D1 answering. That is all a stranger is told: the day's budgets told
+  // anyone how close each cap was, which is a map for spending it (audit D13,
+  // 2026-11-22). An admin's token also gets how much of today's budgets is
+  // gone. `hardcover` is requests against Hardcover's 5,000 a day (capped at
+  // 4,000 here), `covers` the covers copied from it today.
+  const session = await actingSession(c);
+  if (!session || !isAdmin(c.env, session.user.userId)) {
+    await c.env.DB.prepare("SELECT 1").first();
+    return json({ ok: true, time: nowSeconds() }, 200, { "Cache-Control": "no-store" });
+  }
   const fetches = await spent(c.env.DB, "fetch");
   const userWrites = await spent(c.env.DB, "user_writes");
   const smallSaves = await spent(c.env.DB, "small_saves");

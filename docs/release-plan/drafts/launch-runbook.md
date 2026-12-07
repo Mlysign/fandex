@@ -41,7 +41,7 @@ npx wrangler d1 migrations list fandex --remote
 curl https://api.fandex.org/v1/health
 ```
 
-  Normal: `"ok":true`, and `today` shows small numbers. `openProviderCircuits` is `{}` (this is one isolate's view only).
+  Normal: `"ok":true` and a `time`. The day's budgets are in the `daily_budget` query under "What to watch" (the public health answer no longer carries them).
 
 ### The free plan
 
@@ -108,8 +108,8 @@ npx wrangler login
 | **D1 rows written today** | Dashboard D1 Metrics | No measured normal day. The seed cost 79,770 (D1's own count, 2026-10-04). | 60,000. Past 100,000 every query fails until 01:00. |
 | **D1 rows read today** | `npx wrangler d1 insights fandex --time-period 1d --sort-type sum --sort-by reads --limit 15 --json` (works while D1 refuses queries); dashboard D1 Metrics | About 290,000 rows in a day (live D1, 2026-10-15) | 2.5 million (half of the 5 million). Find the top query in the insights output. |
 | CPU over the limit | `npx wrangler tail fandex-api --format json`: look for `"outcome":"exceededCpu"`; error 1102 in a browser | Reads 1 to 8 ms; fetch paths 4 to 7 ms warm, up to 19 to 20 ms cold (live Worker, `wrangler tail`, `docs/worker.md`). About fifty cold requests, none terminated. | 1102 on more than the odd request. Part 3, "CPU", says what to turn down. |
-| Daily budgets spent | `curl https://api.fandex.org/v1/health` shows `fetches`, `userWrites`, `hardcover`, `covers`. For every budget, see the query below. | Far under each cap (STATUS.md) | 75% of any cap in part 3 |
-| A provider failing | `/v1/health` `openProviderCircuits`; `wrangler tail` | `{}` | A host listed there is being refused by this isolate |
+| Daily budgets spent | The query below (since 7 Dec `/v1/health` shows the counters only to an admin token; the public answer is `{ok,time}`).  | Far under each cap (STATUS.md) | 75% of any cap in part 3 |
+| A provider failing | `wrangler tail` (`openProviderCircuits` is in `/v1/health` for an admin token only) | `{}` | A host listed there is being refused by this isolate |
 | Rate limiting (429) | `wrangler tail`: status 429 with `rate-limited` | Rare | Many 429s from different users, which means shared IPs are hitting a limit |
 | Budget refusals (503) | `wrangler tail`: status 503 with `budget-exhausted` | None | The first one. Part 3 says which cap and what raises it. |
 | Pageviews | `/dev/analytics` | Not measured for a launch | Counting stops at 5,000 views a day (`DAILY_PAGEVIEW_CAP`). Harmless: the beacon still answers 200. |
@@ -137,7 +137,7 @@ Three daily limits can each stop Fandex for the rest of the UTC day, and none of
    - every website pageview, which sends one beacon to `/v1/t/pv` even after `DAILY_PAGEVIEW_CAP` stops counting (`PV_SCRIPT` in `mobile/web/build.mjs`),
    - the two cron triggers, about 1,584 runs a day (`worker/wrangler.jsonc:42`, every minute and every ten minutes), if cron runs count. [not verified]
    Lowering a cap does not save requests: a refused call is still a request. The only lever is fewer calls, and there is no switch for that.
-2. **D1 rows written: 100,000 a day.** Past it **every query fails until 01:00, reads included**, `/v1/health` too. The caps inside the API do NOT add up to less than this. At their defaults: new titles about 24,000 (2,000 × about 12), user writes 40,000, counted pageviews 15,000 (5,000 × 3), plus one counter write for every capped call that fits (up to 4,000 catalog pages, 4,000 Hardcover calls, 3,000 covers, 150 calendar builds, one per lookup call). That is about 90,000 before the cron and before any sign-up, which no cap covers. **If writes pass 60,000 by the afternoon, lower `DAILY_PAGEVIEW_CAP` first** (it costs only statistics), then `DAILY_COVER_CAP` and `HARDCOVER_DAILY_CAP`.
+2. **D1 rows written: 100,000 a day.** Past it **every query fails until 01:00, reads included**, `/v1/health` too. The caps inside the API do NOT add up to less than this. At their defaults: new titles about 24,000 (2,000 × about 12), user writes 40,000, counted pageviews 15,000 (5,000 × 3), plus one counter write for every capped call that fits (up to 4,000 catalog pages, 4,000 Hardcover calls, 1,000 covers, 150 calendar builds, one per lookup call). That is about 90,000 before the cron and before any sign-up, which no cap covers. **If writes pass 60,000 by the afternoon, lower `DAILY_PAGEVIEW_CAP` first** (it costs only statistics), then `DAILY_COVER_CAP` and `HARDCOVER_DAILY_CAP`.
 3. **D1 rows read: 5,000,000 a day.** Past it every query fails until 01:00 (this happened on 2026-10-10). The two open read routes are capped at about 2.2 million together (`DAILY_DELTA_CAP` and `DAILY_LOOKUP_CAP`, in the caps table below). Not capped: a signed-in device's state pull (up to 4,000 rows a page, `worker/src/index.ts:752`, rate limited only), the admin pages and the nightly export.
 4. **CPU: 10 ms a request and a cron run.** Not a daily limit, but the one that can fail single requests all day. Reads are far inside it. Fetching a new title from TMDB or IGDB and building a calendar month reach 19 to 20 ms on a cold isolate. Cloudflare tolerates the odd one and terminates a Worker that does it consistently (error 1102). If 1102 shows up often: set `IGDB_ENABLED` to `0` if the 1102s are on game routes, and lower `DAILY_CALENDAR_CAP` if they are on calendar months. New films and shows have no switch of their own: `DAILY_FETCH_CAP` needs a deploy (part 4).
 
@@ -172,7 +172,7 @@ A refused cap answers **503 `budget-exhausted`**. Each is read at call time, so 
 | `DAILY_STEAM_CAP` | 2,000 units (2 per sync, so 1,000 syncs) | `worker/src/steam.ts:52` | Steam library reads | Steam sync fails for the day | Steam allows 100,000 calls a day |
 | `HARDCOVER_DAILY_CAP` | 4,000 | `worker/src/hardcover.ts:48` | Requests to Hardcover (their free plan: 5,000 a day, 60 a minute) | Nothing visible: book routes answer Open Library's half alone | Do not pass 5,000 |
 | `HARDCOVER_WALK_DAILY_CAP` | 600 | `worker/src/hardcoverWalk.ts:93` | The cron's share of the above | Nothing visible | Comes out of the 4,000 |
-| `DAILY_COVER_CAP` | 3,000 | `worker/src/covers.ts:92` | Book covers copied from Hardcover | "No more covers can be copied today." Covers already copied still serve. | R2 writes |
+| `DAILY_COVER_CAP` | 1,000 | `worker/src/covers.ts:92` | Book covers copied from Hardcover | "No more covers can be copied today." Covers already copied still serve. | R2 writes |
 | `DAILY_BASELINE_CAP` | 2,500 | `worker/src/baseline.ts:94` | The baseline walk (finished for draw 1) | Nothing; the walk is parked | Not a launch-day concern |
 | `DAILY_PAGEVIEW_CAP` | 5,000 | `worker/src/telemetry.ts:159` | Website pageviews counted | Nothing: the beacon answers 200 and stops counting | 3 row writes a view |
 | `platform_builds` | 40 (in code) | `worker/src/index.ts:163` | Per-country platform list builds | "This country's line-up is not built yet." | Code change |
@@ -243,7 +243,7 @@ Replace `IGDB_ENABLED` with the switch's name. `wrangler secret put <key>` and `
 | `DAILY_STEAM_CAP` | lower, `0` to stop | `worker/src/steam.ts:52` | Steam sync fails with an error | Delete (default 2,000) |
 | `HARDCOVER_DAILY_CAP` | lower | `worker/src/hardcover.ts:48` | Books fall back to Open Library sooner | Delete (default 4,000) |
 | `HARDCOVER_WALK_DAILY_CAP` | lower, `0` to stop | `worker/src/hardcoverWalk.ts:93` | Nothing; the cron walk spends less | Delete (default 600) |
-| `DAILY_COVER_CAP` | lower, `0` to stop | `worker/src/covers.ts:92` | New book covers do not appear | Delete (default 3,000) |
+| `DAILY_COVER_CAP` | lower, `0` to stop | `worker/src/covers.ts:92` | New book covers do not appear | Delete (default 1,000) |
 | `DAILY_PAGEVIEW_CAP` | lower, `0` to stop | `worker/src/telemetry.ts:159` | Nothing; fewer pageviews counted | Delete (default 5,000) |
 | `DAILY_BASELINE_CAP` | `0` | `worker/src/baseline.ts:94` | Nothing; the walk is already parked | Delete (default 2,500) |
 | `WALKS_OFF` | `1` | `worker/src/cron.ts` (`walksOff`) | Nothing at once. No title is refreshed in the background, so a release date that moves today shows tomorrow. The backup, housekeeping and the calendar keep running. | `npx wrangler secret delete WALKS_OFF`; every walk resumes from its cursor |
@@ -444,7 +444,7 @@ Commands checked with `npx wrangler <cmd> --help` in `worker/` (Wrangler 4.162.0
 | Newest migration `0009_show_seasons_air_date.sql` | `worker/migrations/` | Confirmed |
 | `versions list`, `deployments list`, `d1 migrations list fandex --remote`, `rollback [id] --message --yes`, `secret put/delete <key>`, `tail [worker] --format json`, `d1 time-travel info/restore --timestamp/--bookmark` | `--help` of each | Confirmed |
 | `d1 insights ... --timePeriod 1d` | `--help`: the flag is `--time-period` | **Fixed** to `--time-period` |
-| `/v1/health` returns `ok`, `today` (`fetches`, `userWrites`, `hardcover`, `covers`), `openProviderCircuits` (one isolate's view) | `worker/src/index.ts:343-356` | Confirmed |
+| `/v1/health` returns `ok` and `time`; to an admin token also `today` (`fetches`, `userWrites`, `smallSaves`, `hardcover`, `covers`) and `openProviderCircuits` (one isolate's view) | `health()` in `worker/src/index.ts` | Changed 2026-12-07 (audit D13) |
 | Nightly export about 01:20 UTC to `fandex-backups/d1/{day}/`, manifest written last | `docs/worker.md` "Backup and restore"; `worker/src/cron.ts:191-194` | Confirmed |
 | Restore drill, `--emit-sql`, output under `data/d1-restore/` | `worker/scripts/restore-drill.mjs:24`, `:101`, `:298` | Confirmed |
 | `rr-2026-10-04.db` must never be deleted | `STATUS.md` line 32; `docs/worker.md` | Confirmed |

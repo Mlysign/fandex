@@ -17,7 +17,7 @@
 // dozen rows.
 
 import { normalizeCountry } from "@/lib/countries";
-import { capFrom, spend } from "./budget";
+import { capFrom, refund, spend } from "./budget";
 import { first, run } from "./d1";
 import type { Env } from "./env";
 import { addToPoolCountSql, dropStateCounts, type StateKind } from "./keptCounts";
@@ -383,6 +383,10 @@ export type StateWriteResult =
 export async function applyStateWrite(env: Env, userId: string, w: StateWrite): Promise<StateWriteResult> {
   const db = env.DB;
   const size = stateWriteSize(w);
+  // The kinds this write was charged to, so what it did not write goes back.
+  const charged: string[] = size <= SMALL_SAVE_MAX_UNITS
+    ? [`small_saves:${userId}`, "small_saves"]
+    : [`user_writes:${userId}`, "user_writes"];
   if (size <= SMALL_SAVE_MAX_UNITS) {
     // A rating, a tick, a hide, a follow: what a person does by hand. These
     // have a budget of their own, so the imports of a busy day cannot stop
@@ -537,12 +541,17 @@ export async function applyStateWrite(env: Env, userId: string, w: StateWrite): 
   const results = await db.batch([...before, ...statements.map((s) => s.stmt), ...after]);
   const applied: Record<string, number> = {};
   let skipped = 0;
+  let unwritten = 0;
   statements.forEach((s, i) => {
     const n = results[before.length + i].meta.changes ?? 0;
     applied[s.name] = n;
     // Only the inserts can skip (an unknown item). A delete matching fewer rows
     // than it named is a row that was already gone, which is the outcome asked for.
     if (s.name === "itemsUpserted" || s.name === "episodesUpserted") skipped += Math.max(0, s.sent - n);
+    unwritten += Math.max(0, s.sent - n);
   });
+  // Charged up front, at what the request named; settled here at what it
+  // wrote. Deletes of rows that never existed cost nothing (audit D7).
+  if (unwritten > 0) await Promise.all(charged.map((kind) => refund(db, kind, unwritten)));
   return { ok: true, applied, skipped };
 }

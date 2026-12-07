@@ -28,6 +28,13 @@ async function session(userId = USER): Promise<string> {
 const auth = (token: string, extra: Record<string, string> = {}) => ({ Authorization: `Bearer ${token}`, ...extra });
 const jsonBody = (body: unknown) => ({ body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 
+const ADMIN = "aaaaaaaa-0000-4000-8000-0000000000ad";
+/** /v1/health as an admin sees it: the day's budgets and the open circuits. */
+async function adminHealth(): Promise<any> {
+  const token = await session(ADMIN);
+  return (await call("/v1/health", { headers: auth(token) }, { ...env, ADMIN_USER_IDS: ADMIN } as typeof env)).json();
+}
+
 /** Answer provider calls by url. Anything unlisted fails the test loudly. */
 function providers(routes: Record<string, () => Response>) {
   const calls: string[] = [];
@@ -50,7 +57,11 @@ describe("routing", () => {
   it("answers health, and 404s what it does not serve", async () => {
     const health = await call("/v1/health");
     expect(health.status).toBe(200);
-    expect(await health.json()).toMatchObject({ ok: true, today: { fetches: 0, userWrites: 0 } });
+    // A stranger learns only that it answers; the budgets are an admin's (audit D13).
+    expect(await health.json()).toEqual({ ok: true, time: expect.any(Number) });
+    expect(await adminHealth()).toMatchObject({ ok: true, today: { fetches: 0, userWrites: 0 } });
+    const signedIn = await session();
+    expect(await (await call("/v1/health", { headers: auth(signedIn) })).json()).not.toHaveProperty("today");
     expect((await call("/v1/nope")).status).toBe(404);
     expect((await call("/")).status).toBe(404);
     expect((await call("/v2/health")).status).toBe(404);
@@ -150,7 +161,7 @@ describe("your rows", () => {
     expect(rows.rows).toEqual([expect.objectContaining({ mediaItemId: id, rating: 9 })]);
     expect(await (await call("/v1/me/state/counts", { headers: auth(token) })).json()).toMatchObject({ items: 1 });
     // One row is a small save, with a budget of its own (me.ts): imports cannot spend it.
-    expect(((await (await call("/v1/health")).json()) as any).today).toMatchObject({ userWrites: 0, smallSaves: 1 });
+    expect((await adminHealth()).today).toMatchObject({ userWrites: 0, smallSaves: 1 });
   });
 
   it("answers 400 with a reason for a write it cannot store", async () => {
@@ -258,7 +269,7 @@ describe("resolving a provider title", () => {
     const res = await call("/v1/resolve/tmdb/movie/603");
     expect(await res.json()).toEqual({ id, created: false });
     expect(calls).toEqual([]);
-    expect(((await (await call("/v1/health")).json()) as any).today.fetches).toBe(0);
+    expect((await adminHealth()).today.fetches).toBe(0);
   });
 
   it("fetches a title it does not hold, once, and keeps it out of the pool", async () => {
@@ -271,7 +282,7 @@ describe("resolving a provider title", () => {
 
     const row = await db.prepare("SELECT title, browsed, slug FROM media_items WHERE id = ?").bind(first.id).first();
     expect(row).toEqual({ title: "The Matrix", browsed: 1, slug: "the-matrix" });
-    expect(((await (await call("/v1/health")).json()) as any).today.fetches).toBe(1);
+    expect((await adminHealth()).today.fetches).toBe(1);
   });
 
   it("resolves a game through IGDB, minting the Twitch token once and sharing it", async () => {
@@ -341,7 +352,7 @@ describe("resolving a provider title", () => {
       expect((await call(path)).status, path).toBe(400);
     }
     expect(calls).toEqual([]);
-    expect(((await (await call("/v1/health")).json()) as any).today.fetches).toBe(0);
+    expect((await adminHealth()).today.fetches).toBe(0);
   });
 
   it("stops fetching once the day's budget is spent, and still serves what it holds", async () => {
@@ -635,7 +646,7 @@ describe("the small print of the API", () => {
   });
 
   it("lists in health the providers this isolate has stopped calling", async () => {
-    expect(((await (await call("/v1/health")).json()) as any).openProviderCircuits).toEqual({});
+    expect((await adminHealth()).openProviderCircuits).toEqual({});
   });
 
   it("has episodes for a show only: a film's id is not a show with none", async () => {

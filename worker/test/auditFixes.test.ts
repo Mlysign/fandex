@@ -149,13 +149,32 @@ describe("ratings and imports", () => {
     expect(await count("daily_budget", "kind = 'small_saves'")).toBe(1);
   });
 
+  const realTitles = (n: number) => db.batch(ids(n).map((id) => db.prepare("INSERT INTO media_items (id, type, title) VALUES (?, 'movie', ?)").bind(id, id)));
+
   it("bounds small saves too, per account and for everybody", async () => {
     await db.prepare("INSERT INTO users (id) VALUES (?)").bind(A).run();
+    await realTitles(4);
     const one = { ...env, DAILY_SMALL_SAVES_PER_USER: "3" } as typeof env;
     expect(await applyStateWrite(one, A, { ...none, hide: ids(3) })).toMatchObject({ ok: true });
     expect(await applyStateWrite(one, A, { ...none, hide: ids(1) })).toEqual({ ok: false, reason: "budget" });
     const all = { ...env, DAILY_SMALL_SAVES_CAP: "0" } as typeof env;
     expect(await applyStateWrite(all, B, { ...none, hide: ids(1) })).toEqual({ ok: false, reason: "budget" });
+  });
+
+  it("gives back what a save did not write, so deletes of rows that never existed cost nothing", async () => {
+    await db.prepare("INSERT INTO users (id) VALUES (?)").bind(A).run();
+    await realTitles(2);
+    const del = (mediaItemId: string) => ({ mediaItemId, source: "local", relation: "library" }) as StateWrite["itemDeletes"][number];
+    // 50 deletes of rows A never had: an import-sized write, charged 50, written 0.
+    const ghost = await applyStateWrite(env, A, { ...none, itemDeletes: ids(50).map(del) });
+    expect(ghost).toMatchObject({ ok: true, applied: { itemsDeleted: 0 } });
+    const n = async (kind: string) => (await db.prepare("SELECT n FROM daily_budget WHERE kind = ?").bind(kind).first<{ n: number }>())?.n;
+    expect(await n("user_writes")).toBe(0);
+    expect(await n(`user_writes:${A}`)).toBe(0);
+    // A real write keeps its charge; only the part that wrote nothing comes back.
+    await applyStateWrite(env, A, { ...none, hide: ids(12) }); // 2 titles exist, 10 do not
+    expect(await n("user_writes")).toBe(2);
+    expect(await n(`user_writes:${A}`)).toBe(2);
   });
 });
 
