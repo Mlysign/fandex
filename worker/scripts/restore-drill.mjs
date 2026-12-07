@@ -28,7 +28,27 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import Database from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
+
+// Node's own SQLite, shaped like the better-sqlite3 calls this drill was written
+// against. better-sqlite3 left with the old site (2026-10-23), which broke the
+// drill silently until 2026-12-07.
+class Database {
+  constructor(file) { this.d = new DatabaseSync(file); }
+  pragma(statement, opts) {
+    const rows = this.d.prepare(`PRAGMA ${statement}`).all();
+    return opts?.simple ? (rows[0] ? Object.values(rows[0])[0] : undefined) : rows;
+  }
+  exec(sql) { this.d.exec(sql); }
+  prepare(sql) { return this.d.prepare(sql); }
+  transaction(fn) {
+    return (...args) => {
+      this.d.exec("BEGIN");
+      try { const out = fn(...args); this.d.exec("COMMIT"); return out; } catch (e) { this.d.exec("ROLLBACK"); throw e; }
+    };
+  }
+  close() { this.d.close(); }
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const workerDir = path.join(here, "..");

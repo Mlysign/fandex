@@ -629,6 +629,14 @@ shares.
 **Passed 2026-10-05** on that day's export: 52 objects, 37,610 rows, all 18 tables restored to
 the exported count, no duplicate keys, no broken foreign key, and `user_item_state` (2,482),
 `user_episode_state` (12,411) and `user_hidden_items` (1) identical to live row for row.
+**Passed again 2026-12-07** on that day's export: 103 objects, 85,880 rows, 24 tables, every row
+restored, keys and foreign keys intact; `user_item_state` (3,233) and `user_hidden_items` (7)
+identical to live, `user_episode_state` (13,596) the same count with 7 rows changed since the
+export. The drill runs on Node's own `node:sqlite` since that day (`better-sqlite3` left with
+the old site and broke it). ⚠️ The refetch below has grown: 7,334 titles came back with no doc
+(7,216 in the pool; 3,810 TMDB, 2,667 IGDB links without a blob), and 235 of the account rows
+point at one. A restore today brings back every library, and the catalog's content for those
+titles only after a refetch, which nothing does yet.
 
 What it showed a real restore still needs:
 
