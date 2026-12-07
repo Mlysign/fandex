@@ -13,13 +13,13 @@
     "types": "wrangler types"
   },
   "dependencies": {
-    "jose": "^6.2.18"
+    "jose": "^6.2.19"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
-    "@types/node": "^26.6.10",
+    "@types/node": "^26.6.11",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
-    "wrangler": "^4.168.0"
+    "wrangler": "^4.170.0"
   }
 }
