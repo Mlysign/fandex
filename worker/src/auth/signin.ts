@@ -83,19 +83,10 @@ export async function signIn(env: Env, identity: VerifiedIdentity, current: Sess
       [identity.provider, identity.providerUserId],
     );
 
+  // The move of Trakt rows keyed by username to the uuid is gone (audit B4,
+  // 2026-12-08): the one such row was moved, and the move trusted a username to
+  // be the same person as a stored row.
   let existing = await lookup();
-
-  // A row still keyed the old way (a Trakt username) is moved to the stable id
-  // the provider gave, once, by the sign-in that proves it is the same person.
-  if (!existing && identity.legacyProviderUserId && identity.legacyProviderUserId !== identity.providerUserId) {
-    const moved = await db.prepare(
-      "UPDATE user_identities SET provider_user_id = ? WHERE provider = ? AND provider_user_id = ?",
-    ).bind(identity.providerUserId, identity.provider, identity.legacyProviderUserId).run();
-    if (moved.meta.changes) {
-      console.log("identity_rekeyed", { provider: identity.provider });
-      existing = await lookup();
-    }
-  }
 
   if (!existing) {
     // An identity nobody has seen. The session's account takes it, or a new one does.

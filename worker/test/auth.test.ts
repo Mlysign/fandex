@@ -186,21 +186,24 @@ describe("Trakt tokens", () => {
   };
 
   it("asks Trakt whose token it is, with OUR client id", async () => {
-    const { impl, calls } = answering(200, { username: "nilsm", name: "Nils", images: { avatar: { full: "https://t/a.png" } } });
+    const { impl, calls } = answering(200, { username: "nilsm", name: "Nils", ids: { uuid: "b6589fc6ab0dc82c" }, images: { avatar: { full: "https://t/a.png" } } });
     const id = await verifyTraktToken(env, "tok_abc", impl);
-    expect(id).toEqual({ provider: "trakt", providerUserId: "nilsm", displayName: "Nils", avatarUrl: "https://t/a.png" });
+    expect(id).toEqual({ provider: "trakt", providerUserId: "b6589fc6ab0dc82c", displayName: "Nils", avatarUrl: "https://t/a.png" });
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe("https://api.trakt.tv/users/settings");
     expect(calls[0].headers.get("trakt-api-key")).toBe("test-trakt-client");
     expect(calls[0].headers.get("Authorization")).toBe("Bearer tok_abc");
   });
 
-  it("keys the identity on Trakt's uuid when /users/settings sends one, with the username as the legacy key", async () => {
+  it("keys the identity on Trakt's uuid, never the username (B4)", async () => {
     const { impl } = answering(200, { user: { username: "nilsm", name: "Nils", ids: { slug: "nilsm", uuid: "B6589FC6AB0DC82CF12099D1C2D40AB994E8410C" } } });
     expect(await verifyTraktToken(env, "tok", impl)).toEqual({
-      provider: "trakt", providerUserId: "b6589fc6ab0dc82cf12099d1c2d40ab994e8410c", legacyProviderUserId: "nilsm",
+      provider: "trakt", providerUserId: "b6589fc6ab0dc82cf12099d1c2d40ab994e8410c",
       displayName: "Nils", avatarUrl: null,
     });
+    // An answer with no uuid is refused: a username can pass to somebody else.
+    await expect(verifyTraktToken(env, "tok", answering(200, { username: "nilsm" }).impl)).rejects.toBeInstanceOf(IdentityRejected);
+    await expect(verifyTraktToken(env, "tok", answering(200, { username: "nilsm", ids: { uuid: "not a uuid" } }).impl)).rejects.toBeInstanceOf(IdentityRejected);
   });
 
   it("rejects a token Trakt refuses, and tells an outage apart from a refusal", async () => {
@@ -311,18 +314,13 @@ describe("signing in", () => {
     expect(await count("user_item_state", "user_id = ?", [established.user.userId])).toBe(1);
   });
 
-  it("moves a Trakt identity kept under a username to the uuid, on its owner's next sign-in", async () => {
+  it("never takes over a row stored under another key, however the names match (B4)", async () => {
     const old = await signIn(env, trakt("nilsm"), null);
     if (old.kind !== "created") throw new Error("setup");
-    const keyed: VerifiedIdentity = { ...trakt("nilsm"), providerUserId: "b6589fc6ab0dc82c", legacyProviderUserId: "nilsm" };
-    const out = await signIn(env, keyed, null);
-    expect(out.kind).toBe("signed-in");
-    if (out.kind !== "signed-in") return;
-    expect(out.user.userId).toBe(old.user.userId);
-    expect(await count("user_identities", "provider = 'trakt' AND provider_user_id = 'b6589fc6ab0dc82c'")).toBe(1);
-    expect(await count("user_identities", "provider = 'trakt' AND provider_user_id = 'nilsm'")).toBe(0);
-    // A later answer under the uuid finds it directly; the username is not asked again.
-    expect((await signIn(env, keyed, null)).kind).toBe("signed-in");
+    const other: VerifiedIdentity = { ...trakt("nilsm"), providerUserId: "b6589fc6ab0dc82c" };
+    const out = await signIn(env, other, null);
+    expect(out.kind).toBe("created");
+    expect(await count("user_identities", "provider = 'trakt' AND provider_user_id = 'nilsm'")).toBe(1);
   });
 
   it("asks rather than picking a winner when both accounts hold the same title", async () => {

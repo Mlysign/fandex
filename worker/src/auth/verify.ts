@@ -25,12 +25,6 @@ export interface VerifiedIdentity {
   providerUserId: string;
   displayName: string | null;
   avatarUrl: string | null;
-  /**
-   * The id this identity was stored under before a stable one was used: Trakt
-   * identities were keyed by username until 2026-10-23. Sign-in moves a row
-   * still keyed that way to `providerUserId` (signin.ts).
-   */
-  legacyProviderUserId?: string;
 }
 
 export class IdentityRejected extends Error {
@@ -140,10 +134,8 @@ const TRAKT_UUID = /^[0-9a-f-]{8,64}$/i;
  *
  * The identity is Trakt's `ids.uuid` from /users/settings. A username can
  * change, and a deleted account's username can be taken by somebody else, so
- * keying on it could sign a stranger into an old account. The Railway site
- * stored the USERNAME, so `legacyProviderUserId` carries it and sign-in moves
- * such a row to the uuid the first time its owner signs in. Without a uuid in
- * the answer the username is used, as before.
+ * keying on it could sign a stranger into an old account. An answer without a
+ * uuid is refused, never keyed by username (audit B4).
  */
 export async function verifyTraktToken(
   env: Env,
@@ -177,10 +169,10 @@ export async function verifyTraktToken(
   const username = typeof me?.username === "string" ? me.username.trim() : "";
   if (!username) throw new IdentityRejected("Trakt returned no username");
   const uuid = typeof me.ids?.uuid === "string" && TRAKT_UUID.test(me.ids.uuid) ? me.ids.uuid.toLowerCase() : null;
+  if (!uuid) throw new IdentityRejected("Trakt returned no uuid");
   return {
     provider: "trakt",
-    providerUserId: uuid ?? username,
-    ...(uuid ? { legacyProviderUserId: username } : {}),
+    providerUserId: uuid,
     displayName: typeof me.name === "string" && me.name.trim() ? me.name : username,
     avatarUrl: typeof me.images?.avatar?.full === "string" ? me.images.avatar.full : null,
   };

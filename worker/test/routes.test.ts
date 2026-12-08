@@ -232,7 +232,7 @@ describe("signing in over HTTP", () => {
   });
 
   it("signs a Trakt user in, and the token it returns works", async () => {
-    providers({ "api.trakt.tv/users/settings": () => Response.json({ username: "nilsm", name: "Nils" }) });
+    providers({ "api.trakt.tv/users/settings": () => Response.json({ username: "nilsm", name: "Nils", ids: { uuid: "b6589fc6ab0dc82c" } }) });
     const res = await call("/v1/auth/trakt", { method: "POST", ...jsonBody({ accessToken: "tok_abc" }) });
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
@@ -248,7 +248,7 @@ describe("signing in over HTTP", () => {
   });
 
   it("gives a browser on our origin the cookie as well", async () => {
-    providers({ "api.trakt.tv/users/settings": () => Response.json({ username: "nilsm" }) });
+    providers({ "api.trakt.tv/users/settings": () => Response.json({ username: "nilsm", ids: { uuid: "b6589fc6ab0dc82c" } }) });
     const body = jsonBody({ accessToken: "tok_abc" });
     const res = await call("/v1/auth/trakt", { method: "POST", body: body.body, headers: { ...body.headers, Origin: ORIGIN } });
     const cookie = res.headers.get("Set-Cookie")!;
