@@ -164,6 +164,11 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
     has passed against R2. It is inert until Nils sets the two R2 secrets. A verified snapshot
     is in R2 meanwhile. The "before the Railway plan is touched" condition still stands.
 
+### Added 2026-12-08, the first run stays two windows (Nils, after replaying it on the phone)
+
+- A new account sees two windows and no more: which types it follows, then rate five. No window
+  explaining the score; `/score` stays where that lives. Nils: "it's good this way."
+
 ### Added 2026-10-05
 
 - **Railway was deleted ahead of the website** (Nils), to stop the cost and to prove nothing
