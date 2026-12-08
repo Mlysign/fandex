@@ -48,7 +48,7 @@ import {
 import { clearedSessionCookie, createSession, readSession, bumpSessionEpoch, sessionCookie, type Session } from "./auth/session";
 import { completeMerge, MergesExhausted, signIn, SignupsClosed, type SignInOutcome } from "./auth/signin";
 import { IdentityRejected, steamProfileName, verifyDiscordToken, verifyGoogleIdToken, verifySteamOpenId, verifyTraktToken, type VerifiedIdentity } from "./auth/verify";
-import { capFrom, kvGet, kvSet, spend, spendSoft, spent } from "./budget";
+import { capFrom, kvGet, kvSet, spend, spendSoft, spendSoftShared, spent } from "./budget";
 import { calendarMonth, validMonth } from "./calendar";
 import {
   catalogDeltaJson, catalogPlatformsJson, itemDetailJson, parseCursor, parseItemIds, regionalReleaseDatesJson, RELEASE_DATES_MAX, seasonPremieresJson,
@@ -66,8 +66,8 @@ import { DEV_ACCOUNTS, devConnect, devLogin, devLoginAllowed } from "./devLogin"
 import type { Env } from "./env";
 import { allow, BodyError, cachedAnswer, clientIp, csrfOk, error, json, preflight, readJson, trustedOrigin, withCors } from "./http";
 import {
-  applyStateWrite, BadRequest, DEFAULT_DAILY_USER_WRITE_CAP, DEFAULT_DAILY_USER_WRITE_CAP_PER_USER, episodeStateJson, followsCount, followsJson, hiddenJson,
-  itemStateJson, parsePrefs, parseStateWrite, profileJson, writePrefs,
+  applyStateWrite, BadRequest, DEFAULT_DAILY_USER_READ_CAP_PER_USER, DEFAULT_DAILY_USER_WRITE_CAP, DEFAULT_DAILY_USER_WRITE_CAP_PER_USER, episodeStateJson, followsCount, followsJson, hiddenJson,
+  itemStateJson, parsePrefs, parseStateWrite, profileJson, writePrefs, type RowsOut,
 } from "./me";
 import { stateCounts } from "./keptCounts";
 
@@ -107,6 +107,16 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === "OPTIONS") return preflight(env, request);
     const c: Ctx = { env, request, url: new URL(request.url), defer: (p) => ctx.waitUntil(p) };
+    // Who is asking, for the caps that keep a share for accounts and the cron
+    // (audit D9, budget.ts). Asked only when a capped path needs it, and once:
+    // no token is anonymous at no cost; a token costs the session check.
+    let anonymous: Promise<boolean> | null = null;
+    c.env = {
+      ...env,
+      anonymousCaller: () => (anonymous ??= request.headers.has("Authorization")
+        ? actingSession(c).then((s) => !s, () => true)
+        : Promise.resolve(true)),
+    };
     let response: Response;
     try {
       response = await route(c);
@@ -157,7 +167,7 @@ async function route(c: Ctx): Promise<Response> {
     // Open to anybody and up to ~400 rows read a page, so a script looping on it
     // could spend the day's 5M reads and stop every query until midnight UTC.
     if (!(await allow(c.env.RL_READ, `delta:${clientIp(request)}`))) return error(429, "rate-limited");
-    if (!spendSoft(c.env.DB, "delta_pages", capFrom(c.env.DAILY_DELTA_CAP, DEFAULT_DAILY_DELTA_CAP), 1, c.defer)) {
+    if (!spendSoftShared(c.env.DB, "delta_pages", capFrom(c.env.DAILY_DELTA_CAP, DEFAULT_DAILY_DELTA_CAP), 1, c.defer, await c.env.anonymousCaller!())) {
       return error(503, "budget-exhausted", "The catalog cannot be synced again until tomorrow (UTC).");
     }
     const body = await catalogDeltaJson(
@@ -206,7 +216,7 @@ async function route(c: Ctx): Promise<Response> {
     if (!(await allow(c.env.RL_RESOLVE, `dates:${clientIp(request)}`))) return error(429, "rate-limited");
     // A limiter alone let a handful of addresses read the day away, up to
     // twenty rows a film (audit, 2026-11-22). Counted in films asked about.
-    if (!spendSoft(c.env.DB, "date_films", capFrom(c.env.DAILY_DATES_CAP, DEFAULT_DAILY_DATES_CAP), Math.max(ids.length, DATES_MIN_UNITS), c.defer)) {
+    if (!spendSoftShared(c.env.DB, "date_films", capFrom(c.env.DAILY_DATES_CAP, DEFAULT_DAILY_DATES_CAP), Math.max(ids.length, DATES_MIN_UNITS), c.defer, await c.env.anonymousCaller!())) {
       return error(503, "budget-exhausted", "Fandex cannot answer more release dates until tomorrow (UTC).");
     }
     const region = typeof body?.region === "string" ? body.region : null;
@@ -252,7 +262,7 @@ async function route(c: Ctx): Promise<Response> {
     // Two primary-key reads a ref and no sign-in needed: the cheapest way to
     // spend the day's reads, so both a limiter and a daily count of refs.
     if (!(await allow(c.env.RL_READ, `lookup:${clientIp(request)}`))) return error(429, "rate-limited");
-    if (!spendSoft(c.env.DB, "lookup_refs", capFrom(c.env.DAILY_LOOKUP_CAP, DEFAULT_DAILY_LOOKUP_CAP), Math.max(refs.length, LOOKUP_MIN_UNITS), c.defer)) {
+    if (!spendSoftShared(c.env.DB, "lookup_refs", capFrom(c.env.DAILY_LOOKUP_CAP, DEFAULT_DAILY_LOOKUP_CAP), Math.max(refs.length, LOOKUP_MIN_UNITS), c.defer, await c.env.anonymousCaller!())) {
       return error(503, "budget-exhausted", "Fandex cannot look up more titles until tomorrow (UTC).");
     }
     return json(await lookupRefsJson(c.env.DB, refs, { facets }), 200, { "Cache-Control": "no-store" });
@@ -878,6 +888,14 @@ async function admin(c: Ctx, method: string, b?: string, d?: string): Promise<Re
   return error(404, "not-found");
 }
 
+/** The state reads the account's daily read allowance covers. */
+const STATE_READS = new Set(["items", "episodes", "hidden", "follows", "counts"]);
+
+/** The account has read its day's allowance of its own rows (audit D2). */
+function readsExhausted(): Response {
+  return error(429, "read-budget-exhausted", "Fandex has sent this account as much as it can today. Try again tomorrow (UTC).");
+}
+
 async function me(c: Ctx, method: string, b?: string, d?: string): Promise<Response> {
   const session = await actingSession(c);
   // An auth gate must ASK, never disappear: 401 with a code the client turns
@@ -930,14 +948,22 @@ async function me(c: Ctx, method: string, b?: string, d?: string): Promise<Respo
   }
 
   if (b === "state") {
-    if (method === "GET") {
+    if (method === "GET" && d && STATE_READS.has(d)) {
       // A page is up to 4,000 rows read. A full pull is a handful of pages.
       if ((d === "items" || d === "episodes") && !(await allow(c.env.RL_READ, `state:${userId}`))) return error(429, "rate-limited");
-      if (d === "items") return json(await itemStateJson(db, userId, c.url.searchParams), 200, PRIVATE);
-      if (d === "episodes") return json(await episodeStateJson(db, userId, c.url.searchParams), 200, PRIVATE);
-      if (d === "hidden") return json(await hiddenJson(db, userId), 200, PRIVATE);
-      if (d === "follows") return json(await followsJson(db, userId), 200, PRIVATE);
-      if (d === "counts") return json({ ...(await stateCounts(db, userId)), ...(await followsCount(db, userId)) }, 200, PRIVATE);
+      // The account's read allowance for the day (audit D2): checked first, then
+      // charged what the answer held. A refused pull is an error on the device,
+      // which never prunes on one (the prune invariant).
+      const readCap = capFrom(c.env.DAILY_USER_READ_CAP_PER_USER, DEFAULT_DAILY_USER_READ_CAP_PER_USER);
+      if (!spendSoft(db, `user_reads:${userId}`, readCap, 1, c.defer)) return readsExhausted();
+      const rows: RowsOut = { n: 1 };
+      const body = d === "items" ? await itemStateJson(db, userId, c.url.searchParams, rows)
+        : d === "episodes" ? await episodeStateJson(db, userId, c.url.searchParams, rows)
+        : d === "hidden" ? await hiddenJson(db, userId, rows)
+        : d === "follows" ? await followsJson(db, userId, rows)
+        : { ...(await stateCounts(db, userId)), ...(await followsCount(db, userId)) };
+      if (rows.n > 1) spendSoft(db, `user_reads:${userId}`, readCap, rows.n - 1, c.defer);
+      return json(body, 200, PRIVATE);
     }
     if (method === "PUT" && !d) {
       if (!(await allow(c.env.RL_WRITE, `write:${userId}`))) return error(429, "rate-limited");
@@ -972,6 +998,10 @@ async function me(c: Ctx, method: string, b?: string, d?: string): Promise<Respo
   if (b === "export" && method === "GET") {
     // It reads every row the account holds, so it is counted: ten a day is more
     // than a person asks for and far fewer than a loop does (audit, 2026-11-22).
+    // It also reads every state row: charged to the day's read allowance by the kept counts, before it runs.
+    const counts = await stateCounts(db, userId);
+    const readCap = capFrom(c.env.DAILY_USER_READ_CAP_PER_USER, DEFAULT_DAILY_USER_READ_CAP_PER_USER);
+    if (!spendSoft(db, `user_reads:${userId}`, readCap, 1 + counts.items + counts.episodes + counts.hidden, c.defer)) return readsExhausted();
     if (!(await spend(db, `export:${userId}`, DAILY_EXPORTS_PER_USER))) {
       return error(429, "rate-limited", "That is ten exports today. Try again tomorrow (UTC).");
     }

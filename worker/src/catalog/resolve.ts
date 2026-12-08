@@ -13,7 +13,7 @@
 import { getTmdbMovie, getTmdbShow } from "@/lib/sources/tmdb";
 import { getIgdbGame, igdbGameIdForSteamApp, igdbReleaseDate, setIgdbTokenStore } from "@/lib/sources/igdb";
 import type { MediaType } from "@/types";
-import { capFrom, kvGet, kvSet, spend } from "../budget";
+import { capFrom, kvGet, kvSet, spendShared } from "../budget";
 import { first } from "../d1";
 import type { Env } from "../env";
 import { linkSourceToItem, upsertMediaItem, type SourceItem } from "./ingest";
@@ -147,7 +147,7 @@ export async function resolveItem(
   // That is the safe direction: a caller hammering a dead provider is exactly
   // what the cap is for.
   const { kind, cap } = budget ?? { kind: "fetch", cap: capFrom(env.DAILY_FETCH_CAP, DEFAULT_DAILY_FETCH_CAP) };
-  if (!(await spend(env.DB, kind, cap))) {
+  if (!(await spendShared(env, kind, cap))) {
     return { ok: false, reason: "budget" };
   }
 

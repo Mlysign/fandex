@@ -33,6 +33,18 @@ export const DEFAULT_DAILY_USER_WRITE_CAP = 40_000;
  * global cap, so one account can never leave the rest with nothing.
  */
 export const DEFAULT_DAILY_USER_WRITE_CAP_PER_USER = 15_000;
+/**
+ * Rows one account may READ from its own state in a UTC day (audit D2): the
+ * paged item and episode pulls, hidden titles, follows, counts and the export.
+ * The largest library on 2026-12-08 was 2,832 item rows and 13,596 episode
+ * rows, so this is about twelve full pulls of it; an ordinary start reads only
+ * the counts. Without it a loop on the pull could spend the 5 million rows a
+ * day D1 allows everybody. `DAILY_USER_READ_CAP_PER_USER` overrides it.
+ */
+export const DEFAULT_DAILY_USER_READ_CAP_PER_USER = 200_000;
+
+/** Where a state read reports how many rows it answered with, for the account's read allowance. */
+export interface RowsOut { n: number }
 
 const RELATIONS = new Set(["wishlist", "library", "ignored"]);
 const SOURCES = new Set(["trakt", "tmdb", "steam", "rawg", "igdb", "letterboxd", "local", "openlibrary", "hardcover", "bgg"]);
@@ -138,7 +150,7 @@ function pageLimit(raw: string | null): number {
  * A page shorter than `limit` is the last. The cursor is the key of the last
  * row the client received, which it already holds.
  */
-export async function itemStateJson(db: D1Database, userId: string, q: URLSearchParams): Promise<string> {
+export async function itemStateJson(db: D1Database, userId: string, q: URLSearchParams, rows?: RowsOut): Promise<string> {
   const limit = pageLimit(q.get("limit"));
   const row = await first<{ j: string | null; n: number }>(
     db,
@@ -151,10 +163,11 @@ export async function itemStateJson(db: D1Database, userId: string, q: URLSearch
               LIMIT ?5)`,
     [userId, q.get("afterItem") ?? "", q.get("afterSource") ?? "", q.get("afterRelation") ?? "", limit],
   );
+  if (rows) rows.n = row?.n ?? 0;
   return `{"rows":${row?.j ?? "[]"},"limit":${limit},"done":${(row?.n ?? 0) < limit}}`;
 }
 
-export async function episodeStateJson(db: D1Database, userId: string, q: URLSearchParams): Promise<string> {
+export async function episodeStateJson(db: D1Database, userId: string, q: URLSearchParams, rows?: RowsOut): Promise<string> {
   const limit = pageLimit(q.get("limit"));
   const afterSeason = Number(q.get("afterSeason") ?? -1);
   const afterEpisode = Number(q.get("afterEpisode") ?? -1);
@@ -170,27 +183,30 @@ export async function episodeStateJson(db: D1Database, userId: string, q: URLSea
     [userId, q.get("afterItem") ?? "", Number.isFinite(afterSeason) ? afterSeason : -1,
      Number.isFinite(afterEpisode) ? afterEpisode : -1, limit],
   );
+  if (rows) rows.n = row?.n ?? 0;
   return `{"rows":${row?.j ?? "[]"},"limit":${limit},"done":${(row?.n ?? 0) < limit}}`;
 }
 
-export async function hiddenJson(db: D1Database, userId: string): Promise<string> {
-  const row = await first<{ j: string | null }>(
+export async function hiddenJson(db: D1Database, userId: string, rows?: RowsOut): Promise<string> {
+  const row = await first<{ j: string | null; n: number }>(
     db,
-    `SELECT json_group_array(json_object('mediaItemId', media_item_id, 'hiddenAt', hidden_at)) j
+    `SELECT json_group_array(json_object('mediaItemId', media_item_id, 'hiddenAt', hidden_at)) j, COUNT(*) n
        FROM (SELECT media_item_id, hidden_at FROM user_hidden_items WHERE user_id = ? ORDER BY hidden_at DESC LIMIT 5000)`,
     [userId],
   );
+  if (rows) rows.n = row?.n ?? 0;
   return `{"rows":${row?.j ?? "[]"}}`;
 }
 
 /** What you follow or avoid (migration 0007), as the device's sync pulls it. */
-export async function followsJson(db: D1Database, userId: string): Promise<string> {
-  const row = await first<{ j: string | null }>(
+export async function followsJson(db: D1Database, userId: string, rows?: RowsOut): Promise<string> {
+  const row = await first<{ j: string | null; n: number }>(
     db,
-    `SELECT json_group_array(json_object('facetId', facet_id, 'mode', mode, 'label', label, 'followedAt', followed_at)) j
+    `SELECT json_group_array(json_object('facetId', facet_id, 'mode', mode, 'label', label, 'followedAt', followed_at)) j, COUNT(*) n
        FROM (SELECT facet_id, mode, label, followed_at FROM user_facet_follows WHERE user_id = ? ORDER BY followed_at DESC LIMIT 5000)`,
     [userId],
   );
+  if (rows) rows.n = row?.n ?? 0;
   return `{"rows":${row?.j ?? "[]"}}`;
 }
 

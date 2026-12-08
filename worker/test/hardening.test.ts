@@ -40,7 +40,8 @@ describe("the open read routes", () => {
     expect((await call("/v1/lookup", { method: "POST", ...jsonBody({ refs }) }, { ...env, RL_READ: closed })).status).toBe(429);
     // A call costs at least 20 refs' worth, however few it carries: each call is
     // a row write, so a cap counted in refs alone allowed 300,000 of them.
-    const tight = { ...env, DAILY_LOOKUP_CAP: "20" };
+    // 40: an anonymous caller (this one) may use half of it, one call's worth (audit D9).
+    const tight = { ...env, DAILY_LOOKUP_CAP: "40" };
     expect((await call("/v1/lookup", { method: "POST", ...jsonBody({ refs }) }, tight)).status).toBe(200);
     const over = await call("/v1/lookup", { method: "POST", ...jsonBody({ refs }) }, tight);
     expect(over.status).toBe(503);

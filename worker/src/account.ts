@@ -99,6 +99,19 @@ export interface AccountDeletionResult {
  * between the list and the delete, and it throws, so the caller answers 500
  * instead of telling the person their data is gone.
  */
+/**
+ * Every `daily_budget` kind that carries an account's id (budget.ts): erasure
+ * and a merge delete them all. A new per-account counter goes here.
+ */
+export function accountBudgetKinds(userId: string): string[] {
+  return ["user_writes", "small_saves", "export", "merges", "user_reads"].map((k) => `${k}:${userId}`);
+}
+
+function deleteAccountBudgets(db: D1Database, userId: string): D1PreparedStatement {
+  const kinds = accountBudgetKinds(userId);
+  return db.prepare(`DELETE FROM daily_budget WHERE kind IN (${kinds.map(() => "?").join(", ")})`).bind(...kinds);
+}
+
 export async function deleteAccount(db: D1Database, userId: string): Promise<AccountDeletionResult> {
   const tables = await userScopedTables(db);
   const results = await db.batch([
@@ -107,7 +120,7 @@ export async function deleteAccount(db: D1Database, userId: string): Promise<Acc
     // The account's own counters of the day carry its id in their name
     // (budget.ts). Not personal data in any useful sense, but the id is, and
     // "everything is deleted" means everything (audit, 2026-11-22).
-    db.prepare("DELETE FROM daily_budget WHERE kind IN (?, ?, ?, ?)").bind(`user_writes:${userId}`, `small_saves:${userId}`, `export:${userId}`, `merges:${userId}`),
+    deleteAccountBudgets(db, userId),
   ]);
 
   const perTable: Record<string, number> = {};
@@ -452,7 +465,7 @@ export async function mergeAccounts(
   // account is the established one and its settings are the ones the person chose.
   statements.push(db.prepare("DELETE FROM users WHERE id = ?").bind(fromUserId));
   // The emptied account's own counters of the day, which carry its id (as erasure does).
-  statements.push(db.prepare("DELETE FROM daily_budget WHERE kind IN (?, ?, ?, ?)").bind(`user_writes:${fromUserId}`, `small_saves:${fromUserId}`, `export:${fromUserId}`, `merges:${fromUserId}`));
+  statements.push(deleteAccountBudgets(db, fromUserId));
   // The surviving account's rows are not what was counted any more, whichever
   // side won: it lost its clashing rows or gained the other's. Last, so the
   // indexes read back below still point at the moves.

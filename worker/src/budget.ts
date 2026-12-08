@@ -34,6 +34,42 @@ export async function spend(db: D1Database, kind: string, cap: number, units = 1
   return ok;
 }
 
+// ── Caps everybody shares: a share for anonymous callers ─────────────────────
+
+/**
+ * How much of a shared cap anonymous callers may take between them (audit D9).
+ * Before, one IP with no account could spend a whole day's lookups, fetches,
+ * catalog pages, calendar builds or Hardcover calls, and every signed-in
+ * account and the cron then got nothing. Now an anonymous call is counted in
+ * `{kind}:anon` as well, against this share, so the rest of the day is always
+ * left for accounts and the cron.
+ */
+export const ANON_SHARE = 0.5;
+
+/**
+ * What a request's env carries for that (index.ts sets it): resolves true when
+ * the caller holds no valid session. The cron's env has none, which counts as
+ * not anonymous.
+ */
+export interface CallerAware { DB: D1Database; anonymousCaller?: () => Promise<boolean> }
+
+export const anonKind = (kind: string) => `${kind}:anon`;
+export const anonCap = (cap: number) => Math.max(1, Math.floor(cap * ANON_SHARE));
+
+/** `spend` on a cap everybody shares: an anonymous caller also spends the anonymous share. */
+export async function spendShared(env: CallerAware, kind: string, cap: number, units = 1): Promise<boolean> {
+  if (env.anonymousCaller && (await env.anonymousCaller())) {
+    if (!(await spend(env.DB, anonKind(kind), anonCap(cap), units))) return false;
+  }
+  return spend(env.DB, kind, cap, units);
+}
+
+/** `spendSoft` on a cap everybody shares. `anonymous` comes from the request's `anonymousCaller`. */
+export function spendSoftShared(db: D1Database, kind: string, cap: number, units: number, defer: (p: Promise<unknown>) => void, anonymous: boolean): boolean {
+  if (anonymous && !spendSoft(db, anonKind(kind), anonCap(cap), units, defer)) return false;
+  return spendSoft(db, kind, cap, units, defer);
+}
+
 /**
  * Give back units a `spend` charged for writes that did not happen: a delete
  * that matched nothing, an upsert of an unknown title. Without it, a request of

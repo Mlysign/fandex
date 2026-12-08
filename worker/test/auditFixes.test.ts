@@ -1,6 +1,7 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { deleteAccount, disconnectIdentity, mergeAccounts } from "../src/account";
+import { accountBudgetKinds, deleteAccount, disconnectIdentity, mergeAccounts } from "../src/account";
+import { forgetExhausted } from "../src/budget";
 import { createSession } from "../src/auth/session";
 import { DAILY_MERGES_PER_ACCOUNT, MergesExhausted, signIn, SignupsClosed } from "../src/auth/signin";
 import worker from "../src/index";
@@ -123,6 +124,37 @@ describe("signed-in reads", () => {
     expect((await get("/v1/me/export", token)).status).toBe(429);
   });
 
+  it("charges what each answer held to the account's read allowance, and stops it for the day (D2)", async () => {
+    forgetExhausted();
+    await twoAccounts();
+    await db.batch([
+      db.prepare("INSERT INTO media_items (id, type, title) VALUES ('m3', 'movie', 'C'), ('m4', 'movie', 'D')"),
+      db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, added_at, updated_at) VALUES (?, 'm3', 'local', 'library', 1, 1), (?, 'm4', 'local', 'library', 1, 1)").bind(A, A),
+    ]);
+    const tight = { ...env, DAILY_USER_READ_CAP_PER_USER: "5" } as typeof env;
+    const token = await createSession(env, { userId: A, provider: "google", displayName: null });
+    const read = async (path: string, who = token) => {
+      const ctx = createExecutionContext();
+      const res = await worker.fetch(new Request(`https://api.test${path}`, { headers: { Authorization: `Bearer ${who}` } }), tight, ctx);
+      await waitOnExecutionContext(ctx);
+      return res;
+    };
+    // Three rows: 3 of 5. The next is let in (4) and its three rows take it past.
+    expect((await read("/v1/me/state/items")).status).toBe(200);
+    expect((await read("/v1/me/state/items")).status).toBe(200);
+    const refused = await read("/v1/me/state/counts");
+    expect(refused.status).toBe(429);
+    expect(((await refused.json()) as { error: string }).error).toBe("read-budget-exhausted");
+    // Somebody else's allowance is their own.
+    const other = await createSession(env, { userId: B, provider: "discord", displayName: null });
+    expect((await read("/v1/me/state/items", other)).status).toBe(200);
+    forgetExhausted();
+  });
+
+  it("deletes the read allowance's counter with the account, and with a merge", () => {
+    expect(accountBudgetKinds(A)).toContain(`user_reads:${A}`);
+  });
+
   it("does not take the cookie as the account to connect Steam to", async () => {
     await twoAccounts();
     const token = await createSession(env, { userId: A, provider: "google", displayName: null });
@@ -218,5 +250,33 @@ describe("a show's episodes", () => {
     const res = await worker.fetch(new Request("https://api.test/v1/shows/aaaaaaaa-0000-4000-8000-000000000999/episodes"), env, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(404);
+  });
+});
+
+describe("caps everybody shares (D9)", () => {
+  it("lets callers with no account take only their share, and leaves the rest for accounts", async () => {
+    forgetExhausted();
+    await twoAccounts();
+    const tight = { ...env, DAILY_LOOKUP_CAP: "60" } as typeof env;
+    const token = await createSession(env, { userId: A, provider: "google", displayName: null });
+    const lookup = async (who?: string) => {
+      const ctx = createExecutionContext();
+      const res = await worker.fetch(new Request("https://api.test/v1/lookup", {
+        method: "POST", headers: { "Content-Type": "application/json", ...(who ? { Authorization: `Bearer ${who}` } : {}) },
+        body: JSON.stringify({ refs: [{ source: "tmdb", type: "movie", id: "1" }] }),
+      }), tight, ctx);
+      await waitOnExecutionContext(ctx);
+      return res.status;
+    };
+    // Each call counts at least 20 refs. Anonymous callers share 30 of the 60.
+    expect(await lookup()).toBe(200);
+    expect(await lookup()).toBe(503);
+    // A token that is not a session is anonymous too.
+    expect(await lookup("not-a-token")).toBe(503);
+    // An account still has the rest of the day.
+    expect(await lookup(token)).toBe(200);
+    expect(await lookup(token)).toBe(200);
+    expect(await lookup(token)).toBe(503);
+    forgetExhausted();
   });
 });

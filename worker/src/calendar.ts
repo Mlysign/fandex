@@ -24,7 +24,7 @@ import {
 } from "@/lib/discoverFeed";
 import { rankCrossSourcePopularity } from "@/lib/popularMonth";
 import { DEFAULT_COUNTRY, normalizeCountry } from "@/lib/countries";
-import { capFrom, kvGet, kvSet, spend } from "./budget";
+import { capFrom, kvGet, kvSet, spendShared } from "./budget";
 import { all, first, run } from "./d1";
 import type { Env } from "./env";
 import { useSharedIgdbToken } from "./catalog/resolve";
@@ -252,7 +252,7 @@ export async function calendarMonth(
     if (defer && seconds(now) - row.built_at > STALE_REBUILD_SECONDS) {
       defer((async () => {
         if (mayFetch && !(await mayFetch())) return;
-        if (!(await spend(env.DB, "calendar", capFrom(env.DAILY_CALENDAR_CAP, DEFAULT_DAILY_CALENDAR_CAP)))) return;
+        if (!(await spendShared(env, "calendar", capFrom(env.DAILY_CALENDAR_CAP, DEFAULT_DAILY_CALENDAR_CAP)))) return;
         const built = await buildMonth(env, monthRaw, region);
         if (built) await storeMonth(env.DB, region, monthRaw, built, new Date());
       })().catch((e) => console.warn("calendar_rebuild_failed", { region, month: monthRaw, error: e instanceof Error ? e.message : String(e) })));
@@ -261,7 +261,7 @@ export async function calendarMonth(
   }
 
   if (mayFetch && !(await mayFetch())) return { ok: false, reason: "rate-limited" };
-  if (!(await spend(env.DB, "calendar", capFrom(env.DAILY_CALENDAR_CAP, DEFAULT_DAILY_CALENDAR_CAP)))) {
+  if (!(await spendShared(env, "calendar", capFrom(env.DAILY_CALENDAR_CAP, DEFAULT_DAILY_CALENDAR_CAP)))) {
     return { ok: false, reason: "budget" };
   }
   const built = await buildMonth(env, monthRaw, region);
@@ -327,7 +327,7 @@ export async function runCalendarStep(env: Env, now = new Date()): Promise<{ bui
   }
   if (!pick) return { built: null };
 
-  if (!(await spend(env.DB, "calendar", capFrom(env.DAILY_CALENDAR_CAP, DEFAULT_DAILY_CALENDAR_CAP)))) {
+  if (!(await spendShared(env, "calendar", capFrom(env.DAILY_CALENDAR_CAP, DEFAULT_DAILY_CALENDAR_CAP)))) {
     return { built: null };
   }
   const built = await buildMonth(env, pick.month, pick.region);

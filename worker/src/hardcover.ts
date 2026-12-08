@@ -11,7 +11,7 @@
 
 import { hardcoverConfigured, setHardcoverEnv } from "@/lib/sources/hardcover";
 import type { BookCard } from "@/lib/sources/bookPure";
-import { capFrom, spend } from "./budget";
+import { capFrom, spendShared } from "./budget";
 import type { Env } from "./env";
 
 /** Under their 5,000: a token that expired at midnight and a retry or two must not spend the day. */
@@ -45,5 +45,5 @@ export async function hardcoverHalf(env: Env, kind: string, units: number, load:
 
 /** Count `units` requests against today's Hardcover budget; false when they do not fit. */
 export async function spendHardcover(env: Env, units = 1): Promise<boolean> {
-  return spend(env.DB, "hardcover", capFrom(env.HARDCOVER_DAILY_CAP, DEFAULT_HARDCOVER_DAILY_CAP), units);
+  return spendShared(env, "hardcover", capFrom(env.HARDCOVER_DAILY_CAP, DEFAULT_HARDCOVER_DAILY_CAP), units);
 }

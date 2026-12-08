@@ -4,6 +4,12 @@
 export interface Env {
   DB: D1Database;
   BACKUPS: R2Bucket;
+  /**
+   * Not a binding: index.ts sets it on each request's copy of the env. True
+   * when the caller holds no valid session, for the caps that keep a share for
+   * accounts and the cron (budget.ts, `spendShared`). Absent for the cron.
+   */
+  anonymousCaller?: () => Promise<boolean>;
 
   // Secrets (see scripts/push-secrets.mjs).
   JWT_SECRET: string;
@@ -70,6 +76,8 @@ export interface Env {
   DAILY_SMALL_SAVES_PER_USER?: string;
   /** User-state row writes one account may make per UTC day. Optional; me.ts has the default. */
   DAILY_USER_WRITE_CAP_PER_USER?: string;
+  /** Rows one account may read from its own state per UTC day (audit D2). Optional; me.ts has the default. */
+  DAILY_USER_READ_CAP_PER_USER?: string;
   /**
    * "1" lets a Worker on a loopback host sign in as a test account (src/devLogin.ts).
    * ⚠️ Only ever in `.dev.vars`. Never in wrangler.jsonc, never pushed as a secret.
