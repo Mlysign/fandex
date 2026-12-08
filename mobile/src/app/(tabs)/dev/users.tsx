@@ -137,7 +137,7 @@ function Dashboard() {
                     <Pressable
                       key={u.id} onPress={() => router.push(`/dev/account?id=${encodeURIComponent(u.id)}` as never)}
                       accessibilityRole="link" accessibilityLabel={`Open ${u.name ?? shortId(u.id)}`}
-                      style={({ hovered }: { hovered?: boolean }) => [styles.tr, styles.trBody, hovered && { backgroundColor: color.surfaceOverlay }]}
+                      style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.tr, styles.trBody, hovered && { backgroundColor: color.surfaceOverlay }]}
                     >
                       <Text numberOfLines={1} style={[devStyles.small, styles.cell, COLS[0], { color: color.accent }, !u.name && { fontFamily: font.mono }]}>{u.name ?? shortId(u.id)}</Text>
                       <Text style={[devStyles.small, styles.cell, COLS[1]]}>{u.country ?? '-'}</Text>
