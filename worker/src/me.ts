@@ -17,7 +17,7 @@
 // dozen rows.
 
 import { normalizeCountry } from "@/lib/countries";
-import { capFrom, refund, spend } from "./budget";
+import { capFrom, refund, spend, spendOrGiveBack } from "./budget";
 import { first, run } from "./d1";
 import type { Env } from "./env";
 import { addToPoolCountSql, dropStateCounts, type StateKind } from "./keptCounts";
@@ -42,6 +42,12 @@ export const DEFAULT_DAILY_USER_WRITE_CAP_PER_USER = 15_000;
  * day D1 allows everybody. `DAILY_USER_READ_CAP_PER_USER` overrides it.
  */
 export const DEFAULT_DAILY_USER_READ_CAP_PER_USER = 200_000;
+/**
+ * New titles one account may put into the shared pool in a UTC day (audit
+ * D11). The largest library held 2,832 titles on 2026-12-08, so a first import
+ * of it fits. `DAILY_PROMOTIONS_PER_USER` overrides it.
+ */
+export const DEFAULT_DAILY_PROMOTIONS_PER_USER = 5_000;
 
 /** Where a state read reports how many rows it answered with, for the account's read allowance. */
 export interface RowsOut { n: number }
@@ -474,20 +480,31 @@ export async function applyStateWrite(env: Env, userId: string, w: StateWrite): 
       ).bind(userId, json),
     });
     // Acting on a title is what puts it in the scoring pool. Bumping updated_at
-    // is what makes the next delta sync carry it to every other device.
-    statements.push({
-      name: "promoted", sent: 0,
-      stmt: db.prepare(`UPDATE media_items SET browsed = 0, updated_at = unixepoch() WHERE ${NOT_YET_IN_POOL}`).bind(json),
-    });
-    // The pool is about to grow, so its kept size grows by the titles about to
-    // be promoted, and only then: rating a film that is already in the pool
-    // writes nothing here. It asks the promotion's own question, ahead of it,
-    // while the answer is still "yes". ⚠️ A promotion that did not add to the
-    // count would leave it too low, which is the one direction that is not
-    // allowed (poolSize in keptCounts.ts).
-    before.push(db.prepare(
-      `${addToPoolCountSql(`SELECT COUNT(*) FROM media_items WHERE ${NOT_YET_IN_POOL}`)} AND EXISTS (SELECT 1 FROM media_items WHERE ${NOT_YET_IN_POOL})`,
-    ).bind(json));
+    // is what makes the next delta sync carry it to every other device. One
+    // account decides that for everybody, so it may do it for at most
+    // DAILY_PROMOTIONS_PER_USER new titles a day (audit D11): room for the
+    // first import of the largest library, and a bound on anybody filling the
+    // pool. Past it the rows are still saved; the titles wait, and enter the
+    // pool on a later write that names them.
+    const promoting = (await first<{ n: number }>(db, `SELECT COUNT(*) n FROM media_items WHERE ${NOT_YET_IN_POOL}`, [json]))?.n ?? 0;
+    // A refused promotion gives its units back, so a later, smaller one still fits.
+    const mayPromote = promoting > 0
+      && (await spendOrGiveBack(db, `promotions:${userId}`, capFrom(env.DAILY_PROMOTIONS_PER_USER, DEFAULT_DAILY_PROMOTIONS_PER_USER), promoting));
+    if (mayPromote) {
+      statements.push({
+        name: "promoted", sent: 0,
+        stmt: db.prepare(`UPDATE media_items SET browsed = 0, updated_at = unixepoch() WHERE ${NOT_YET_IN_POOL}`).bind(json),
+      });
+      // The pool is about to grow, so its kept size grows by the titles about to
+      // be promoted, and only then: rating a film that is already in the pool
+      // writes nothing here. It asks the promotion's own question, ahead of it,
+      // while the answer is still "yes". ⚠️ A promotion that did not add to the
+      // count would leave it too low, which is the one direction that is not
+      // allowed (poolSize in keptCounts.ts).
+      before.push(db.prepare(
+        `${addToPoolCountSql(`SELECT COUNT(*) FROM media_items WHERE ${NOT_YET_IN_POOL}`)} AND EXISTS (SELECT 1 FROM media_items WHERE ${NOT_YET_IN_POOL})`,
+      ).bind(json));
+    }
   }
   if (w.episodeDeletes.length) {
     statements.push({
@@ -555,7 +572,8 @@ export async function applyStateWrite(env: Env, userId: string, w: StateWrite): 
   }
 
   const results = await db.batch([...before, ...statements.map((s) => s.stmt), ...after]);
-  const applied: Record<string, number> = {};
+  // `promoted` is answered even when the day's promotions were spent (D11).
+  const applied: Record<string, number> = w.itemUpserts.length ? { promoted: 0 } : {};
   let skipped = 0;
   let unwritten = 0;
   statements.forEach((s, i) => {

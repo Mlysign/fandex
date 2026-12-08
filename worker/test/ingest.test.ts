@@ -172,6 +172,35 @@ describe("identity", () => {
     expect(await count("media_links")).toBe(1);
     expect(await count("item_doc")).toBe(1);
   });
+
+  // Audit D11: Open Library is editable and many works have no date, so a
+  // book with a year missing on either side joins only on an author.
+  const olBook = (id: string, title: string, authors: string[], year?: number) => ({
+    source: "openlibrary" as const, sourceId: id, type: "book" as const, title, releaseDate: year ? String(year) : null,
+    rawData: { id, key: `/works/${id}`, title, author_name: authors, ...(year ? { first_publish_year: year } : {}) },
+  });
+  const hcBook = (id: number, title: string, authors: string[], releaseDate: string | null = null) => ({
+    source: "hardcover" as const, sourceId: String(id), type: "book" as const, title, releaseDate,
+    rawData: { id, title, authors, releaseDate },
+  });
+
+  it("does not join an undated book to another of the same title by somebody else", async () => {
+    const stand = await upsertMediaItem(db, olBook("OL81633W", "The Stand", ["Stephen King"]));
+    const other = await upsertMediaItem(db, hcBook(9001, "The Stand", ["Somebody Else"]));
+    expect(other.id).not.toBe(stand.id);
+  });
+
+  it("joins an undated book to the same title when an author matches, however it is written", async () => {
+    const stand = await upsertMediaItem(db, olBook("OL81633W", "The Stand", ["Stephen King"]));
+    const same = await upsertMediaItem(db, hcBook(9002, "The Stand", ["S. King"]));
+    expect(same.id).toBe(stand.id);
+  });
+
+  it("still joins two dated books of the same title a year apart, as before", async () => {
+    const a = await upsertMediaItem(db, olBook("OL1W", "Dune", ["Frank Herbert"], 1965));
+    const b = await upsertMediaItem(db, hcBook(9003, "Dune", [], "1966-01-01"));
+    expect(b.id).toBe(a.id);
+  });
 });
 
 describe("the thin-write rule", () => {

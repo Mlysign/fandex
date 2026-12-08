@@ -208,6 +208,24 @@ describe("ratings and imports", () => {
     expect(await n("user_writes")).toBe(2);
     expect(await n(`user_writes:${A}`)).toBe(2);
   });
+
+  it("puts at most a day's share of new titles in the pool, and still saves the rows (D11)", async () => {
+    await db.prepare("INSERT INTO users (id) VALUES (?)").bind(A).run();
+    const four = ids(4);
+    await db.batch(four.map((id) => db.prepare("INSERT INTO media_items (id, type, title, browsed) VALUES (?, 'movie', ?, 1)").bind(id, id)));
+    const row = (mediaItemId: string) => ({ mediaItemId, source: "local", relation: "library", status: null, rating: 8, review: null, reviewedAt: null, addedAt: 1 }) as StateWrite["itemUpserts"][number];
+    const capped = { ...env, DAILY_PROMOTIONS_PER_USER: "2" } as typeof env;
+    const pool = async () => (await db.prepare("SELECT COUNT(*) n FROM media_items WHERE browsed = 0").first<{ n: number }>())!.n;
+
+    // Three new titles do not fit in a cap of two: saved, but none promoted.
+    expect(await applyStateWrite(capped, A, { ...none, itemUpserts: four.slice(0, 3).map(row) })).toMatchObject({ ok: true });
+    expect(await count("user_item_state", `user_id = '${A}'`)).toBe(3);
+    expect(await pool()).toBe(0);
+    // The refused three were given back, so two still fit.
+    expect(await applyStateWrite(capped, A, { ...none, itemUpserts: four.slice(0, 2).map(row) })).toMatchObject({ ok: true });
+    expect(await pool()).toBe(2);
+    expect(accountBudgetKinds(A)).toContain(`promotions:${A}`);
+  });
 });
 
 describe("what a save costs", () => {

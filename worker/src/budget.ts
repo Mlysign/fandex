@@ -82,6 +82,24 @@ export async function refund(db: D1Database, kind: string, units: number): Promi
   await run(db, "UPDATE daily_budget SET n = MAX(0, n - ?) WHERE day = ? AND kind = ?", [Math.floor(units), utcDay(), kind]);
 }
 
+/**
+ * `spend` for a charge whose size varies call to call, where a refused large
+ * one must not refuse a later small one: the refused units come straight back
+ * and the kind is not remembered as exhausted. Costs a second write on refusal.
+ */
+export async function spendOrGiveBack(db: D1Database, kind: string, cap: number, units: number): Promise<boolean> {
+  const row = await first<{ n: number }>(
+    db,
+    `INSERT INTO daily_budget (day, kind, n) VALUES (?, ?, ?)
+     ON CONFLICT(day, kind) DO UPDATE SET n = n + excluded.n
+     RETURNING n`,
+    [utcDay(), kind, units],
+  );
+  if ((row?.n ?? units) <= cap) return true;
+  await refund(db, kind, units);
+  return false;
+}
+
 /** Kinds this isolate has seen refused, and the UTC day it saw it. */
 const exhausted = new Map<string, string>();
 

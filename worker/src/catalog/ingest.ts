@@ -24,6 +24,7 @@
 // change: cross ids are diffed rather than deleted and re-inserted.
 
 import { projectRawData, PROJECTION_VERSION } from "@/lib/sources/project";
+import { normalizeSource } from "@/lib/sources/normalize";
 import { normalizeName } from "@/lib/normalize";
 import { extractYear } from "@/lib/merge";
 import { extractCrossIds, mergeRawData } from "@/lib/matcherPure";
@@ -221,15 +222,59 @@ async function findMatchingItem(db: D1Database, item: SourceItem): Promise<strin
   };
   candidates.sort((a, b) => distance(a) - distance(b));
 
+  // A book with a year missing on either side joins only on an author both
+  // name (audit D11). Open Library is editable and many of its works carry no
+  // date, so a title alone let anybody's import fold one book into another
+  // that shares its name.
+  const bookAuthors = item.type === "book" ? authorKeys(normalizeSource(item.source, item.rawData, "book").authors) : null;
+  let candidateAuthors: Map<string, Set<string>> | null = null;
+  const sharesAuthor = async (id: string): Promise<boolean> => {
+    if (!bookAuthors?.size) return false;
+    candidateAuthors ??= await authorsOf(db, candidates.map((c) => c.id));
+    const theirs = candidateAuthors.get(id);
+    return !!theirs && [...bookAuthors].some((a) => theirs.has(a));
+  };
+
   for (const c of candidates) {
     const candidateYear = extractYear(c.release_date);
     if (strictYear && !candidateYear) continue;
     if (year && candidateYear && Math.abs(year - candidateYear) > 1) continue;
     const cmap = idsByCandidate.get(c.id);
     if (cmap && incomingEntries.some(([ns, id]) => cmap.has(ns) && cmap.get(ns) !== id)) continue;
+    if (bookAuthors && !(year && candidateYear) && !(await sharesAuthor(c.id))) continue;
     return c.id;
   }
   return null;
+}
+
+/**
+ * An author as a key two providers agree on: the surname, folded. "F. Herbert"
+ * and "Frank Herbert" are one author, as isSameHardcoverBook has it.
+ */
+function authorKeys(names: string[] | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const n of names ?? []) {
+    const parts = normalizeName(n).split(/\s+/).filter(Boolean);
+    if (parts.length) out.add(parts[parts.length - 1]);
+  }
+  return out;
+}
+
+/** The authors each of these items' merged records name, as author keys. One read of their docs. */
+async function authorsOf(db: D1Database, ids: string[]): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>();
+  if (!ids.length) return out;
+  const rows = await all<{ id: string; authors: string | null }>(
+    db,
+    `SELECT media_item_id id, json_extract(merged, '$.authors') authors FROM item_doc WHERE media_item_id IN (${ids.map(() => "?").join(",")})`,
+    ids,
+  );
+  for (const r of rows) {
+    let names: unknown = [];
+    try { names = r.authors ? JSON.parse(r.authors) : []; } catch { /* no authors */ }
+    out.set(r.id, authorKeys(Array.isArray(names) ? names.filter((x): x is string => typeof x === "string") : []));
+  }
+  return out;
 }
 
 function parseLink(l: LinkRow): ParsedLink {

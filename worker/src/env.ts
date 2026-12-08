@@ -78,6 +78,8 @@ export interface Env {
   DAILY_USER_WRITE_CAP_PER_USER?: string;
   /** Rows one account may read from its own state per UTC day (audit D2). Optional; me.ts has the default. */
   DAILY_USER_READ_CAP_PER_USER?: string;
+  /** New titles one account may put into the shared pool per UTC day (audit D11). Optional; me.ts has the default. */
+  DAILY_PROMOTIONS_PER_USER?: string;
   /**
    * "1" lets a Worker on a loopback host sign in as a test account (src/devLogin.ts).
    * ⚠️ Only ever in `.dev.vars`. Never in wrangler.jsonc, never pushed as a secret.

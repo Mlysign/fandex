@@ -104,7 +104,7 @@ export interface AccountDeletionResult {
  * and a merge delete them all. A new per-account counter goes here.
  */
 export function accountBudgetKinds(userId: string): string[] {
-  return ["user_writes", "small_saves", "export", "merges", "user_reads"].map((k) => `${k}:${userId}`);
+  return ["user_writes", "small_saves", "export", "merges", "user_reads", "promotions"].map((k) => `${k}:${userId}`);
 }
 
 function deleteAccountBudgets(db: D1Database, userId: string): D1PreparedStatement {
