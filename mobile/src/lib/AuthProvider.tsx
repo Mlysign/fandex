@@ -132,7 +132,11 @@ interface Auth {
   lastSignIn: LastSignIn | null;
   /** The account was made by the sign-in just now, and its first-run questions are still to be asked (components/Onboarding.tsx). */
   onboarding: boolean;
+  /** The questions were opened by hand from Settings' Admin card on an account that exists: nothing answered is saved as a setting. */
+  onboardingReplay: boolean;
   endOnboarding: () => void;
+  /** Open the first-run questions again, as a new account sees them (Settings, Admin). */
+  replayOnboarding: () => void;
 }
 
 export interface SteamSyncState {
@@ -230,12 +234,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [pendingMerge, setPendingMerge] = useState<(PendingMerge & { traktTokens?: TraktTokens }) | null>(null);
   const [lastSignIn, setLastSignIn] = useState<LastSignIn | null>(null);
   const [onboarding, setOnboarding] = useState(false);
+  const [onboardingReplay, setOnboardingReplay] = useState(false);
   /** A sign-in went through: remember what it did, and start the first-run questions for an account it made. */
   const signedInAs = useCallback((outcome: SignInResult['outcome']) => {
     setLastSignIn({ outcome, at: Date.now() });
-    if (outcome === 'created') setOnboarding(true);
+    if (outcome === 'created') { setOnboardingReplay(false); setOnboarding(true); }
   }, []);
-  const endOnboarding = useCallback(() => setOnboarding(false), []);
+  const endOnboarding = useCallback(() => { setOnboarding(false); setOnboardingReplay(false); }, []);
+  const replayOnboarding = useCallback(() => { setOnboardingReplay(true); setOnboarding(true); }, []);
 
   /** A sign-in answered "these two accounts are one person's": keep it for the form, and say whether it was that. */
   const adoptMerge = useCallback((e: unknown, traktTokens?: TraktTokens): boolean => {
@@ -403,6 +409,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPendingMerge(null);
     setLastSignIn(null);
     setOnboarding(false);
+    setOnboardingReplay(false);
     setRowsRevision((r) => r + 1);
     setStatus('signedOut');
   }, [db]);
@@ -858,7 +865,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       startDiscordSignIn, finishDiscordSignIn, startSteamConnect, finishSteamConnect, devSignIn, devConnect, signOut,
       rowsSyncing, rowsError, rowsRevision, syncRows, rowsChanged, traktSync, syncTraktNow, steamSync, syncSteamNow,
       region, savePrefs, disconnect, deleteAccount, pendingMerge, completeMerge, cancelMerge,
-      lastSignIn, onboarding, endOnboarding,
+      lastSignIn, onboarding, onboardingReplay, endOnboarding, replayOnboarding,
     }}>
       {children}
     </Ctx.Provider>

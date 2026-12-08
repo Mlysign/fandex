@@ -11,6 +11,11 @@
 //
 // Only while the app runs: a restart before the end does not ask again. The
 // account keeps whatever was answered.
+//
+// Settings' Admin card replays both windows on an existing account (Nils,
+// 2026-12-08: "the experience as if I would sign up for the first time"). A
+// replay always reaches step 2, saves no type choice, and counts only the
+// ratings made inside it. Those ratings are real ones, synced as any other.
 
 import { useSQLiteContext } from 'expo-sqlite';
 import { Star } from 'lucide-react-native';
@@ -45,21 +50,22 @@ export function Onboarding() {
   const db = useSQLiteContext();
   const [step, setStep] = useState<'types' | 'rate'>('types');
   const [types, setTypes] = useState<MediaType[]>([]);
-  const { onboarding, endOnboarding } = auth;
+  const { onboarding, onboardingReplay: replay, endOnboarding } = auth;
   useEffect(() => { if (onboarding) setStep('types'); }, [onboarding]);
 
   const typesDone = useCallback(async (picked: MediaType[]) => {
-    countUsage('first:picker');
+    if (!replay) countUsage('first:picker');
     setTypes(picked);
-    // A Trakt history may already hold the ratings the score needs.
-    if ((await ratedCount(db).catch(() => 0)) >= GOAL) endOnboarding();
+    // A Trakt history may already hold the ratings the score needs. A replay
+    // is there to see step 2, so it always goes on.
+    if (!replay && (await ratedCount(db).catch(() => 0)) >= GOAL) endOnboarding();
     else setStep('rate');
-  }, [db, endOnboarding]);
+  }, [db, endOnboarding, replay]);
 
   if (!onboarding || auth.status !== 'signedIn') return null;
   return step === 'types'
-    ? <TypesStep onDone={typesDone} onClose={endOnboarding} />
-    : <RateStep types={types} onDone={endOnboarding} />;
+    ? <TypesStep replay={replay} onDone={typesDone} onClose={endOnboarding} />
+    : <RateStep replay={replay} types={types} onDone={endOnboarding} />;
 }
 
 // ── The window ───────────────────────────────────────────────────────────────
@@ -89,7 +95,7 @@ function Frame({ tall, label, onClose, children }: { tall?: boolean; label: stri
 
 // ── 1. Which types ───────────────────────────────────────────────────────────
 
-function TypesStep({ onDone, onClose }: { onDone: (types: MediaType[]) => void; onClose: () => void }) {
+function TypesStep({ replay, onDone, onClose }: { replay: boolean; onDone: (types: MediaType[]) => void; onClose: () => void }) {
   const auth = useAuth();
   const filter = useTypeFilter();
   const offered = useOfferedTypes();
@@ -108,7 +114,8 @@ function TypesStep({ onDone, onClose }: { onDone: (types: MediaType[]) => void; 
     if (!picked.length) { setError('Pick at least one. Fandex has nothing to show otherwise.'); return; }
     // Every type on is the account's default already: nothing to save, and
     // nothing stored that would leave out a type Fandex adds later.
-    if (picked.length === offered.length) { onDone(picked); return; }
+    // A replay leaves the account's real default types alone.
+    if (replay || picked.length === offered.length) { onDone(picked); return; }
     setSaving(true);
     auth.savePrefs({ mediaTypes: picked })
       .then(() => {
@@ -156,7 +163,7 @@ function TypesStep({ onDone, onClose }: { onDone: (types: MediaType[]) => void; 
 const PAGE = 12;
 const GAP = 10;
 
-function RateStep({ types, onDone }: { types: MediaType[]; onDone: () => void }) {
+function RateStep({ replay, types, onDone }: { replay: boolean; types: MediaType[]; onDone: () => void }) {
   const db = useSQLiteContext();
   const auth = useAuth();
   const catalog = useCatalogSync();
@@ -212,15 +219,22 @@ function RateStep({ types, onDone }: { types: MediaType[]; onDone: () => void })
   const onError = useCallback((m: string) => toast(m, 'error'), [toast]);
   const actions = useCardActions(onError);
 
+  // A replay counts from the ratings the account held when it opened, so the
+  // dots start empty as they do for a new account.
   const [count, setCount] = useState(0);
+  const baseline = useRef<number | null>(replay ? null : 0);
   useEffect(() => {
     let live = true;
-    void ratedCount(db).then((n) => { if (live) setCount(n); }, () => undefined);
+    void ratedCount(db).then((n) => {
+      if (!live) return;
+      if (baseline.current == null) baseline.current = n;
+      setCount(Math.max(0, n - baseline.current));
+    }, () => undefined);
     return () => { live = false; };
   }, [db, auth.rowsRevision]);
   const done = count >= GOAL;
   // Done with five, or skipped (the button, or Back): a usage count either way.
-  const finish = () => { countUsage(done ? 'first:rated5' : 'first:skipped'); onDone(); };
+  const finish = () => { if (!replay) countUsage(done ? 'first:rated5' : 'first:skipped'); onDone(); };
 
   const [picking, setPicking] = useState<CardItem | null>(null);
   const [gridWidth, setGridWidth] = useState(0);

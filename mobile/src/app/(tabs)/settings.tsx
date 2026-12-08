@@ -1010,6 +1010,9 @@ function AdminLinks() {
   const router = useRouter();
   const db = useSQLiteContext();
   const { toast } = useToast();
+  const auth = useAuth();
+  // The first-run questions open over Home, where a new account lands.
+  const replaySignUp = () => { router.navigate('/' as never); auth.replayOnboarding(); };
   const testReminders = () => {
     sendTestReminders(db)
       .then((n) => toast(n ? `${count(n, 'test reminder')} sent.` : 'Nothing to make a test reminder from.', n ? 'success' : 'info'))
@@ -1020,6 +1023,7 @@ function AdminLinks() {
       <Card>
         <View style={styles.actions}>
           <Button label="Open admin" onPress={() => router.push('/dev/overview' as never)} />
+          <Button label="Replay first sign-up" onPress={replaySignUp} />
           {remindersAvailable ? <Button label="Test reminders" onPress={testReminders} /> : null}
         </View>
       </Card>
