@@ -461,7 +461,7 @@ describe("who has to drop a kept count", () => {
     expect(sources["../src/account.ts"].match(/dropStateCounts\(/g)).toHaveLength(2);
   });
 
-  it("the pool is written in three files, and every way into it adds to its size", () => {
+  it("media_items is written in four files, and every way into the pool adds to its size", () => {
     expect(writes("media_items")).toEqual({
       // The baseline walk's promotion (2026-10-26). Its drop asks the promotion's own question ahead of it.
       "baseline.ts": 1,
@@ -469,7 +469,10 @@ describe("who has to drop a kept count", () => {
       "catalog/ingest.ts": 2,
       // The promotion. Its drop asks the promotion's own question ahead of it.
       "me.ts": 1,
+      // The housekeeping drop (D10): browsed titles only, which the pool's size never counted.
+      "cron.ts": 1,
     });
+    expect(sources["../src/cron.ts"]).toContain("WHERE m.browsed = 1 AND m.updated_at < ?1");
     expect(sources["../src/catalog/ingest.ts"]).toContain('if (browsed === 0) statements.push(db.prepare(addToPoolCountSql("1")))');
     expect(sources["../src/me.ts"]).toContain("${addToPoolCountSql(`SELECT COUNT(*) FROM media_items WHERE ${NOT_YET_IN_POOL}`)} AND EXISTS (SELECT 1 FROM media_items WHERE ${NOT_YET_IN_POOL})");
     expect(sources["../src/baseline.ts"]).toContain('${addToPoolCountSql("1")} AND EXISTS (SELECT 1 FROM media_items WHERE id = ?1 AND browsed = 1)');

@@ -52,7 +52,10 @@ const TYPES = new Set<string>(["movie", "show", "game", "book", "boardgame"]);
  * an alias. A source added to `TARGETS` is kept fresh with no other change.
  */
 export const REFETCH_SOURCES: readonly ResolveSource[] = (Object.keys(TARGETS) as ResolveSource[]).filter((s) => s !== "steam");
-const DEFAULT_DAILY_FETCH_CAP = 2000;
+// The busiest real day so far was 176 fetches (2026-11-29). 2,000 left room for
+// a stranger to add 20 to 50 MB of catalog a day (audit D10); 500 is close to
+// three times that day and a quarter of the growth.
+const DEFAULT_DAILY_FETCH_CAP = 500;
 const TWITCH_TOKEN_KEY = "twitch_app_token";
 
 /**

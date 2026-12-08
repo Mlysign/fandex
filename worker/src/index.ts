@@ -55,7 +55,7 @@ import {
   keepTaxonomy, keptTaxonomy, keptTaxonomyEtag, showEpisodesJson,
 } from "./catalog/read";
 import { LOOKUP_FACETS_MAX, LOOKUP_MAX, lookupRefsJson, parseRefs, resolveItem, useSharedIgdbToken } from "./catalog/resolve";
-import { runFastScheduled, runScheduled } from "./cron";
+import { DB_SIZE_KEY, runFastScheduled, runScheduled } from "./cron";
 import { noteItemViewed } from "./freshness";
 import { baselineJson, FAST_CRON } from "./baseline";
 import { shelves } from "./shelves";
@@ -420,11 +420,13 @@ async function health(c: Ctx): Promise<Response> {
   const smallSaves = await spent(c.env.DB, "small_saves");
   const hardcover = await spent(c.env.DB, "hardcover");
   const covers = await spent(c.env.DB, "cover");
+  // As of the last daily housekeeping (audit D10). D1 Free holds 5 GB.
+  const dbBytes = Number((await kvGet(c.env.DB, DB_SIZE_KEY)) ?? 0);
   // Providers this isolate has stopped calling, as the old site's health had.
   // ⚠️ One isolate's view: `{}` here says this isolate has seen no trouble, not
   // that TMDB and IGDB are up. A host listed here IS being refused, though.
   const openProviderCircuits = providerBreakerSnapshot();
-  return json({ ok: true, time: nowSeconds(), today: { fetches, userWrites, smallSaves, hardcover, covers }, openProviderCircuits }, 200, { "Cache-Control": "no-store" });
+  return json({ ok: true, time: nowSeconds(), today: { fetches, userWrites, smallSaves, hardcover, covers }, dbBytes, openProviderCircuits }, 200, { "Cache-Control": "no-store" });
 }
 
 async function resolve(c: Ctx, source: string, type: string, id: string): Promise<Response> {

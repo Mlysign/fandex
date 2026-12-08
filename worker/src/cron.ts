@@ -757,18 +757,50 @@ export async function runShowSeasonsStep(env: Env, batch = SHOW_SEASONS_PER_RUN)
 export const BUDGET_KEEP_DAYS = 30;
 const HOUSEKEEPING_KEY = "housekeeping_day";
 
-export async function runHousekeepingStep(env: Env, now = Date.now()): Promise<{ budgetRows: number; months: number } | null> {
+/**
+ * A title fetched because somebody opened it, and never acted on, is dropped
+ * once nobody has fetched or refreshed it for this long (audit D10). Before,
+ * resolve only ever grew the catalog. Its media_links (the raw provider
+ * answers, most of the bytes), doc, ids and seasons go with it by cascade.
+ */
+export const DROP_BROWSED_AFTER_DAYS = 90;
+/** At most this many a day: each takes its cascade's rows with it, episodes included. */
+export const DROP_BROWSED_PER_DAY = 100;
+/** Past this the day's housekeeping logs an error, which Cloudflare's logs keep. D1 Free holds 5 GB. */
+export const DB_SIZE_WARN_BYTES = 2_000_000_000;
+export const DB_SIZE_KEY = "db_size_bytes";
+
+export async function runHousekeepingStep(env: Env, now = Date.now()): Promise<{ budgetRows: number; months: number; dropped: number; dbBytes: number } | null> {
   const day = utcDay(now);
   if ((await kvGet(env.DB, HOUSEKEEPING_KEY)) === day) return null;
   const month = monthKey(new Date(now));
-  const [budget, months] = await env.DB.batch([
+  const [budget, months, dropped] = await env.DB.batch([
     env.DB.prepare("DELETE FROM daily_budget WHERE day < ?").bind(utcDay(now - BUDGET_KEEP_DAYS * 86_400_000)),
     // Outside what a request may ask for, so nobody can be served it again.
     env.DB.prepare("DELETE FROM calendar_month WHERE month < ? OR month > ?")
       .bind(shiftMonth(month, -SERVABLE_MONTHS), shiftMonth(month, SERVABLE_MONTHS)),
+    // ⚠️ The cascade would take any user's row with the title, so a title any
+    // account holds, watched an episode of or hid stays, browsed or not. So do
+    // the baseline's titles and an admin's IP override, which do not cascade.
+    env.DB.prepare(
+      `DELETE FROM media_items WHERE id IN (
+         SELECT m.id FROM media_items m
+          WHERE m.browsed = 1 AND m.updated_at < ?1
+            -- Opened again lately: a view queues a refresh, which stamps the link.
+            AND NOT EXISTS (SELECT 1 FROM media_links l WHERE l.media_item_id = m.id AND l.last_synced >= ?1)
+            AND NOT EXISTS (SELECT 1 FROM user_item_state s WHERE s.media_item_id = m.id)
+            AND NOT EXISTS (SELECT 1 FROM user_episode_state e WHERE e.media_item_id = m.id)
+            AND NOT EXISTS (SELECT 1 FROM user_hidden_items h WHERE h.media_item_id = m.id)
+            AND NOT EXISTS (SELECT 1 FROM baseline_items b WHERE b.media_item_id = m.id)
+            AND NOT EXISTS (SELECT 1 FROM item_ip_override o WHERE o.media_item_id = m.id)
+          LIMIT ?2)`,
+    ).bind(Math.floor(now / 1000) - DROP_BROWSED_AFTER_DAYS * 86_400, DROP_BROWSED_PER_DAY),
   ]);
+  const dbBytes = dropped.meta.size_after ?? 0;
+  if (dbBytes > DB_SIZE_WARN_BYTES) console.error("db_size_high", { dbBytes, warnAt: DB_SIZE_WARN_BYTES });
+  await kvSet(env.DB, DB_SIZE_KEY, String(dbBytes), 2 * 86_400);
   await kvSet(env.DB, HOUSEKEEPING_KEY, day, 2 * 86_400);
-  return { budgetRows: budget.meta.changes ?? 0, months: months.meta.changes ?? 0 };
+  return { budgetRows: budget.meta.changes ?? 0, months: months.meta.changes ?? 0, dropped: dropped.meta.changes ?? 0, dbBytes };
 }
 
 // ── The trigger ─────────────────────────────────────────────────────────────

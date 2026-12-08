@@ -162,9 +162,40 @@ describe("housekeeping", () => {
       db.prepare(`INSERT INTO calendar_month (region, month, built_at, payload) VALUES
         ('DE', '2023-01', 0, '{}'), ('DE', '2026-10', 0, '{}'), ('DE', '2030-01', 0, '{}')`),
     ]);
-    expect(await runHousekeepingStep(env, now)).toEqual({ budgetRows: 1, months: 2 });
+    expect(await runHousekeepingStep(env, now)).toMatchObject({ budgetRows: 1, months: 2, dropped: 0 });
     expect(await count("daily_budget")).toBe(1);
     expect(await count("calendar_month")).toBe(1);
     expect(await runHousekeepingStep(env, now)).toBeNull();
+  });
+
+  it("drops a title nobody acted on or opened for 90 days, and keeps every other (D10)", async () => {
+    const now = Date.UTC(2026, 11, 8, 12);
+    const old = Math.floor(now / 1000) - 100 * 86_400;
+    const recent = Math.floor(now / 1000) - 10 * 86_400;
+    const item = (id: string, browsed: number) =>
+      db.prepare("INSERT INTO media_items (id, type, title, browsed, updated_at) VALUES (?, 'movie', ?, ?, ?)").bind(id, id, browsed, old);
+    const link = (id: string, synced: number) =>
+      db.prepare("INSERT INTO media_links (source, source_id, media_type, media_item_id, last_synced, raw_data) VALUES ('tmdb', ?, 'movie', ?, ?, '{}')").bind(id, id, synced);
+    await db.batch([
+      db.prepare("INSERT INTO users (id) VALUES (?)").bind(USER),
+      item("gone", 1), link("gone", old),
+      item("pool", 0), link("pool", old),
+      item("viewed", 1), link("viewed", recent),
+      item("held", 1), link("held", old),
+      item("hidden", 1),
+      item("episode", 1),
+      item("baseline", 1),
+      db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, added_at, updated_at) VALUES (?, 'held', 'local', 'library', 1, 1)").bind(USER),
+      db.prepare("INSERT INTO user_hidden_items (user_id, media_item_id) VALUES (?, 'hidden')").bind(USER),
+      db.prepare("INSERT INTO user_episode_state (user_id, media_item_id, season_number, episode_number) VALUES (?, 'episode', 1, 1)").bind(USER),
+      db.prepare("INSERT INTO baseline_items (source, source_id, media_type, draw, media_item_id, state) VALUES ('tmdb', '1', 'movie', 1, 'baseline', 'in')"),
+    ]);
+    const out = await runHousekeepingStep(env, now);
+    expect(out!.dbBytes).toBeGreaterThan(0);
+    const left = (await db.prepare("SELECT id FROM media_items ORDER BY id").all<{ id: string }>()).results.map((r) => r.id);
+    expect(left).toEqual(["baseline", "episode", "held", "hidden", "pool", "viewed"]);
+    // The link went with it; the user's rows did not.
+    expect(await count("media_links", "media_item_id = 'gone'")).toBe(0);
+    expect(await count("user_item_state")).toBe(1);
   });
 });
