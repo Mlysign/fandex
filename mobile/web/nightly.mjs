@@ -150,17 +150,34 @@ try {
   //    wins, and otherwise the packaged app's copy is used, through the variable
   //    Wrangler reads for its config folder. One copy, never two: a refresh
   //    replaces the refresh token, and a second copy would stop working.
+  //    A token of its own comes first (audit A3, 2026-12-08): the repo's .env
+  //    may hold CLOUDFLARE_NIGHTLY_TOKEN and CLOUDFLARE_ACCOUNT_ID, a token
+  //    that can deploy Workers and nothing else (no D1, no R2, no DNS), where
+  //    the browser login can do anything the account can. Read here, handed
+  //    to Wrangler as CLOUDFLARE_API_TOKEN, never printed.
+  const rootEnv = path.join(repo, '.env');
+  const fromEnv = (name) => {
+    if (!fs.existsSync(rootEnv)) return '';
+    const line = fs.readFileSync(rootEnv, 'utf8').split(/\r?\n/).find((l) => l.startsWith(`${name}=`));
+    return line ? line.slice(name.length + 1).trim() : '';
+  };
+  const nightlyToken = fromEnv('CLOUDFLARE_NIGHTLY_TOKEN');
+  const accountId = fromEnv('CLOUDFLARE_ACCOUNT_ID');
   const wranglerToml = (dir) => path.join(dir, '.wrangler', 'config', 'default.toml');
   let configHome = process.env.XDG_CONFIG_HOME;
-  if (!configHome && !fs.existsSync(wranglerToml(path.join(process.env.APPDATA ?? '', 'xdg.config')))) {
+  if (nightlyToken && accountId) {
+    log('wrangler with the nightly token from .env');
+  } else if (!configHome && !fs.existsSync(wranglerToml(path.join(process.env.APPDATA ?? '', 'xdg.config')))) {
     const packages = path.join(process.env.LOCALAPPDATA ?? '', 'Packages');
     configHome = (fs.existsSync(packages) ? fs.readdirSync(packages) : [])
       .map((dir) => path.join(packages, dir, 'LocalCache', 'Roaming', 'xdg.config'))
       .find((dir) => fs.existsSync(wranglerToml(dir)));
     if (!configHome) fail('Wrangler is not logged in. Run `npx wrangler login` in worker/, in a normal terminal.');
   }
-  log(`wrangler login from ${configHome ?? 'AppData (the usual place)'}`);
-  const publishEnv = configHome ? { ...process.env, XDG_CONFIG_HOME: configHome } : process.env;
+  if (!(nightlyToken && accountId)) log(`wrangler login from ${configHome ?? 'AppData (the usual place)'}`);
+  const publishEnv = nightlyToken && accountId
+    ? { ...process.env, CLOUDFLARE_API_TOKEN: nightlyToken, CLOUDFLARE_ACCOUNT_ID: accountId }
+    : configHome ? { ...process.env, XDG_CONFIG_HOME: configHome } : process.env;
 
   // 5. Build and publish. publish.mjs refuses a short or half-built site itself.
   //    --accept-shrink is passed on, for a night after a drop that is known to be right.
