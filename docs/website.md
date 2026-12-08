@@ -121,9 +121,14 @@ published nothing.
 has no run yet, the log says so and the night builds the newest earlier commit that passed. When
 `gh` cannot be asked (not installed, or logged in only inside the Claude app, the same trap as
 Wrangler's login below), the log warns and the head is built unchecked. When `gh` answers and
-none of main's last 30 commits passed, nothing is built and the run fails. Wrangler's
-browser login does the deploy, so no Cloudflare token exists; when that login lapses, the log says
-so and `npx wrangler login` in `worker/` fixes it.
+none of main's last 30 commits passed, nothing is built and the run fails. **The deploy uses
+`CLOUDFLARE_NIGHTLY_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the repo's `.env` when both are there**
+(since 2026-12-08, audit A3): a token that can deploy Workers and nothing else, where the browser
+login can do anything the account can. The account id is in `.env`; the token is not made yet.
+Without it, Wrangler's browser login does the deploy; when that login lapses, the log says so and
+`npx wrangler login` in `worker/` fixes it. Its permissions: Account, Workers Scripts, Edit; Zone
+fandex.org, Workers Routes, Edit, and Zone, Read. Cloudflare cannot narrow a token to one Worker,
+so it could also deploy `fandex-api`.
 
 ⚠️ **Where that login lives.** The Claude desktop app is a packaged Windows app, and what runs inside
 it writes AppData into its own folder: a `wrangler login` from a Claude session is at
