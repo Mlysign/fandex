@@ -126,7 +126,11 @@ try {
     if (fs.existsSync(patches)) for (const f of fs.readdirSync(patches).sort()) sum.update(f).update(fs.readFileSync(path.join(patches, f)));
     const hash = sum.digest('hex');
     if (stamps[dir] === hash && fs.existsSync(path.join(SITE, dir, 'node_modules'))) continue;
-    if (!run('npm', ['ci', '--no-audit', '--no-fund'], path.join(SITE, dir))) fail(`npm ci failed in ${dir}.`);
+    // No install scripts where none is needed (audit A3): a poisoned package's
+    // postinstall would run next to a Cloudflare login. The app needs its own:
+    // patch-package applies mobile/patches on install.
+    const scripts = dir === 'mobile' ? [] : ['--ignore-scripts'];
+    if (!run('npm', ['ci', '--no-audit', '--no-fund', ...scripts], path.join(SITE, dir))) fail(`npm ci failed in ${dir}.`);
     stamps[dir] = hash;
     fs.writeFileSync(stampFile, JSON.stringify(stamps, null, 2));
   }
