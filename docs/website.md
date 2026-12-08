@@ -124,9 +124,9 @@ Wrangler's login below), the log warns and the head is built unchecked. When `gh
 none of main's last 30 commits passed, nothing is built and the run fails. **The deploy uses
 `CLOUDFLARE_NIGHTLY_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the repo's `.env` when both are there**
 (since 2026-12-08, audit A3): a token that can deploy Workers and nothing else, where the browser
-login can do anything the account can. The account id is in `.env`; the token is not made yet.
+login can do anything the account can. Both are in `.env` (the token "fandex nightly site deploy", made 2026-12-08, expires 2027-12-08; a deploy with it alone was tried that day).
 Without it, Wrangler's browser login does the deploy; when that login lapses, the log says so and
-`npx wrangler login` in `worker/` fixes it. Its permissions: Account, Workers Scripts, Edit; Zone
+`npx wrangler login` in `worker/` fixes it. Its permissions: Account, Workers Scripts, Edit, and Account Settings, Read; Zone
 fandex.org, Workers Routes, Edit, and Zone, Read. Cloudflare cannot narrow a token to one Worker,
 so it could also deploy `fandex-api`.
 
