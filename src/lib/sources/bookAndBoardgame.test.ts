@@ -103,6 +103,13 @@ describe("Open Library's books", () => {
     ] })).toEqual(["Steampunk", "Psychic ability", "Teenage girls", "Social conditions", "Comic books", "Monsters", "Comics & graphic novels"]);
   });
 
+  it("reads a bookseller's category from its narrow end (The Windup Girl, 2026-12-08)", () => {
+    expect(bookSubjects({ subject: [
+      "Fiction, science fiction, steampunk", "Fiction, general", "Fiction, fantasy, general", "Fiction, psychological",
+      "Fiction, thrillers, suspense", "Fiction, short stories (single author)", "Juvenile fiction, dystopian",
+    ] })).toEqual(["Steampunk", "Fantasy", "Psychological fiction", "Suspense", "Dystopian fiction"]);
+  });
+
   it("gives the score its author, its series as a franchise, and a genre", () => {
     const link = { source: "openlibrary", sourceId: "OL893414W", rawData: {
       id: "OL893414W", key: "/works/OL893414W", title: "Dune", first_publish_year: 1965, author_name: ["Frank Herbert"],

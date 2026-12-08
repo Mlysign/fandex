@@ -55,8 +55,12 @@ import type { EnrichedItem, MediaLink, MediaType, Source } from "@/types";
  * merged doc heals on read, so a book's page shows the tag at once. A book's
  * FACETS gain the tags only as it is next written, or through the re-derive
  * walk once Nils gives the go (REDERIVE_GO_KEY): they move the score.
+ * 8 (2026-12-08): a bookseller's category ("Fiction, science fiction,
+ * steampunk") is read from its narrow end, where its head "Fiction" dropped it
+ * (The Windup Girl). 451 books carried one. Heals on read like 7; the FACETS
+ * wait for the walk's go, as 7's did.
  */
-export const DERIVE_VERSION = 7;
+export const DERIVE_VERSION = 8;
 
 /** One media_links row as the write path holds it: the blob already parsed. */
 export interface ParsedLink {

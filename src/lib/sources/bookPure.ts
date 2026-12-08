@@ -269,7 +269,17 @@ const FORM_WORDS = /\s+(comic books|graphic novels|comics|fiction|stories|novels
  */
 export function subjectHead(t: string): string {
   if (!t.includes(",") || /\(|\)|--/.test(t)) return t;
-  const head = t.split(",")[0].trim();
+  const parts = t.split(",").map((p) => p.trim()).filter(Boolean);
+  // A bookseller's category runs the other way, broad to narrow: "Fiction,
+  // science fiction, steampunk" is steampunk (The Windup Girl). 451 stored
+  // books carried one on 2026-12-08. The narrowest part that says something is
+  // the subject; "Psychological" alone is "Psychological fiction".
+  if (/^(fiction|juvenile fiction|young adult fiction)$/i.test(parts[0] ?? "")) {
+    const narrow = parts.slice(1).filter((p) => !/^general$/i.test(p)).pop();
+    if (!narrow) return parts[0];
+    return /^[a-z]+(al|ous|ic|ian)$/i.test(narrow) ? `${narrow} fiction` : narrow;
+  }
+  const head = parts[0] ?? t;
   const bare = head.replace(FORM_WORDS, "").trim();
   // "Comics & graphic novels" is a subject of its own, not "Comics &".
   return bare && !/(&|\band)$/i.test(bare) ? bare : head;
