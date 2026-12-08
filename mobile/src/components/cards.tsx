@@ -423,7 +423,6 @@ const styles = { ...cardStyles, ...StyleSheet.create({
   barBtnOn: { backgroundColor: color.accentSubtle, borderColor: color.accentSubtle },
   sectionNav: { width: 96, flexGrow: 0, paddingLeft: 16 },
   sectionNavItem: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.sm },
-  seeAll: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.full, borderWidth: 1, borderColor: color.border },
   gridRow: { flexDirection: 'row', gap: GRID_GAP, marginBottom: GRID_GAP },
   gridCell: { flex: 1, minWidth: 0 },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8, marginTop: 8, marginBottom: 8 },

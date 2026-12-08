@@ -260,10 +260,19 @@ export function StaticPosterCard({ item, style, dateText }: { item: CardItem; st
   return <CardFace item={item} match={null} link={{ anchor: { href: cardHref(item) } }} style={style} bar={bar} dateText={dateText} />;
 }
 
-/** A rail of static cards, 150 px each: the item page's two rails on the website's static pages. */
-export function StaticRail({ title, items }: { title: string; items: CardItem[] }) {
+/** The rail's quiet "See all" pill as a plain link: cards.tsx's SeeAll, without the router. */
+export function StaticSeeAll({ href }: { href: string }) {
   return (
-    <RailFrame title={title}>
+    <Pressable {...({ href } as object)} accessibilityRole="link" style={cardStyles.seeAll}>
+      <Text style={[type.caption, { color: color.textSecondary }]}>See all</Text>
+    </Pressable>
+  );
+}
+
+/** A rail of static cards, 150 px each: the item page's rails and the home page's on the website's static pages. */
+export function StaticRail({ title, items, seeAllHref }: { title: string; items: CardItem[]; seeAllHref?: string }) {
+  return (
+    <RailFrame title={title} action={seeAllHref ? <StaticSeeAll href={seeAllHref} /> : undefined}>
       {items.map((item) => <StaticPosterCard key={item.key} item={item} style={{ width: 150 }} />)}
     </RailFrame>
   );
@@ -295,7 +304,8 @@ export const STATIC_GRID_CSS = [[0, 2], [breakpoint.sm, 3], [breakpoint.md, 4], 
 
 /** The card's and the rail's styles. cards.tsx spreads these into its own. */
 export const cardStyles = StyleSheet.create({
-  fill: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  seeAll: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.full, borderWidth: 1, borderColor: color.border },
+  fill:{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   card: { backgroundColor: color.surfaceElevated, borderWidth: 1, borderColor: color.border, borderRadius: radius.md },
   poster: {
     width: '100%', aspectRatio: 2 / 3, overflow: 'hidden', backgroundColor: color.neutral800,

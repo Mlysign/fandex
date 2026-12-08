@@ -125,9 +125,12 @@ await esbuild.build({
   }],
   logLevel: 'warning',
 });
+// The home page's trending films and shows are asked of TMDB by the app's own
+// code (lib/tmdb.ts), which reads the public key when the renderer is loaded.
+process.env.EXPO_PUBLIC_TMDB_API_KEY ??= fs.readFileSync(path.join(mobile, '.env'), 'utf8').match(/^EXPO_PUBLIC_TMDB_API_KEY=(.+)$/m)?.[1]?.trim();
 const {
   renderItem, itemHead, legalDocuments, ITEM_PAGE_CSS, STATIC_GRID_CSS, renderFacet, facetHead, facetPages, relatedPicker, tagCrumbs, popularPeople, renderCalendarMonth, calendarHead,
-  renderLaunchPage, LAUNCH_HEAD, LAUNCH_PAGES, LAUNCHED, PLAY_STORE_URL, hasPlayStore,
+  renderLaunchPage, LAUNCH_HEAD, LAUNCH_PAGES, LAUNCHED, PLAY_STORE_URL, hasPlayStore, homePageData, renderHome, HOME_REGION,
 } = await import(`${pathToFileURL(path.join(DIST, 'render.mjs')).href}?t=${started}`);
 
 // ── 3. The data ──────────────────────────────────────────────────────────────
@@ -530,41 +533,7 @@ fs.writeFileSync(path.join(STAGE, 'app-shell.html'),
     + `<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">`
     + `<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${OG_DEFAULT.url}">`));
 
-// The home page is the app too, with something to read until it is up and for
-// whoever never runs it: the name, the line under it, and the most-voted titles
-// as links. Those links are how a crawler gets from the front door to a title.
-// The same address test as the item pages: a link here goes only where a page was written.
-const popular = (type) => [...details.values()]
-  .filter((i) => i.type === type && i.slug && SLUG.test(i.slug))
-  .sort((a, b) => (b.vector.communityVotes ?? 0) - (a.vector.communityVotes ?? 0))
-  .slice(0, 30);
-// A type with no titles in the pool yet has no section, rather than an empty one.
-const homeList = (type, label) => !popular(type).length ? '' : `<section><h2>${label}</h2><ul>${popular(type).map((i) =>
-  `<li><a href="/${esc(i.type)}/${esc(i.slug)}">${esc(i.merged.title)}${i.merged.releaseDate ? ` <span>${esc(i.merged.releaseDate.slice(0, 4))}</span>` : ''}</a></li>`).join('')}</ul></section>`;
-const HOME_CSS = `.ph{flex:1;overflow-y:auto;color:${C.text};font-family:${SANS}}`
-  + `.ph header{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:0 20px;text-align:center}`
-  + `.ph .mark{margin:0;font-family:${SERIF};font-size:34px;line-height:35px}`
-  + `.ph h1{margin:0;font-family:${MONO};font-weight:400;font-size:11px;letter-spacing:1.3px;text-transform:uppercase;color:${C.secondary}}`
-  + `.ph main{max-width:720px;margin:0 auto;padding:0 20px 44px}`
-  + `.ph h2{margin:24px 0 8px;font-family:${SERIF};font-weight:400;font-size:22px}`
-  + `.ph ul{margin:0;padding:0;list-style:none;columns:2;column-gap:20px}`
-  + `.ph li a{display:block;padding:6px 0;color:${C.text};text-decoration:none;font-size:14px;line-height:22px}`
-  + `.ph li span{font-family:${MONO};font-size:11px;color:${C.secondary}}`
-  + `.ph .getapp{margin-top:8px;font-family:"SpaceGrotesk_600SemiBold",${SANS};font-size:11px;line-height:44px;color:${C.secondary};text-decoration:none}`
-  + `.legal{display:flex;flex-wrap:wrap;column-gap:16px;margin-top:24px}.legal a{font-family:${MONO};font-size:11px;line-height:44px;letter-spacing:.5px;color:${C.secondary};text-decoration:none}`;
-const home = shell
-  .replace('<title>Fandex</title>',
-    `<title>${esc(TITLE)}</title><meta name="description" content="${esc(DESCRIPTION)}"><link rel="canonical" href="${SITE}/">`
-    + `<meta name="theme-color" content="${C.surface}">${social({ title: TITLE, description: DESCRIPTION, url: `${SITE}/`, card: OG_HOME })}`
-    + `<style>${fontCss}html,body{background:${C.surface}}#prerender{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1;display:flex;background:${C.surface}}${HOME_CSS}</style>`)
-  .replace('<div id="root"></div>',
-    `<div id="prerender"><div class="ph"><header><p class="mark">Fandex</p><h1>Your index of every game, movie, show &amp; book</h1>`
-    // Only once there is a Play listing (PLAY_STORE_URL, mobile/src/lib/launch.ts).
-    + (hasPlayStore(PLAY_STORE_URL) ? `<a class="getapp" href="${esc(PLAY_STORE_URL)}">Get the app</a>` : '')
-    + `</header>`
-    + `<main>${homeList('movie', 'Movies')}${homeList('show', 'Shows')}${homeList('game', 'Games')}${homeList('book', 'Books')}${homeList('boardgame', 'Board games')}${legalNav('en')}</main></div></div><div id="root"></div>`);
-if (!home.includes('id="prerender"') || !home.includes('rel="canonical"')) throw new Error('The export\'s index.html changed shape: the home page was not written');
-fs.writeFileSync(path.join(STAGE, 'index.html'), home);
+// The home page (index.html) is written after the popular people are ranked, below.
 
 // ── Legal ────────────────────────────────────────────────────────────────────
 
@@ -667,6 +636,8 @@ fs.writeFileSync(path.join(STAGE, 'robots.txt'), [
 // publish.mjs copies it in again on every run, so --skip-build is how it is flipped.
 fs.mkdirSync(path.join(STAGE, 'catalog'), { recursive: true });
 fs.copyFileSync(path.join(here, 'status.json'), path.join(STAGE, 'catalog', 'status.json'));
+/** Home's people rail is dealt out of this; a --limit build writes no people file and gets none. */
+let homePeople = [];
 if (!limit) {
   const names = deltaPages.map((page, i) => {
     const name = `p${String(i).padStart(3, '0')}.json`;
@@ -721,7 +692,33 @@ if (!limit) {
   step(`${people.length} popular people, ${people.filter((p) => p.portraitUrl).length} with a portrait (${asked} asked of TMDB)`);
   // The reference population file that stood here (2026-10-25) is gone: the
   // pull axis compares against the baseline titles in the pool now (§3.7).
+  homePeople = people;
 }
+
+// ── The home page ────────────────────────────────────────────────────────────
+
+// The app's Home as somebody signed out sees it, as a static page: the guest
+// card and the rails, asked of the API and TMDB once here instead of by every
+// visitor. Starting the app for each one cost about 24 API requests a visit,
+// a fifth of a new user's first day, on the free plan's 100,000 a day (release
+// plan item pf-home). Like an item page, it starts the app only for a browser
+// that holds a session. A click on anything opens the app on that page.
+step('the home page');
+const homeData = await homePageData(homePeople, hasPlayStore(PLAY_STORE_URL) ? PLAY_STORE_URL : null);
+if (!homeData.trending.length && !homeData.upcoming.length) throw new Error('The home page has no rails: the calendar and the trending lists all came back empty');
+const homePage = renderHome(homeData);
+if (!homePage.body.includes('role="heading"')) throw new Error('The home page rendered without a heading');
+// The Android card is in the page only once there is a Play listing, and shown only in an Android browser (lib/launch.ts, offersApp).
+const GETAPP_SCRIPT = `(function(){if(/Android/i.test(navigator.userAgent))document.documentElement.classList.add("android")})()`;
+const HOME_CSS = `[data-getapp]{display:none!important}.android [data-getapp]{display:flex!important}`
+  // Home's wider padding on a wide window (src/app/(tabs)/index.tsx, `roomy`).
+  + `@media (min-width:768px){[data-home="main"]{padding-top:32px!important;padding-bottom:32px!important;gap:32px!important}}`;
+fs.writeFileSync(path.join(STAGE, 'index.html'),
+  `${HEAD_START}<title>${esc(TITLE)}</title><meta name="description" content="${esc(DESCRIPTION)}"><link rel="canonical" href="${SITE}/">`
+  + `${social({ title: TITLE, description: DESCRIPTION, url: `${SITE}/`, card: OG_HOME })}`
+  + `<style>${fontCss}${FRAME_CSS}${HOME_CSS}</style>${homePage.css}${homeData.playStoreUrl ? inline(GETAPP_SCRIPT) : ''}</head>`
+  + `<body><div id="prerender" data-page="home">${homePage.body}</div><div id="root"></div>${PV_TAG}${inline(ITEM_SCRIPT)}</body></html>`);
+step(`home page written: ${homeData.trending.length} popular, ${homeData.upcoming.length} upcoming, ${homeData.people.length} people (dates for ${HOME_REGION})`);
 
 urls.unshift({ loc: `${SITE}/`, lastmod: new Date().toISOString().slice(0, 10) });
 fs.writeFileSync(path.join(STAGE, 'sitemap.xml'), sitemapXml(urls));

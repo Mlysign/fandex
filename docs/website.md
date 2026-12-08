@@ -11,7 +11,7 @@ any code, so a visitor or a crawler costs no Worker request, no CPU and no datab
 
 | Address | What answers | Notes |
 |---|---|---|
-| `/` | `index.html` | The app (it opens on the calendar), plus a placeholder a crawler can read: the name, the tagline, the 30 most-voted titles of each type as links, the legal links. The app removes it once it is up. |
+| `/` | `index.html` | The app's Home as somebody signed out sees it, rendered by the build (`renderHome`, `web/render.tsx`): the guest card, "Popular right now", "Upcoming" (US dates) and "Popular people", every control a link. The rails come from the app's own `loadHomeFeed`, asked once per build. It starts the app only for a browser holding a session, as an item page does; a visitor costs no API request until they click (release plan item `pf-home`, 2026-12-08). The type filter is not on it: it is a device setting. |
 | `/{type}/{slug}` | `{type}/{slug}.html`, one per pool title (4,561 on 2026-10-10) | The app's own `ItemPage` rendered to HTML, with title, description, canonical, Open Graph, and JSON-LD (`Movie` / `TVSeries` / `VideoGame` + a breadcrumb through the title's first tag that has a page). Since 2026-10-15 with both related rails, picked by the build with the app's `lib/related.ts` over the whole pool (4,526 of 4,561 pages have one). About 135 KB on average, up from 55: a card is about 4 KB of HTML. |
 | `/{tag,person,studio,franchise}/{slug}` | `{kind}/{slug}.html`, one per facet three or more pool titles carry (4,869 on 2026-10-15: 2,554 tags, 1,487 people, 828 studios; franchises since 2026-10-18, the franchise after the taxonomy, as the app's FacetScreen reads it) | The app's FacetScreen as a visitor sees it: `FacetHeader`, the numbers over every title, and the 36 most popular as static cards (`cardFace.tsx`; drawing all of them made "Action" 10 MB). The old site's title and description. Indexed and in the sitemap from 10 titles (`FACET_INDEX_MIN`, `buildChecks.mjs`, since 2026-11-06); from 3 to 9 it is written but `noindex, follow`, out of the sitemap and no item page's breadcrumb (3,938 of 5,324 pages were, 1,484 of them with exactly three titles). Fewer than three titles, or a key with punctuation, stays app-only. |
 | `/calendar/{YYYY-MM}` | `calendar/{month}.html`, last month and the next six (8 on 2026-10-15) | The old site's month pages, which Google still held: the month's releases in US dates from `/v1/calendar`, as static cards with the day on each, chips to the other months, `ItemList` JSON-LD. No app on them (it has no per-month address). Fewer than three releases is written but `noindex` and out of the sitemap. `robots.txt` allows `/calendar/` and disallows `/calendar`, the longer match winning. A month outside the window is a 404. |
@@ -219,8 +219,9 @@ reads as a CORS error and is not one).
   code is a grant on Nils's Trakt account, so it is his to run. Google's sign-in was run on the
   live site on 2026-10-11 ([app.md](app.md), "Google sign-in, in a browser"), though not from the
   button and not signed out.
-- **What Google's renderer makes of `/`.** The links in the placeholder are in the HTML Google
-  fetches. What it indexes for the page is whatever the app shows after it boots there.
+- **What Google makes of `/` since it became a static page (2026-12-08).** It now holds about 30
+  title cards and 20 people as links, where the old placeholder listed 150 most-voted titles.
+  Look at the page's indexing in Search Console a couple of weeks after the publish.
 - Anything signed in, in a browser: the Library, the score, rating and saving, and the handoff
   with a real session (it was triggered by hand, by loading the bundle on a static page).
 

@@ -10,11 +10,16 @@
 
 import type { ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
-import { AppRegistry, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppRegistry, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ArrowLeft, Bookmark, Star } from 'lucide-react-native';
+import { ArrowLeft, Bookmark, Search, Star } from 'lucide-react-native';
 import { AppNav } from '~/components/AppNav';
-import { StaticGrid, StaticRail, STATIC_GRID_CSS } from '~/components/cardFace';
+import { RailFrame, StaticGrid, StaticRail, StaticSeeAll, STATIC_GRID_CSS } from '~/components/cardFace';
+import { StaticPersonCard, type PopularPerson } from '~/components/personCardFace';
+import { Eyebrow, Panel } from '~/components/kit';
+import { loadHomeFeed, upcomingRail } from '~/lib/homeFeed';
+import { PEOPLE_RAIL_SIZE } from '~/lib/popularPeople';
+import { rotateRailFresh, rotationSlot, seedFor } from '@/lib/dailyRotation';
 import { backButtonStyle, FacetHeader, facetEyebrow, type FacetKind } from '~/components/FacetHeader';
 import { ScoreSeal } from '~/components/ScoreSeal';
 import { ItemPage } from '~/components/ItemPage';
@@ -31,7 +36,7 @@ import { spokenKey } from '~/lib/facetImpact';
 import { prepareTaxonomy, resolveFacets, type ScoreFacet, type Taxonomy, type TaxonomyJson } from '~/lib/fandexScore';
 import { indexFacets, pickRelated } from '~/lib/related';
 import { byPopularity } from '~/lib/sortCards';
-import { type } from '~/theme';
+import { color, radius, type } from '~/theme';
 import { ipDisplayLabel, personKey } from '@/lib/facets';
 import { keyToSlug } from '@/lib/facetUrl';
 import { buildEntityJsonLd, jsonLdScript } from '@/lib/jsonLd';
@@ -456,6 +461,109 @@ export function relatedPicker(pool: PoolTitle[], taxonomyJson: TaxonomyJson): (i
     };
   };
 }
+
+// ── The home page, for a visitor ─────────────────────────────────────────────
+
+export interface HomePageData {
+  trending: CardItem[];
+  upcoming: CardItem[];
+  people: PopularPerson[];
+  /** The Play listing, when there is one: the "Fandex for Android" card, shown in an Android browser only. */
+  playStoreUrl: string | null;
+}
+
+/** The country the home page's dates are for. The calendar month pages use the same (build.mjs). */
+export const HOME_REGION = 'US';
+
+/**
+ * Home's rails as the app builds them for somebody signed out, asked once by the
+ * build instead of by every visitor (lib/homeFeed.ts, the same function). The
+ * people rail is this six hours' hand out of the pool the build ranked.
+ */
+export async function homePageData(people: PopularPersonOut[], playStoreUrl: string | null): Promise<HomePageData> {
+  const feed = await loadHomeFeed(HOME_REGION);
+  const plain = (c: CardItem & { genres?: string[] }): CardItem => { const { genres: _g, ...card } = c; return card; };
+  return {
+    trending: feed.trending.map(plain),
+    upcoming: upcomingRail(feed.candidates).map(plain),
+    people: rotateRailFresh(people, PEOPLE_RAIL_SIZE, (epoch) => seedFor('people', epoch), rotationSlot()),
+    playStoreUrl,
+  };
+}
+
+/**
+ * The app's Home as a visitor sees it (src/app/(tabs)/index.tsx, signed out):
+ * the guest card, "Popular right now", "Upcoming" and "Popular people". Every
+ * control is a link, so a click opens the app on the page it names. The type
+ * filter is left out: it is a setting kept on the device, and a static page
+ * cannot hold it.
+ */
+function HomePage({ data }: { data: HomePageData }) {
+  return (
+    <Frame path="/">
+      <Screen wide>
+        {/* SubBar's Search button, which the app shows on a phone only. */}
+        <View {...({ dataSet: { nav: 'bottom' } } as object)} style={homeStyles.bar}>
+          <Pressable {...({ href: '/discover' } as object)} accessibilityRole="link" accessibilityLabel="Search titles" style={homeStyles.circle}>
+            <Search size={16} color={color.textSecondary} />
+          </Pressable>
+        </View>
+        <ScrollView>
+          <View {...({ dataSet: { home: 'main' } } as object)} style={homeStyles.main}>
+          <Text accessibilityRole="header" {...({ 'aria-level': 1 } as object)} style={homeStyles.hidden}>Fandex: your index of every game, movie, show &amp; book</Text>
+          <Panel style={homeStyles.guest}>
+            <Eyebrow>Guest mode</Eyebrow>
+            <Text style={[type.serifLg, { marginTop: 6, marginBottom: 12 }]}>Sign in to unlock your Fandex Score</Text>
+            <View style={homeStyles.guestActions}>
+              <Button label="Sign in" variant="primary" pill href="/profile" />
+              <Text {...({ href: '/discover' } as object)} accessibilityRole="link" style={[type.label, { color: color.textSecondary }]}>
+                Browse without an account →
+              </Text>
+            </View>
+          </Panel>
+          {data.playStoreUrl ? (
+            <View {...({ dataSet: { getapp: '' } } as object)}>
+              <Panel style={homeStyles.guest}>
+                <Eyebrow>Fandex for Android</Eyebrow>
+                <Text style={[type.body, { marginTop: 6, marginBottom: 12 }]}>Reminders on release day, and it works offline.</Text>
+                <View style={homeStyles.guestActions}>
+                  <Button label="Get it on Google Play" variant="primary" pill href={data.playStoreUrl} />
+                </View>
+              </Panel>
+            </View>
+          ) : null}
+          {data.trending.length ? <StaticRail title="Popular right now" items={data.trending} seeAllHref="/discover" /> : null}
+          {data.upcoming.length ? <StaticRail title="Upcoming" items={data.upcoming} seeAllHref="/calendar" /> : null}
+          {data.people.length ? (
+            <RailFrame title="Popular people" action={<StaticSeeAll href="/discover" />}>
+              {data.people.map((p) => <StaticPersonCard key={p.key} person={p} />)}
+            </RailFrame>
+          ) : null}
+          <LegalLinks />
+          </View>
+        </ScrollView>
+      </Screen>
+    </Frame>
+  );
+}
+AppRegistry.registerComponent('Home', () => HomePage);
+
+export function renderHome(data: HomePageData): { body: string; css: string } {
+  const { element, getStyleElement } = webRegistry.getApplication('Home', { initialProps: { data } });
+  return { body: renderToString(element), css: renderToStaticMarkup(getStyleElement()) };
+}
+
+const homeStyles = StyleSheet.create({
+  // Home's own (src/app/(tabs)/index.tsx), at a phone's padding; the wide one is HOME_CSS in build.mjs.
+  main: { width: '100%', maxWidth: 1024, alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 16, gap: 24 },
+  guest: { paddingHorizontal: 16, paddingVertical: 16 },
+  guestActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
+  // SubBar's bar and circle (components/SubBar.tsx).
+  bar: { backgroundColor: color.surface, borderBottomWidth: 1, borderBottomColor: color.border, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', justifyContent: 'flex-end' },
+  circle: { width: 40, height: 40, borderRadius: radius.full, borderWidth: 1, borderColor: color.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  // The page's one heading for a search engine and a screen reader; the app's Home has none on screen.
+  hidden: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
+});
 
 // `getApplication` is react-native-web's server-rendering entry. React Native's
 // own types, which are the ones this package compiles against, do not have it.
