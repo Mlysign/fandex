@@ -40,12 +40,17 @@ function appRoute(parts: string[]): boolean {
   return parts.length === 2 && TYPES.has(parts[0]) && SLUG.test(parts[1]);
 }
 
-async function shell(env: Env, url: URL): Promise<Response> {
+async function shell(env: Env, url: URL, signInReturn = false): Promise<Response> {
   const file = await env.ASSETS.fetch(new Request(new URL('/app-shell', url)));
   const headers = new Headers(file.headers);
   // The same HTML answers many addresses, none of them a page for a search engine.
   headers.set('X-Robots-Tag', 'noindex');
   headers.set('Cache-Control', 'no-cache');
+  // A sign-in return page carries a one-time code in its address, and the app
+  // shell's own /v1 requests would send that address on as their Referer.
+  // ⚠️ `origin`, not `no-referrer`: under `no-referrer` a POST goes out with
+  // `Origin: null`, and the API refuses a sign-in POST from a foreign origin.
+  if (signInReturn) headers.set('Referrer-Policy', 'origin');
   return new Response(file.body, { status: file.ok ? 200 : 502, headers });
 }
 
@@ -76,7 +81,7 @@ export default {
       }
       // No such title, or one with no address of its own. Fall through to the 404.
     } else if (appRoute(parts)) {
-      return shell(env, url);
+      return shell(env, url, parts[0] === 'auth');
     }
 
     return notFound(env, url);

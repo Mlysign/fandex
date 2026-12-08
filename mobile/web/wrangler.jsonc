@@ -15,7 +15,10 @@
   "name": "fandex-web",
   "main": "worker.ts",
   "compatibility_date": "2026-08-01",
-  "observability": { "enabled": true },
+  // No invocation logs (2026-12-08): each one keeps the full address, and a
+  // sign-in return page (/auth/trakt?code=...) carries a one-time code in it.
+  // Nothing here writes a console line, so with them off this keeps nothing.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "assets": {
     "directory": "dist/site",
     "binding": "ASSETS",
