@@ -243,7 +243,7 @@ write) where the site had a uuid plus a `UNIQUE` index (three). The seed's cost 
 | Each `spend()` on a budget | 1 |
 
 Five budgets stop a stranger spending the day's writes, or a provider's day: `fetch` (new titles,
-2,000 a day), `user_writes` (40,000 rows a day across everyone), `calendar` (150 month builds a
+500 a day since 2026-12-08; the busiest real day was 176), `user_writes` (40,000 rows a day across everyone), `calendar` (150 month builds a
 day), `hardcover` (requests to Hardcover, 4,000 a day of the 5,000 their free plan allows, one
 per top-level query field; `HARDCOVER_DAILY_CAP`) and `cover` (covers copied from Hardcover,
 1,000 a day; `DAILY_COVER_CAP`). They live in `daily_budget` and are read at call time. Over the
@@ -262,7 +262,10 @@ More limits, all since the audit of 2026-11-22. Each is a plain fact about the r
 | Release dates | `date_films`, 200,000 films a day (`DAILY_DATES_CAP`). |
 | Exports | 10 a day per account. |
 | Usage counters | `usage`, 3,000 row writes a day (`DAILY_USAGE_CAP`), and they are off. |
-| An account's own day counters | `user_writes:{id}`, `export:{id}` and `merges:{id}` in `daily_budget` carry the account's id, so erasure and a merge delete them. |
+| Signed-in reads (D2, 2026-12-08) | `user_reads:{id}`, 200,000 rows a day per account (`DAILY_USER_READ_CAP_PER_USER`): every state read and the export are charged what they return. Past it: 429 `read-budget-exhausted` until the UTC day turns. The largest library (2,832 titles, 13,596 episodes) reads about 17,000 rows a full pull. |
+| Callers with no account (D9, 2026-12-08) | May take half (`ANON_SHARE`) of `lookup_refs`, `fetch`, `delta_pages`, `date_films`, `calendar` and `hardcover`, counted also in `{kind}:anon` (`spendShared`, `spendSoftShared` in `budget.ts`). The rest of the day is the accounts' and the cron's. |
+| New titles into the pool (D11, 2026-12-08) | `promotions:{id}`, 5,000 a day per account (`DAILY_PROMOTIONS_PER_USER`). Past it the rows still save; the titles stay out of the pool until a later write names them. A refused charge is given back (`spendOrGiveBack`). |
+| An account's own day counters | `user_writes:{id}`, `small_saves:{id}`, `export:{id}`, `merges:{id}`, `user_reads:{id}` and `promotions:{id}` in `daily_budget` carry the account's id, so erasure and a merge delete them (`accountBudgetKinds`, `account.ts`). |
 
 **CPU, measured on the live Worker with `wrangler tail`:**
 
@@ -341,7 +344,12 @@ Each of these is a way the Worker differs from the site, and each has a test.
   the test login's loopback gate refuses; `npm run dev:local` passes `--local-upstream
   localhost:8787` for that reason.
 - **The cron's housekeeping** drops `daily_budget` rows older than 30 days and calendar months
-  outside what a request may ask for, once a UTC day. A failed TMDB refresh no longer moves
+  outside what a request may ask for, once a UTC day. Since 2026-12-08 (audit D10) it also drops
+  up to 100 browsed titles (`browsed = 1`) that nobody fetched or refreshed for 90 days and that
+  no account holds, hid or watched an episode of, nor the baseline nor an IP override names; their
+  links, doc and seasons go by cascade. It reads every title once (11,708 rows read, measured
+  live). It records the database's size in `kv` (`db_size_bytes`, shown to an admin as `dbBytes`
+  on `/v1/health`) and logs `db_size_high` past 2 GB. 267 MB on 2026-12-08; D1 Free holds 5 GB. A failed TMDB refresh no longer moves
   `last_synced` (the stored copy's age, which TMDB's six-month cap counts from); the link is set
   aside in `kv` for a week instead, and a failure past 180 days logs `tmdb_retention_overdue`.
 
