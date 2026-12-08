@@ -7,8 +7,11 @@
 //
 // A record that was asked carries `titles`, {} when no edition names a language
 // an account reads, so it leaves the query. A book whose editions would not
-// load is moved past and asked again on the next pass. Parks once a pass finds
-// nothing left. No key and no quota at Open Library; two books a run is polite.
+// load is moved past, and this walk does not come back to it: there is one
+// pass, and it parks at its end. Such a book gets its titles when it is next
+// fetched (a view, or the 90-day sweep in freshness.ts), since
+// getOpenLibraryWork reads the editions. Four books on 2026-11-22. No key and
+// no quota at Open Library; two books a run is polite.
 
 import { getOpenLibraryTitles } from "@/lib/sources/openlibrary";
 import { kvGet, kvSet } from "./budget";
