@@ -645,6 +645,10 @@ the old site and broke it). ⚠️ The refetch below has grown: 7,334 titles cam
 (7,216 in the pool; 3,810 TMDB, 2,667 IGDB links without a blob), and 235 of the account rows
 point at one. A restore today brings back every library, and the catalog's content for those
 titles only after a refetch, which nothing does yet.
+**Passed again 2026-12-09** on that night's export (finished 02:50 UTC): 103 objects, 86,113
+rows, 24 tables, every row restored, keys and foreign keys intact; the three personal tables
+match live apart from the 2 to 3 rows written since the export. The refetch: 7,342 titles
+without a doc (7,222 of the 11,587 in the pool), 240 account rows on one of them.
 
 What it showed a real restore still needs:
 
