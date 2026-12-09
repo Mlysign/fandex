@@ -33,6 +33,7 @@ import {
   isTraktReturn, startBrowserSignIn, TRAKT_APP_RETURN, TraktAuthError, traktSignInMessage, type TraktTokens,
 } from '~/lib/trakt';
 import { clearUpNext } from '~/lib/upNext';
+import { isNetworkError } from '~/lib/network';
 import { siteStatus } from '~/lib/siteStatus';
 import { clearSteamSync, steamSyncedAt, syncSteam, type SteamSyncResult } from '~/lib/steamSync';
 import { clearTraktSync, syncTrakt, traktSyncedAt, TraktSyncRefused, type TraktSyncResult } from '~/lib/traktSync';
@@ -199,8 +200,8 @@ function signInMessage(e: unknown, provider: 'Trakt' | 'Google' | 'Discord' | 'S
       }
     }
   }
-  // A request that never got an answer. The browser's own words for it ("Failed to fetch") help nobody.
-  if (e instanceof TypeError) return `Could not reach ${provider}. Check your connection and try again.`;
+  // A request that never got an answer. The runtime's own words for it ("Failed to fetch", "fetch failed: java.net…") help nobody.
+  if (isNetworkError(e)) return `Could not reach ${provider}. Check your connection and try again.`;
   return e instanceof Error ? e.message : 'The sign-in did not finish.';
 }
 

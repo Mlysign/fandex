@@ -16,10 +16,12 @@ import { Img } from '~/components/Img';
 import { Panel, Skeleton } from '~/components/kit';
 import { TypeIcon } from '~/components/Logo';
 import { PRESS, usePressScale } from '~/components/pressFeel';
+import { ApiError } from '~/lib/api';
 import { useAuth } from '~/lib/AuthProvider';
 import { itemHref } from '~/lib/cards';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { FEEL, haptics } from '~/lib/feel';
+import { isNetworkError } from '~/lib/network';
 import { TraktAuthError, TraktBusyError, traktSignInMessage } from '~/lib/trakt';
 import { markEpisodeWatched, refreshUpNext, upNextList, upNextPending, type UpNextEntry } from '~/lib/upNext';
 import { color, font, radius, type } from '~/theme';
@@ -49,7 +51,8 @@ function describeTrakt(e: unknown): string {
   if (e instanceof TraktAuthError) return traktSignInMessage(e, 'You can do that under You.');
   // Not "No connection": the device is online and Trakt is the one saying no.
   if (e instanceof TraktBusyError) return 'Trakt is not answering right now: it limits how often it can be asked. Showing what this device already knows.';
-  if (e instanceof Error && /Network request failed|Failed to fetch/i.test(e.message)) return 'No connection. Showing what this device already knows.';
+  // TMDB and Trakt are fetched directly, the Worker through lib/api.ts: both ways of saying "no answer".
+  if (isNetworkError(e) || (e instanceof ApiError && e.code === 'offline')) return 'No connection. Showing what this device already knows.';
   return e instanceof Error ? e.message : 'Trakt did not answer.';
 }
 
