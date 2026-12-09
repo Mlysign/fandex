@@ -588,9 +588,19 @@ Trakt identity row; published to fandex.org the same day. Not in an APK yet.
 `components/SignIn.tsx` and Settings' Connect row. The Worker's half is `POST /v1/auth/discord`
 (`worker/src/auth/verify.ts`, `verifyDiscordToken`).
 
-Discord's implicit grant, scope `identify`: the browser goes to Discord and comes back to
-`/auth/discord` with an access token after the `#`. **On the phone the browser sheet comes back
-to `https://fandex.org/auth/discord` too**, with a `state` starting `app.`, and that page hands
+**On the phone a code and PKCE since 0.3.84** (audit row B3): the sheet asks for `response_type=code`
+with an S256 challenge, comes back to `https://fandex.org/auth/discord?code=…&state=app.…`, the
+page hands the query on to `fandex://auth/discord`, and the app exchanges the code with the
+verifier it kept at `discord.com/api/oauth2/token`, with no client secret (Discord's `none`
+method, accepted for any app with an S256 verifier: a made-up code with a verifier answers
+`invalid_grant`, without one `invalid_client`, read 2026-12-09). The token it gets goes to the
+Worker as before. Until 0.3.83 the phone used the browser's implicit grant and the page handed a
+TOKEN on to `fandex://`, which any app can register; the page still hands a fragment on, for
+those older apps.
+
+In a browser, Discord's implicit grant, scope `identify`: the browser goes to Discord and comes back to
+`/auth/discord` with an access token after the `#`, and never leaves the tab. Before 0.3.84 **the phone's browser sheet came back
+to `https://fandex.org/auth/discord` too**, with a `state` starting `app.`, and that page handed
 the fragment on to `fandex://auth/discord` at once (`APP_RETURN` in `lib/discord.ts`, an "Open
 the app" button if the browser wants a tap). Discord gives an implicit-grant token only to an
 https address: sent to `fandex://auth/discord` directly it answered "Redirect URI is not

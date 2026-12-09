@@ -21,7 +21,7 @@ import { api, ApiError, pendingMergeFrom, setSessionToken, type MergeResolution,
 import { deviceRegion } from '~/lib/region';
 import { DISCORD_CLIENT_ID, GOOGLE_CLIENT_ID, traktConfigured } from '~/lib/config';
 import { GOOGLE_APP_REDIRECT, GOOGLE_APP_STATE_PREFIX, GOOGLE_SITE_ORIGIN, googleAuthorizeUrl, newGoogleSignIn, readGoogleReturn, startGoogleSignIn as startGoogleWebSignIn } from '~/lib/google';
-import { DISCORD_APP_REDIRECT, DISCORD_APP_STATE_PREFIX, DISCORD_SITE_REDIRECT, discordAuthorizeUrl, newState as newDiscordState, readDiscordReturn, startDiscordWebSignIn } from '~/lib/discord';
+import { DISCORD_APP_REDIRECT, exchangeDiscordCode, readDiscordCodeReturn, startDiscordAppSignIn, startDiscordWebSignIn } from '~/lib/discord';
 import { STEAM_APP_REDIRECT, STEAM_APP_STATE_PREFIX, STEAM_SITE_ORIGIN, newSteamConnect, readSteamReturn, startSteamWebConnect, steamOpenIdUrl } from '~/lib/steam';
 import { clearState, StaleSync, syncState } from '~/lib/stateSync';
 import { ownGainsAccountKey } from '~/lib/db';
@@ -633,18 +633,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     // A browser sheet that goes to Discord, comes back to the site, and is handed
-    // on to fandex://auth/discord: Discord will not send a token to fandex:// itself.
-    const state = `${DISCORD_APP_STATE_PREFIX}${newDiscordState()}`;
-    const url = discordAuthorizeUrl({ clientId: DISCORD_CLIENT_ID, redirectUri: DISCORD_SITE_REDIRECT, state });
-    const result = await WebBrowser.openAuthSessionAsync(url, DISCORD_APP_REDIRECT);
+    // on to fandex://auth/discord. What is handed on is a code, worth nothing
+    // without the verifier this app keeps (lib/discord.ts, since 0.3.84).
+    const asked = await startDiscordAppSignIn(DISCORD_CLIENT_ID);
+    const result = await WebBrowser.openAuthSessionAsync(asked.url, DISCORD_APP_REDIRECT);
     // Closed without an answer: back where they started, not an error.
     if (result.type !== 'success') return;
-    const back = readDiscordReturn(result.url.split('#')[1] ?? '', { state, returnTo });
+    const back = readDiscordCodeReturn(result.url, asked.state);
     if (!back.ok) {
       if (back.reason === 'declined') return;
       throw new Error('Discord did not confirm the sign-in. Try again.');
     }
-    await finishDiscordSignIn(back.accessToken);
+    let accessToken: string;
+    try {
+      accessToken = await exchangeDiscordCode(DISCORD_CLIENT_ID, back.code, asked.verifier);
+    } catch (e) {
+      throw new Error(signInMessage(e, 'Discord'));
+    }
+    await finishDiscordSignIn(accessToken);
   }, [finishDiscordSignIn]);
 
   const finishSteamConnect = useCallback(async (params: Record<string, string>, secret: string): Promise<SignInResult['outcome'] | null> => {
