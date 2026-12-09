@@ -644,7 +644,7 @@ export. The drill runs on Node's own `node:sqlite` since that day (`better-sqlit
 the old site and broke it). ⚠️ The refetch below has grown: 7,334 titles came back with no doc
 (7,216 in the pool; 3,810 TMDB, 2,667 IGDB links without a blob), and 235 of the account rows
 point at one. A restore today brings back every library, and the catalog's content for those
-titles only after a refetch, which nothing does yet.
+titles only after a refetch (built 2026-12-09, below).
 **Passed again 2026-12-09** on that night's export (finished 02:50 UTC): 103 objects, 86,113
 rows, 24 tables, every row restored, keys and foreign keys intact; the three personal tables
 match live apart from the 2 to 3 rows written since the export. The refetch: 7,342 titles
@@ -652,9 +652,16 @@ without a doc (7,222 of the 11,587 in the pool), 240 account rows on one of them
 
 What it showed a real restore still needs:
 
-- **A refetch for titles newer than the base.** 14 items (8 TMDB links, 6 IGDB) came back as rows
-  with no blob and no doc, 2 of them in the pool. All refetchable; nothing does it yet. The
-  number grows with every title somebody resolves.
+- **The refetch is built into the restore (2026-12-09).** The export keeps a link's
+  `last_synced` and drops its blob, so a restored link claimed a fresh copy it did not hold. The
+  drill's step 2b sets each link's age to the copy it now holds: 0 with no blob, the base's own
+  time under a base blob. The emitted SQL carries that, and the Worker's jobs then refetch with no
+  restore code of their own: the sweep (pool titles, one a minute), the queue of opened titles and
+  TMDB's oldest-first refresh. On 2026-12-09's export: 8,208 links set to 0, 4,326 set back to the
+  base, 11,026 pool links due to the sweep, **about 8 days** until every pool title has its
+  details again. A title somebody opens is queued at once (300 a day). `freshness.test.ts` proves
+  the sweep rebuilds a bare title's blob and doc. Not rebuilt by it: what other walks add (Wikidata
+  people, IGDB collections), which their own cursors would have to be reset for.
 - **A day of row writes.** Applying the emitted files to a new D1 is about what the seed cost
   (80,000), so on the free plan a restore is a day on which nothing else may write.
 - The export pages by KEY since 2026-10-15 (it was `OFFSET`), so a write between two cron runs
@@ -674,5 +681,3 @@ What it showed a real restore still needs:
   state tables leads with `media_item_id`. And a deleted pool title has to drop `pool_count`.
 - **`franchise_members`**: 10,841 rows, built as `data/d1-seed/90_franchise_members.deferred.sql`
   and not applied. The franchise rail is phase 5.
-- **The refetch step of a restore.** See "Backup and restore" below: titles added after the base
-  come back as rows without content, and nothing refetches them yet. 14 on 2026-10-05.

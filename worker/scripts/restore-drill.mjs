@@ -242,6 +242,33 @@ for (const table of order) {
   if (restored !== unique.length) problems.push(`${table}: restored ${restored}, the export holds ${unique.length}`);
 }
 
+// ── 2b. Each link's age as old as the copy it now holds ──────────────────────
+
+// The refetch step of a restore (2026-12-09). The export keeps a link's
+// `last_synced` and leaves its blob out, so a restored link claims a copy as
+// fresh as the live one while it holds the base's older blob, or none at all.
+// The Worker's own jobs (src/freshness.ts, cron.ts) pick what to fetch again by
+// `last_synced` alone, so they would leave those titles bare for up to 90 days.
+// Set back to the truth, the jobs refetch them with no code of their own:
+//   no blob            0: due at once. The sweep (pool titles, one a minute),
+//                      the queue of opened titles, TMDB's oldest-first refresh.
+//   the base's blob    the base's own sync time, so it is due when that copy is.
+// Done here, before the SQL is emitted, so a real restore carries it.
+// Copies of the Worker's own numbers, for the report: src/catalog/resolve.ts
+// (REFETCH_SOURCES) and src/freshness.ts (SWEEP_AFTER_DAYS, one fetch a run of
+// the every-minute trigger).
+const REFETCH_SOURCES_SQL = ["tmdb", "igdb", "openlibrary", "hardcover", "bgg"].map((s) => `'${s}'`).join(", ");
+const SWEEP_AFTER_DAYS = 90;
+const SWEEP_PER_DAY = 1440;
+const linkKeyMatch ="b.source = media_links.source AND b.source_id = media_links.source_id AND b.media_type = media_links.media_type";
+const aged = {
+  noBlob: db.prepare("UPDATE media_links SET last_synced = 0 WHERE raw_data = '' AND last_synced <> 0").run().changes,
+  baseBlob: db.prepare(
+    `UPDATE media_links SET last_synced = (SELECT b.last_synced FROM base_links b WHERE ${linkKeyMatch})
+      WHERE raw_data <> '' AND EXISTS (SELECT 1 FROM base_links b WHERE ${linkKeyMatch} AND b.last_synced < media_links.last_synced)`,
+  ).run().changes,
+};
+
 // ── 3. Is it whole? ──────────────────────────────────────────────────────────
 
 const integrity = db.pragma("integrity_check", { simple: true });
@@ -259,11 +286,16 @@ const content = {
   poolItemsWithoutDoc: q("SELECT COUNT(*) c FROM media_items mi WHERE browsed = 0 AND NOT EXISTS (SELECT 1 FROM item_doc d WHERE d.media_item_id = mi.id)")[0].c,
   itemsWithoutDoc: q("SELECT COUNT(*) c FROM media_items mi WHERE NOT EXISTS (SELECT 1 FROM item_doc d WHERE d.media_item_id = mi.id)")[0].c,
   linksWithoutBlob: q("SELECT source, COUNT(*) c FROM media_links WHERE raw_data = '' GROUP BY source ORDER BY 2 DESC"),
-  // The Worker refreshed these since the base was cut, so the restore holds the
-  // older blob under the newer sync time. Refetchable, and stale until refetched.
-  blobsOlderThanTheirLink: q(`SELECT l.source, COUNT(*) c FROM media_links l
-                               JOIN base_links b ON b.source = l.source AND b.source_id = l.source_id AND b.media_type = l.media_type
-                              WHERE l.last_synced > b.last_synced GROUP BY l.source ORDER BY 2 DESC`),
+  // 2b's two counts: links set to 0, and links set back to their base blob's age.
+  linksAged: aged,
+  // What the Worker's sweep finds due on the first lap after the restore: pool
+  // links from a refetchable source (resolve.ts, REFETCH_SOURCES) with a copy
+  // older than its 90 days. It takes one a minute.
+  dueToTheSweep: (() => {
+    const c = q(`SELECT COUNT(*) c FROM media_links l JOIN media_items mi ON mi.id = l.media_item_id
+                  WHERE mi.browsed = 0 AND l.source IN (${REFETCH_SOURCES_SQL}) AND l.last_synced < ${Math.floor(Date.now() / 1000) - SWEEP_AFTER_DAYS * 86_400}`)[0].c;
+    return { links: c, days: Math.round((c / SWEEP_PER_DAY) * 10) / 10 };
+  })(),
   userStateOnItemsWithoutDoc: q(`SELECT COUNT(DISTINCT s.media_item_id) c FROM user_item_state s
                                   WHERE NOT EXISTS (SELECT 1 FROM item_doc d WHERE d.media_item_id = s.media_item_id)`)[0].c,
   showsWithWatchedEpisodesAndNoEpisodeList: q(`SELECT COUNT(DISTINCT e.media_item_id) c FROM user_episode_state e

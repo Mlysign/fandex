@@ -174,6 +174,21 @@ describe("the sweep", () => {
     expect(runs).toBeGreaterThan(REFETCH_SOURCES.length);
   });
 
+  it("rebuilds a title a restore brought back bare: no blob, no doc, its age set to 0 (restore-drill.mjs)", async () => {
+    await upsertMediaItem(db, film(1, "2020-01-01"));
+    const id = (await db.prepare("SELECT media_item_id FROM media_links WHERE source = 'tmdb' AND source_id = '1'").first<{ media_item_id: string }>())!.media_item_id;
+    // As the nightly export leaves it, and the restore's step 2b sets its age.
+    await db.prepare("UPDATE media_links SET raw_data = '', last_synced = 0").run();
+    await db.prepare("DELETE FROM item_doc").run();
+
+    providers({ "/3/movie/1?": answer(1, { release_date: "2020-01-01", overview: "Back again." }) });
+    expect(await runSweepStep(env, 1, NOW)).toMatchObject({ refreshed: 1, failed: 0 });
+    const link = await db.prepare("SELECT raw_data, last_synced FROM media_links WHERE source = 'tmdb' AND source_id = '1'").first<{ raw_data: string; last_synced: number }>();
+    expect(link!.raw_data).toContain("Back again.");
+    expect(link!.last_synced).toBeGreaterThanOrEqual(NOW);
+    expect(await db.prepare("SELECT 1 x FROM item_doc WHERE media_item_id = ?").bind(id).first()).not.toBeNull();
+  });
+
   it("leaves a title nobody acted on to the refresh on view", async () => {
     await upsertMediaItem(db, film(1, "2020-01-01"), { browsed: 1 });
     await age("tmdb", "1", daysAgo(200));
