@@ -99,12 +99,36 @@ export interface CardState { rating: number | null; wishlisted: boolean; inLibra
 
 const NOTHING: CardState = { rating: null, wishlisted: false, inLibrary: false };
 
-/** Your state for a set of titles: one query, re-run when your rows change. */
-export function useCardStates(ids: (string | null)[]): (id: string | null) => CardState {
+/**
+ * The catalog id a provider card (`id: null`, keyed `source:type:sourceId`) was
+ * resolved to by an action taken on it in this run of the app. Your row is
+ * written under that id at once, but the card keeps `id: null` until the
+ * catalog sync brings the title to the device, which can take minutes: without
+ * this its bookmark stayed empty after a wishlist add from search (2026-12-11).
+ * A catalog id is the same for everybody, so nothing here is the account's.
+ */
+const resolvedIds = new Map<string, string>();
+
+/** The id a card's state is read under: its own, or the one an action resolved it to. */
+export function cardStateId(item: Pick<CardItem, 'id' | 'key'>): string | null {
+  return item.id ?? resolvedIds.get(item.key) ?? null;
+}
+
+/**
+ * Your state for a set of titles: one query, re-run when your rows change.
+ * Ask it with the card (`stateOf(item)`), not `item.id`: a provider card has
+ * no id until the catalog sync brings it, and its state lives under the id an
+ * action resolved it to.
+ */
+export type CardStateOf = (ref: string | null | Pick<CardItem, 'id' | 'key'>) => CardState;
+
+export function useCardStates(ids: (string | null)[]): CardStateOf {
   const db = useSQLiteContext();
   const auth = useAuth();
   const [states, setStates] = useState<Map<string, CardState>>(new Map());
-  const key = ids.filter(Boolean).join(',');
+  // Read at render: an action fills `resolvedIds` before it bumps rowsRevision,
+  // and that bump is what renders this again.
+  const key = [...ids.filter(Boolean), ...resolvedIds.values()].join(',');
   useEffect(() => {
     let live = true;
     if (auth.status !== 'signedIn' || !key) {
@@ -114,7 +138,10 @@ export function useCardStates(ids: (string | null)[]): (id: string | null) => Ca
     void readStates(db, key.split(',')).then((m) => { if (live) setStates(m); });
     return () => { live = false; };
   }, [db, key, auth.status, auth.rowsRevision]);
-  return useCallback((id) => (id ? states.get(id) ?? NOTHING : NOTHING), [states]);
+  return useCallback((ref) => {
+    const id = ref == null || typeof ref === 'string' ? ref : cardStateId(ref);
+    return id ? states.get(id) ?? NOTHING : NOTHING;
+  }, [states]);
 }
 
 async function readStates(db: SQLiteDatabase, ids: string[]): Promise<Map<string, CardState>> {
@@ -145,15 +172,17 @@ async function readStates(db: SQLiteDatabase, ids: string[]): Promise<Map<string
 
 /** The target a write needs: the title's id and the provider ids it is known by. */
 async function targetFor(db: SQLiteDatabase, item: CardItem): Promise<ActionTarget> {
-  if (item.id) {
-    const row = await db.getFirstAsync<{ vector: string }>('SELECT vector FROM catalog WHERE id = ?', [item.id]);
+  // A provider card acted on before is not resolved a second time (a second tap undoes the first).
+  const known = cardStateId(item);
+  if (known) {
+    const row = await db.getFirstAsync<{ vector: string }>('SELECT vector FROM catalog WHERE id = ?', [known]);
     if (row) {
       const sources = (JSON.parse(row.vector) as { sources?: ActionTarget['sources'] }).sources ?? [];
-      return { id: item.id, type: item.type, sources };
+      return { id: known, type: item.type, sources };
     }
   }
   // Not on the device: a title nobody had acted on. The Worker finds or fetches it.
-  const id = item.id ?? (await api.resolve(item.source as string, item.type, item.sourceId as string)).id;
+  const id = known ?? (await api.resolve(item.source as string, item.type, item.sourceId as string)).id;
   const detail = await api.item(id);
   return { id: detail.id, type: detail.type, sources: detail.vector.sources };
 }
@@ -186,7 +215,10 @@ export function useCardActions(onError: (message: string) => void) {
     }
     setBusy(item.key);
     targetFor(db, item)
-      .then(write)
+      .then((target) => {
+        if (!item.id) resolvedIds.set(item.key, target.id);
+        return write(target);
+      })
       .then(() => {
         auth.rowsChanged();
         // A title that was not in the pool is now: the next catalog check brings it to the device.

@@ -27,7 +27,7 @@ import { api } from '~/lib/api';
 import { useAuth } from '~/lib/AuthProvider';
 import { usePageTitle } from '~/lib/pageTitle';
 import { useOutsideClose } from '~/lib/useOutsideClose';
-import { cardFromCatalog, cardHref, premiereCard, type CardItem, type CardState } from '~/lib/cards';
+import { cardFromCatalog, cardHref, premiereCard, type CardItem, type CardState, type CardStateOf } from '~/lib/cards';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { currentMonth, monthLabel, shiftMonth, todayIso } from '~/lib/dates';
 import { catalogHas, type CatalogRow } from '~/lib/db';
@@ -129,7 +129,7 @@ function ItemMeta({ item, state }: { item: CardItem; state: CardState }) {
 }
 
 function Cell({ day, date, items, stateOf, today, selected, desktop, onOpen }: {
-  day: number; date: string; items: CardItem[]; stateOf: (id: string | null) => CardState;
+  day: number; date: string; items: CardItem[]; stateOf: CardStateOf;
   today: boolean; selected: boolean; desktop: boolean; onOpen: (date: string) => void;
 }) {
   // On a phone a busy day is its first title's poster and "+N": a seventh of a
@@ -173,14 +173,14 @@ function Cell({ day, date, items, stateOf, today, selected, desktop, onOpen }: {
         {lead ? (
           <View style={{ flex: 1, justifyContent: 'flex-end', gap: 2 }}>
             <Text numberOfLines={2} style={[styles.cellTitle, desktop && { fontSize: 13, lineHeight: 16 }]}>{lead.title}</Text>
-            <ItemMeta item={lead} state={stateOf(lead.id)} />
+            <ItemMeta item={lead} state={stateOf(lead)} />
             {items.length > 1 ? <Text style={styles.cellRowText}>+{items.length - 1}</Text> : null}
           </View>
         ) : items.length ? (
           <View style={{ flex: 1, gap: 2, overflow: 'hidden', marginTop: 2 }}>
             {items.slice(0, visible).map((it) => (
               <View key={it.key} style={styles.cellRow}>
-                <ItemMeta item={it} state={stateOf(it.id)} />
+                <ItemMeta item={it} state={stateOf(it)} />
                 <Text numberOfLines={1} style={styles.cellRowText}>{it.title}</Text>
               </View>
             ))}
@@ -454,7 +454,7 @@ export default function CalendarScreen() {
                             {railItems.map((item) => (
                               <PosterCard
                                 key={item.key} item={item} style={{ width: 150 }}
-                                state={kit.stateOf(item.id)} match={(item.id ? kit.scores.get(item.id) : null) ?? null} actions={kit.actions}
+                                state={kit.stateOf(item)} match={(item.id ? kit.scores.get(item.id) : null) ?? null} actions={kit.actions}
                               />
                             ))}
                           </Rail>
@@ -542,7 +542,7 @@ function Agenda({ items, kit }: { items: CardItem[]; kit: ReturnType<typeof useC
                     <Text style={[type.meta, { marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5, color: tint }]}>{item.role ? `${item.type} · ${item.role}` : item.type}</Text>
                   </View>
                 </Pressable>
-                <ActionBar item={item} state={kit.stateOf(item.id)} actions={kit.actions} compact />
+                <ActionBar item={item} state={kit.stateOf(item)} actions={kit.actions} compact />
               </View>
             );
           })}

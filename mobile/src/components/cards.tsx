@@ -242,7 +242,7 @@ export function CardRail({ title, items, forYou, seeAllHref, recommended, note }
         <FlipCell key={item.key} id={item.key} index={i} flip={flip} place={railPlace}>
           <PosterCard
             item={item} style={{ width: RAIL_CARD_W }} recommended={recommended}
-            state={kit.stateOf(item.id)} match={(item.id ? kit.scores.get(item.id) : null) ?? item.match ?? null} actions={kit.actions}
+            state={kit.stateOf(item)} match={(item.id ? kit.scores.get(item.id) : null) ?? item.match ?? null} actions={kit.actions}
           />
         </FlipCell>
       ))}
@@ -362,7 +362,7 @@ export function PosterGrid({ items, sections, header, footer, empty, onEndReache
             <FlipCell key={item.key} id={item.key} index={index.get(item.key) ?? 0} flip={flip} place={place} style={styles.gridCell}>
               <PosterCard
                 item={item}
-                state={kit.stateOf(item.id)} match={(item.id ? kit.scores.get(item.id) : null) ?? item.match ?? null} actions={kit.actions}
+                state={kit.stateOf(item)} match={(item.id ? kit.scores.get(item.id) : null) ?? item.match ?? null} actions={kit.actions}
               />
             </FlipCell>
           ))}
