@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- The Up next widget, redrawn from mobile/modules/up-next-widget (layouts, shapes, WidgetText sizes) with five
+     well-known shows, so the GIF shows nobody's library. 1 CSS px = 1 dp, zoomed by 2.
+     Render, from docs/release-plan:
+       node assets-src/video/render-video.mjs assets-src/video/widget.html 794 624 assets/video/fandex-widget.mp4
+     Posters are in footage/posters (not in git). -->
+<html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Space Mono";src:url("../../fonts/mono.ttf")}
+@font-face{font-family:"DM Serif Display";src:url("../../fonts/serif.ttf")}
+html,body{margin:0;background:#2a2622;overflow:hidden}
+#stage{zoom:2;width:397px;height:312px;position:relative}
+#widget{position:absolute;left:12px;top:12px;width:373px;height:288px;box-sizing:border-box;background:#100E0C;border-radius:20px;padding:8px 10px 10px}
+#heading{font:10px "Space Mono";color:#9A8F80;padding:0 0 6px 4px;line-height:14px}
+#list{position:relative;height:250px;overflow:hidden}
+.row{position:absolute;left:0;right:0;height:68px;box-sizing:border-box;background:#181512;border:1px solid rgba(237,231,220,.09);border-radius:12px;overflow:hidden;display:flex}
+.row img{width:48px;height:100%;object-fit:cover;background:#0B0A08}
+.txt{flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 8px 0 12px;min-width:0}
+.top{display:flex;align-items:center}
+.chip{font:12px "Space Mono";color:#C8A24B;background:rgba(200,162,75,.14);border-radius:6px;padding:3px 6px;line-height:15px;white-space:nowrap}
+.title{font:15px "DM Serif Display";color:#EDE7DC;margin-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep{font:10px "Space Mono";color:#9A8F80;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tick{width:48px;display:flex;align-items:center;justify-content:center;position:relative}
+.box{width:28px;height:28px;box-sizing:border-box;border:1px solid rgba(237,231,220,.14);border-radius:7px}
+.done{position:absolute;width:28px;height:28px;border-radius:7px;background:#C8A24B;display:flex;align-items:center;justify-content:center}
+#ring{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:2px solid rgba(237,231,220,.9);background:rgba(237,231,220,.18);opacity:0;pointer-events:none}
+</style></head><body><div id="stage"><div id="widget"><div id="heading">UP NEXT</div><div id="list"></div></div><div id="ring"></div></div>
+<script>
+window.TOTAL = 7.4; window.FPS = 30;
+const P = 'footage/posters/';
+const shows = [
+  { k: 'bb', title: 'Breaking Bad', img: 'bb.jpg', code: 'S.03 E.07', ep: 'One Minute' },
+  { k: 'st', title: 'Stranger Things', img: 'st.jpg', code: 'S.04 E.04', ep: 'Chapter Four: Dear Billy' },
+  { k: 'tlou', title: 'The Last of Us', img: 'tlou.jpg', code: 'S.01 E.03', ep: 'Long, Long Time' },
+  { k: 'got', title: 'Game of Thrones', img: 'got.jpg', code: 'S.03 E.09', ep: 'The Rains of Castamere' },
+  { k: 'sev', title: 'Severance', img: 'sev.jpg', code: 'S.02 E.09', ep: 'The After Hours' },
+];
+const list = document.getElementById('list'), ring = document.getElementById('ring');
+const els = {};
+for (const s of shows) {
+  const r = document.createElement('div'); r.className = 'row';
+  r.innerHTML = `<img src="${P}${s.img}"><div class="txt"><div class="top"><span class="chip">${s.code}</span><span class="title">${s.title}</span></div><div class="ep">${s.ep}</div></div><div class="tick"><div class="box"></div><div class="done"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" stroke="#100E0C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></div></div>`;
+  list.appendChild(r); els[s.k] = r;
+}
+const STEP = 76, MAXSCROLL = 5 * 68 + 4 * 8 - 250;
+const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+const seg = (t, a, b) => ease((t - a) / (b - a));
+const lerp = (a, b, x) => a + (b - a) * x;
+// The beats: scroll down, tick Severance, it goes to the top with its next episode, tick again, it leaves.
+const T = { scroll: [0.9, 1.9], tap1: 2.5, move: [3.2, 4.1], tap2: 4.9, leave: [5.6, 6.3] };
+window.setTime = async (t) => {
+  // Leaving: the row fades first, then the others close the gap.
+  const mv = seg(t, ...T.move), fade = seg(t, T.leave[0], T.leave[0] + 0.3), lv = seg(t, T.leave[0] + 0.25, T.leave[1]);
+  const scroll = t < T.move[0] ? MAXSCROLL * seg(t, ...T.scroll) : MAXSCROLL * (1 - mv);
+  shows.forEach((s, i) => {
+    const before = i, after = s.k === 'sev' ? 0 : i + 1, gone = s.k === 'sev' ? 0 : i;
+    const slot = lerp(lerp(before, after, mv), gone, lv);
+    const el = els[s.k];
+    el.style.top = (slot * STEP - scroll) + 'px';
+    el.style.zIndex = s.k === 'sev' ? 2 : 1;
+    if (s.k === 'sev') {
+      const second = mv > 0.5;
+      el.querySelector('.chip').textContent = second ? 'S.02 E.10' : 'S.02 E.09';
+      el.querySelector('.ep').textContent = second ? 'Cold Harbor' : 'The After Hours';
+      const ticked = (t >= T.tap1 + 0.12 && !second) || t >= T.tap2 + 0.12;
+      el.querySelector('.done').style.display = ticked ? 'flex' : 'none';
+      el.style.opacity = 1 - fade;
+      el.style.transform = `scale(${1 - 0.04 * fade})`;
+    } else el.querySelector('.done').style.display = 'none';
+  });
+  // The tap: a ring on the box that is being ticked.
+  const tap = [T.tap1, T.tap2].find((x) => t >= x - 0.1 && t < x + 0.4);
+  if (tap != null) {
+    const b = els.sev.querySelector('.box').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect();
+    const x = (t - tap + 0.1) / 0.5;
+    ring.style.left = ((b.left + b.width / 2 - s.left) / 2) + 'px'; ring.style.top = ((b.top + b.height / 2 - s.top) / 2) + 'px';
+    ring.style.opacity = x < 0.3 ? x / 0.3 : 1 - (x - 0.3) / 0.7;
+    ring.style.transform = `scale(${0.7 + 0.5 * x})`;
+  } else ring.style.opacity = 0;
+  return 1;
+};
+setTime(0);
+</script></body></html>
