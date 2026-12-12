@@ -7,6 +7,7 @@
 import { tagKey } from '@/lib/facets';
 import { CATEGORIES, groupTagsByCategory, type TagDisplayGroup } from '@/lib/tags';
 import type { Taxonomy } from '~/lib/fandexScore';
+import { tagTitle } from '~/lib/tagLabel';
 
 export type { TagDisplayGroup };
 
@@ -14,7 +15,7 @@ export function tagGroups(tags: string[], keywords: string[], taxonomy: Taxonomy
   const items = [...tags, ...keywords].map((t) => {
     const raw = tagKey(t);
     const key = taxonomy?.tagAliases.get(raw) ?? raw;
-    return { key, label: taxonomy?.labels.get(`tag|${key}`) ?? t };
+    return { key, label: taxonomy?.labels.get(`tag|${key}`) ?? tagTitle(t) };
   });
   // Without a taxonomy (first launch, offline) the built-in rules still sort
   // every tag into a category; only the hand-made overrides are missing.

@@ -50,7 +50,7 @@ describe('the Fandex Score on the device', () => {
     expect(left.reasons.map((r) => [r.label, r.contribution, r.n])).toEqual(without.reasons.map((r) => [r.label, r.contribution, r.n]));
     // A facet only that title carried says nothing about it.
     const solo = computeFandexScore([tag('noir'), tag('heist')], 'z', buildProfile([...lib, rated('z', 10, [tag('heist')])], tax), tax)!;
-    expect(solo.reasons.map((r) => r.label)).toEqual(['noir']);
+    expect(solo.reasons.map((r) => r.label)).toEqual(['Noir']);
   });
 
   it('never passes 100 or 0, and leaves an ordinary score as it was', () => {
@@ -82,8 +82,8 @@ describe('the Fandex Score on the device', () => {
     const tax = prepareTaxonomy(json({ scoring: { version: 1, config: { topTagsPositive: 1 } } }));
     const lib = [rated('a', 10, [tag('noir'), tag('heist')]), rated('b', 10, [tag('noir')]), rated('c', 2, [tag('musical')])];
     const fx = computeFandexScore([tag('noir'), tag('heist')], 'x', buildProfile(lib, tax), tax)!;
-    expect(fx.reasons.filter((r) => !r.capped).map((r) => r.label)).toEqual(['noir']);
-    expect(fx.reasons.find((r) => r.label === 'heist')).toMatchObject({ capped: true, contribution: 0 });
+    expect(fx.reasons.filter((r) => !r.capped).map((r) => r.label)).toEqual(['Noir']);
+    expect(fx.reasons.find((r) => r.label === 'Heist')).toMatchObject({ capped: true, contribution: 0 });
   });
 
   it('learns and scores a bundled tag under one key', () => {
@@ -145,7 +145,7 @@ describe('the pull axis (one model against the baseline, 2026-10-26)', () => {
     const fx = computeFandexScore([tag('anime'), tag('firefighter')], 'x', profile, tax, 'movie')!;
     expect(fx.pull!.points).toBeGreaterThan(0);
     // Firefighter is on four of your films, twice what the baseline expects, but every one is anime: no row, no points.
-    expect(pullRows(fx).map((r) => r.label)).toEqual(['anime']);
+    expect(pullRows(fx).map((r) => r.label)).toEqual(['Anime']);
     expect(pullRows(fx)[0]).toMatchObject({ titles: 20, media: ['movie'] });
     // Twenty of your forty films against two expected (10 in 200 of 40).
     expect(pullRows(fx)[0].times).toBeGreaterThan(5);

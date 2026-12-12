@@ -43,6 +43,7 @@ import { catalogHas, type CatalogRow } from '~/lib/db';
 import { useOfferedTypes } from '~/lib/features';
 import { authorSeriesRails, seriesOfFacet, splitSeries, type SeriesKey } from '~/lib/franchiseSeries';
 import { tagPageKeys } from '~/lib/tagBundles';
+import { tagTitle } from '~/lib/tagLabel';
 import { usePageTitle } from '~/lib/pageTitle';
 import { dropFacetPrerender } from '~/lib/prerender';
 import { byPopularity, byRating } from '~/lib/sortCards';
@@ -298,7 +299,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
         if (kind === 'franchise') seriesKeys.set(r.id, hit.flatMap(seriesOfFacet));
       }
       if (kind === 'franchise') label = taxonomy?.labels.get(`ip|${key}`) ?? (label ? ipDisplayLabel(label) : '');
-      if (kind === 'tag') label = taxonomy?.labels.get(`tag|${key}`) ?? label;
+      if (kind === 'tag') label = taxonomy?.labels.get(`tag|${key}`) ?? tagTitle(label);
       if (live) setFound({ label, category, roles: [...roles.entries()].sort((a, b) => b[1] - a[1]).map(([r]) => r), cards, seriesKeys });
     })();
     return () => { live = false; };

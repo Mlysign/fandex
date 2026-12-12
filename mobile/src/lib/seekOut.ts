@@ -136,7 +136,7 @@ export function pickRatios(
  * without reading a single title. Raise the version with any change to what
  * `seekFacets` or `pickRatios` list, or what a row of either holds.
  */
-export const SEEK_LIST_VERSION = 2;
+export const SEEK_LIST_VERSION = 3; // 3: a tag's name is in title case (lib/tagLabel.ts, 0.3.86)
 export interface SeekList { v: number; facets: SeekFacet[]; ratios: PickRatio[]; picks: number; baseline: number }
 
 const KINDS = new Set(['tag', 'person', 'company', 'ip']);

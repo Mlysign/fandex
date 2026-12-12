@@ -30,6 +30,7 @@
 
 import { DEFAULT_SCORING_CONFIG, type ScoringConfigValues } from '@/lib/scoringDefaults';
 import { fitPullModelSteps, timesAverage, type PullModel, type PullPick, type PullTitle, type StoredPullFit } from './pullModel';
+import { tagTitle } from './tagLabel';
 import { drain, type Steps } from './timeSlice';
 
 export interface ScoreFacet {
@@ -101,13 +102,13 @@ export const facetId = (f: { kind: string; role?: string; key: string }) => `${f
 
 /** tagAlias.ts → applyTagAliases: bundled spellings become one tag, counted once. */
 function applyTagAliases(facets: ScoreFacet[], tax: Taxonomy): ScoreFacet[] {
-  if (tax.tagAliases.size === 0 && tax.labels.size === 0) return facets;
   const out: ScoreFacet[] = [];
   const at = new Map<string, number>();
   for (const f of facets) {
     if (f.kind !== 'tag') { out.push(f); continue; }
     const canonical = tax.tagAliases.get(f.key) ?? f.key;
-    const label = tax.labels.get(`tag|${canonical}`) ?? f.label;
+    // A name chosen by hand wins; a provider's spelling is shown in title case (lib/tagLabel.ts).
+    const label = tax.labels.get(`tag|${canonical}`) ?? tagTitle(f.label);
     const remapped = canonical === f.key && label === f.label ? f : { ...f, key: canonical, label };
     const id = facetId(remapped);
     const i = at.get(id);
@@ -115,7 +116,7 @@ function applyTagAliases(facets: ScoreFacet[], tax: Taxonomy): ScoreFacet[] {
       at.set(id, out.length);
       out.push(remapped);
     } else if (f.key === canonical && !tax.labels.has(`tag|${canonical}`)) {
-      out[i] = { ...out[i], label: f.label };
+      out[i] = { ...out[i], label: tagTitle(f.label) };
     }
   }
   return out;

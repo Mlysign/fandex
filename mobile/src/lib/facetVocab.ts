@@ -8,6 +8,7 @@
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { searchKey } from '@/lib/normalize';
+import { tagTitle } from '~/lib/tagLabel';
 
 export interface VocabEntry { kind: 'person' | 'tag'; key: string; label: string; count: number; norm: string }
 
@@ -27,7 +28,7 @@ async function build(db: SQLiteDatabase): Promise<VocabEntry[]> {
       seen.add(id);
       const cur = byKey.get(id);
       if (cur) cur.count++;
-      else byKey.set(id, { kind: f.kind, key: f.key, label: f.label || f.key, count: 1, norm: searchKey(f.label || f.key) });
+      else byKey.set(id, { kind: f.kind, key: f.key, label: f.kind === 'tag' ? tagTitle(f.label || f.key) : f.label || f.key, count: 1, norm: searchKey(f.label || f.key) });
     }
     // Hand the thread back now and then: this runs while somebody types.
     if (i % 500 === 499) await new Promise<void>((r) => setTimeout(r, 0));

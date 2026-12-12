@@ -57,8 +57,10 @@ describe('Insights folds a bundled spelling into its tag (0.3.37)', () => {
     expect(foldTag(tag('science fiction'), named)).toMatchObject({ key: 'science fiction', label: 'Sci-Fi' });
   });
   it('leaves an unbundled tag, a person and a missing taxonomy alone', () => {
-    const plain = tag('drama');
+    const plain = tag('drama', 'Drama');
     expect(foldTag(plain, tax)).toBe(plain);
+    // A provider's lower-case spelling is shown in title case, under its own key (0.3.86).
+    expect(foldTag(tag('near future'), tax)).toMatchObject({ key: 'near future', label: 'Near Future' });
     const person = { kind: 'person', key: 'action & adventure', label: 'x' };
     expect(foldTag(person, tax)).toBe(person);
     expect(foldTag(tag('action & adventure'), null).key).toBe('action & adventure');

@@ -6,6 +6,7 @@
 
 import type { Taxonomy } from '~/lib/fandexScore';
 import { spokenKey } from '~/lib/facetImpact';
+import { tagTitle } from '~/lib/tagLabel';
 
 /**
  * The tag a page address stands for, and every stored spelling it gathers.
@@ -25,8 +26,8 @@ interface TagLike { kind: string; key: string; label: string }
 
 /** A stored tag facet under its canonical key and name: the chosen name, else its own label. Other kinds pass through. */
 export function foldTag<F extends TagLike>(f: F, tax: Taxonomy | null): F {
-  if (f.kind !== 'tag' || !tax) return f;
-  const canonical = tax.tagAliases.get(f.key) ?? f.key;
-  const named = tax.labels.get(`tag|${canonical}`);
-  return canonical === f.key && !named ? f : { ...f, key: canonical, label: named ?? f.label };
+  if (f.kind !== 'tag') return f;
+  const canonical = tax?.tagAliases.get(f.key) ?? f.key;
+  const label = tax?.labels.get(`tag|${canonical}`) ?? tagTitle(f.label);
+  return canonical === f.key && label === f.label ? f : { ...f, key: canonical, label };
 }
