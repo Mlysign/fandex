@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- A short vertical clip for message 1, taste that travels: a film and a game you rated, what you like in them,
+     and the book that shares it. A drawing, in the app's fonts and colours, with the trailer's example: the titles
+     and the facets they share are real (the catalog's own), the ratings and points are an example, nobody's account.
+     One thing moves at a time. Render, from docs/release-plan:
+       node assets-src/video/render-video.mjs assets-src/video/clip-taste.html 1080 1920 assets/video/clip-taste-silent.mp4
+     Posters are in footage/posters (not in git). -->
+<html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Space Mono";src:url("../../fonts/mono.ttf")}
+@font-face{font-family:"DM Serif Display";src:url("../../fonts/serif.ttf")}
+@font-face{font-family:"Sans";src:url("../../fonts/sans.ttf")}
+@font-face{font-family:"Sans";font-weight:600;src:url("../../fonts/sans-600.ttf")}
+html,body{margin:0;background:#0d0b09;overflow:hidden}
+.v{position:relative;width:1080px;height:1920px;overflow:hidden;background:linear-gradient(180deg,#1b1714,#0d0b09);font-family:"Sans";color:#EDE7DC}
+.v *{position:absolute;box-sizing:border-box}
+.brand{display:flex;align-items:center;gap:14px;font:400 58px/1 "DM Serif Display";left:0;width:1080px;justify-content:center;transform-origin:50% 50%}
+.brand *{position:static}.brand svg{width:52px;height:52px}
+.line{left:90px;width:900px;top:170px;text-align:center;font:400 68px/1.12 "DM Serif Display"}
+.line span{position:static;display:inline}
+.eyebrow{font:400 24px/1 "Space Mono";letter-spacing:.13em;text-transform:uppercase;color:#9A8F80;white-space:nowrap;left:0;width:1080px;text-align:center}
+.gold{color:#C8A24B}
+.card{border-radius:26px;background:#181512;border:2px solid rgba(237,231,220,.1);overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.55)}
+.ps{left:0;top:0;width:100%;background-size:cover;background-position:center}
+.tc{left:16px;top:16px;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border-radius:99px;background:rgba(16,14,12,.82);font:400 18px/1 "Space Mono";letter-spacing:.1em;text-transform:uppercase}
+.tc *{position:static}.tc svg{width:22px;height:22px;stroke-width:2}
+svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.rate{left:16px;right:16px;bottom:16px;height:64px;border-radius:16px;border:2px solid rgba(237,231,220,.14);display:flex;align-items:center;justify-content:center;gap:10px;font:600 26px/1 "Sans"}
+.rate *{position:static}.rate svg{width:26px;height:26px;stroke:#EDE7DC;stroke-width:2}
+.rate.on{border-color:#C8A24B;color:#C8A24B;background:rgba(200,162,75,.12)}.rate.on svg{stroke:#C8A24B;fill:#C8A24B}
+.chip{padding:16px 30px;border-radius:99px;font:400 40px/1 "Sans";white-space:nowrap;transform-origin:50% 50%}
+.k-genre{color:#C8A24B;background:#2b2418}.k-person{color:#D4A0A7;background:#2d2222}
+.title{font:400 54px/1.08 "DM Serif Display"}
+.meta{font:400 24px/1.4 "Space Mono";color:#9A8F80;white-space:nowrap}
+.plus{font:600 46px/1 "Sans";color:#5FE39A;white-space:nowrap}
+.end{left:0;top:0;width:1080px;height:1920px}
+.slogan{left:0;width:1080px;top:1010px;text-align:center;font:400 64px/1 "DM Serif Display"}
+.url{left:0;width:1080px;top:1120px;text-align:center;font:400 30px/1 "Space Mono";color:#C8A24B;letter-spacing:.06em}
+</style></head><body><div class="v" id="v">
+  <div class="brand" id="brand"><svg viewBox="0 0 26 26"><rect x="0" y="5" width="18" height="20" rx="4" fill="#a78bfa" transform="rotate(-9 9 15)"/><rect x="7" y="2" width="18" height="20" rx="4" fill="#C8A24B" stroke="#1a1612" stroke-width="1"/></svg><b style="font-weight:400">Fandex</b></div>
+  <div id="main" style="left:0;top:0;width:1080px;height:1920px">
+    <div class="line" id="line"><span id="l1">Rate your films and games.</span><br><span id="l2" class="gold">Find your next book.</span></div>
+    <div class="eyebrow" id="eb1" style="top:1004px">What you like in them</div>
+    <div class="eyebrow gold" id="eb2" style="top:1290px">A book for you</div>
+    <div class="title" id="btitle" style="left:470px;top:1372px;width:540px">A Game of Thrones</div>
+    <div class="meta" id="bmeta" style="left:470px;top:1500px">George R. R. Martin · 1996</div>
+    <div id="seal" style="left:470px;top:1570px;width:210px;height:210px"></div>
+    <div class="meta" id="usual" style="left:710px;top:1640px">your usual<br>for books 64</div>
+  </div>
+  <div class="end" id="end"><div class="slogan">Know what's next.</div><div class="url">fandex.org</div></div>
+</div>
+<script>
+const FPS = 30, TOTAL = 19;
+window.FPS = FPS; window.TOTAL = TOTAL;
+const $ = (id) => document.getElementById(id), main = $('main');
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const io = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const out3 = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const back = (x) => { x = clamp(x); return 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2); };
+const at = (t, a, d = 0.5) => (t - a) / d;
+const MEDIA = { game: '#4ade80', movie: '#f59e0b', book: '#38bdf8' };
+const PATH = {
+  movie: '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="m6.18 5.276 3.1 3.899"/><path d="m12.296 3.464 3.02 3.956"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  game: '<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>',
+  book: '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>',
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26"/>',
+};
+const icon = (n, stroke) => `<svg viewBox="0 0 24 24"${stroke ? ` style="stroke:${stroke}"` : ''}>${PATH[n]}</svg>`;
+// The seal (RecSeal.tsx): a beaded ring for a high score, a plain one for a usual score.
+const HIGH = '#5FE39A', USUAL = '#CFC9BE';
+const sealSvg = (n, high) => `<svg viewBox="0 0 40 40" style="position:static;width:100%;height:100%;color:${high ? HIGH : USUAL}"><circle cx="20" cy="20" r="20" fill="#100E0C"/>`
+  + (high ? '<circle cx="20" cy="20" r="17.1" stroke="currentColor" stroke-width="4" stroke-dasharray="0.01 5.969"/><circle cx="20" cy="20" r="16.5" fill="#0B0A08" stroke="currentColor" stroke-width="1.6"/>'
+    : '<circle cx="20" cy="20" r="17.1" fill="#0B0A08" stroke="currentColor" stroke-width="1.4" opacity=".6"/>')
+  + `<text x="20" y="27.35" text-anchor="middle" font-family="DM Serif Display" font-size="21" fill="currentColor" stroke="none">${n}</text></svg>`;
+function card({ p, type, x, y, w, h, rate }) {
+  const c = document.createElement('div'); c.className = 'card'; c.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  c.innerHTML = `<div class="ps" style="height:${rate ? h - 96 : h}px;background-image:url(footage/posters/${p}.jpg)"></div><div class="tc">${icon(type, MEDIA[type])}<span>${type}</span></div>`
+    + (rate ? `<div class="rate">${icon('star')}<span>Rate</span></div>` : '');
+  main.appendChild(c); return c;
+}
+// The beats. Every one starts after the one before it has finished.
+const T = { film: 1.5, rateFilm: 2.2, game: 2.9, rateGame: 3.6, like: 4.5, chips: [4.9, 5.6, 6.3, 7.0], book: 8.1, seal: 8.9, land: [9.8, 10.7, 11.6, 12.5], fade: 14.7, end: 15.2 };
+const CW = 370, CH = 555 + 96;
+const film = card({ p: 'lotr', type: 'movie', x: 140, y: 372, w: CW, h: 600, rate: 9 });
+const game = card({ p: 'elden', type: 'game', x: 570, y: 372, w: CW, h: 600, rate: 10 });
+const book = card({ p: 'got', type: 'book', x: 110, y: 1350, w: 310, h: 465 });
+const SRC = { film: [325, 640], game: [755, 640] }, SEAL = [575, 1675];
+// label, kind, which card it comes out of, where it rests, the points it gives the book.
+const CHIPS = [['Fantasy', 'genre', 'film', 233, 1056, 6], ['Epic', 'genre', 'film', 447, 1056, 5], ['George R. R. Martin', 'person', 'game', 335, 1152, 4], ['Adventure', 'genre', 'game', 611, 1056, 3]].map(([label, kind, from, x, y, pts], i) => {
+  const e = document.createElement('div'); e.className = `chip k-${kind}`; e.textContent = label; e.style.left = x + 'px'; e.style.top = y + 'px'; main.appendChild(e);
+  const plus = document.createElement('div'); plus.className = 'plus'; plus.textContent = '+' + pts; plus.style.left = '700px'; plus.style.top = '1590px'; main.appendChild(plus);
+  return { e, plus, x, y, src: SRC[from], pts, out: T.chips[i], land: T.land[i] };
+});
+// Where the film stops being a library and the sounds belong (add-sound.mjs): a tick per rating and per chip.
+window.SOUNDS = [{ t: T.rateFilm, kind: 'tap' }, { t: T.rateGame, kind: 'tap' }, ...CHIPS.map((c, i) => ({ t: c.out, kind: 'pop', n: i })), { t: T.book, kind: 'in' }, ...CHIPS.map((c, i) => ({ t: c.land + 0.5, kind: 'pop', n: i })), { t: T.fade, kind: 'out' }];
+const READY = Promise.all(['lotr', 'elden', 'got'].map((p) => new Promise((ok) => { const im = new Image(); im.onload = im.onerror = ok; im.src = `footage/posters/${p}.jpg`; })));
+const rise = (e, x) => { e.style.opacity = clamp(x * 1.6); e.style.transform = `translateY(${(1 - out3(x)) * 60}px)`; };
+let sealKey = '';
+window.setTime = async (t) => {
+  await READY; await document.fonts.ready;
+  const end = io(at(t, T.end, 0.6)), gone = io(at(t, T.fade, 0.5));
+  // The brand: small at the top through the clip, big in the middle on the last card.
+  const br = $('brand');
+  br.style.top = (70 + (830 - 70) * end) + 'px'; br.style.transform = `scale(${1 + 1.6 * end})`; br.style.opacity = clamp(at(t, 0.1, 0.5));
+  main.style.opacity = 1 - gone;
+  $('end').style.opacity = io(at(t, T.end + 0.5, 0.6));
+  $('l1').style.opacity = clamp(at(t, 0.3, 0.5)); $('l2').style.opacity = clamp(at(t, 0.9, 0.5));
+  rise(film, at(t, T.film)); rise(game, at(t, T.game));
+  for (const [c, when, n] of [[film, T.rateFilm, 9], [game, T.rateGame, 10]]) {
+    const r = c.querySelector('.rate'), on = t >= when;
+    r.className = on ? 'rate on' : 'rate'; r.lastChild.textContent = on ? n : 'Rate';
+    r.style.transform = `scale(${on ? 1 + 0.12 * Math.sin(Math.PI * clamp(at(t, when, 0.35))) : 1})`;
+  }
+  $('eb1').style.opacity = clamp(at(t, T.like, 0.4));
+  let score = 64;
+  for (const c of CHIPS) {
+    const o = io(at(t, c.out, 0.6)), l = io(at(t, c.land, 0.6)), w = c.e.offsetWidth, hh = c.e.offsetHeight;
+    // Out of its card to its place, later from its place into the seal.
+    const cx = c.x + w / 2, cy = c.y + hh / 2;
+    const px = c.src[0] + (cx - c.src[0]) * o + (SEAL[0] - cx) * l, py = c.src[1] + (cy - c.src[1]) * o + (SEAL[1] - cy) * l;
+    c.e.style.transform = `translate(${px - cx}px,${py - cy}px) scale(${(0.4 + 0.6 * o) * (1 - 0.75 * l)})`;
+    c.e.style.opacity = clamp(at(t, c.out, 0.2)) * (1 - clamp(at(t, c.land + 0.45, 0.15)));
+    const p = at(t, c.land + 0.5, 0.8);
+    c.plus.style.opacity = p > 0 && p < 1 ? Math.sin(Math.PI * clamp(p)) : 0; c.plus.style.transform = `translateY(${-50 * out3(p)}px)`;
+    if (t >= c.land + 0.5) score += c.pts;
+  }
+  $('eb2').style.opacity = clamp(at(t, T.book, 0.4));
+  rise(book, at(t, T.book));
+  $('btitle').style.opacity = $('bmeta').style.opacity = clamp(at(t, T.book + 0.3, 0.5));
+  const key = score + (score >= 75 ? 'h' : 'u');
+  if (key !== sealKey) { $('seal').innerHTML = sealSvg(score, score >= 75); sealKey = key; }
+  const bump = Math.max(0, ...CHIPS.map((c) => Math.sin(Math.PI * clamp(at(t, c.land + 0.5, 0.35)))));
+  $('seal').style.opacity = clamp(at(t, T.seal, 0.25)); $('seal').style.transform = `scale(${back(at(t, T.seal, 0.5)) * (1 + 0.1 * bump)})`;
+  $('usual').style.opacity = clamp(at(t, T.seal + 0.3, 0.4));
+  return 1;
+};
+setTime(0);
+</script></div></body></html>
