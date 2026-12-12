@@ -46,7 +46,7 @@ Legend: **yes** at parity · **partial** exists, differs as noted · **no** not 
 | Insights | **yes** (2026-10-15) | The three rating sections have the site's search, minimum count, Highest or Lowest, and a panel per live tag category or role. The panels sit on one sideways rail since 2026-11-07, not the site's two-column grid (Nils: it took too much space), and a row's average is adjusted for medium as the score's is, not the site's plain mean (0.3.46). Not carried: the admin's hover category editor on a tag row (that lives on `/dev/taxonomy`). |
 | Admin pages (`/dev`) | **yes** | Users, Scoring and Traffic are built, Review included since 2026-10-11. See "The admin pages" below. |
 | Import | **yes** (2026-10-15) | Letterboxd and IMDb, read on the device (`lib/listImport.ts` over the site's own `parseText.ts` and `matchCore.ts`). Seen end to end on the local stack with a test account. Two differences from the site, on purpose: an import never overwrites a rating the account already has, and with Trakt signed in on the device the new ratings and watchlist go to Trakt too. Choosing a file on Android needs the next APK. |
-| Sign-in | partial | Trakt; Google in a browser; Discord built on both and switched off until its return addresses are listed (app.md, "Discord sign-in"). Not built: Google on the phone, joining accounts, Steam. |
+| Sign-in | yes | Trakt, Google (on the phone since 0.3.23) and Discord (a code with PKCE on the phone since 0.3.84), and joining two accounts (app.md, "Joining two accounts"). Steam is a connection in Settings since 0.3.64, never a way in. Never run: a brand-new account through any of the three. |
 
 ### What changed on 2026-10-10
 
