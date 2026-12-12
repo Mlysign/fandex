@@ -123,10 +123,10 @@ export function useHomeRails({ recommended = RAIL_SIZE }: { recommended?: number
       // Not what you already watched or played, not what you asked not to be
       // shown, and no DLC or pack. A new season is of a show you watched: that
       // is the point of it, so only hiding the show keeps it out.
-      (c) => !!c.addon || (c.id ? hidden.has(c.id) || (!c.season && stateOf(c.id).inLibrary) : false),
+      (c) => !!c.addon || (c.id ? hidden.has(c.id) : false) || (!c.season && stateOf(c).inLibrary),
       center,
       types,
-      (c) => (c.id && !c.season ? stateOf(c.id).wishlisted : false),
+      (c) => (!c.season ? stateOf(c).wishlisted : false),
       recommended,
     );
   }, [candidates, center, pool, score, hidden, stateOf, types, today, comingSeasons, premieres, recommended]);

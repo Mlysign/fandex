@@ -21,7 +21,7 @@ import { toggled } from '~/lib/a11y';
 import { useAuth } from '~/lib/AuthProvider';
 import { shelfItemIds, usePlatformIndex } from '~/lib/platforms';
 import { useTypeFilter } from '~/lib/typeFilter';
-import type { CardItem, CardState } from '~/lib/cards';
+import type { CardItem, CardStateOf } from '~/lib/cards';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { color, font, radius, type } from '~/theme';
 
@@ -88,7 +88,7 @@ async function loadVocab(db: SQLiteDatabase, revision: number): Promise<Vocab> {
  * The titles a set of filters leaves. `stateOf` is only asked when a list
  * filter is on, and the facets are only read when a facet filter is.
  */
-export function useFiltered<T extends CardItem>(items: T[], filters: Filters, stateOf: (id: string | null) => CardState): T[] {
+export function useFiltered<T extends CardItem>(items: T[], filters: Filters, stateOf: CardStateOf): T[] {
   const db = useSQLiteContext();
   const sync = useCatalogSync();
   const needsFacets = filters.include.length > 0 || filters.exclude.length > 0;
@@ -119,7 +119,7 @@ export function useFiltered<T extends CardItem>(items: T[], filters: Filters, st
         if (to && y > to) return false;
       }
       if (listed) {
-        const s = stateOf(it.id);
+        const s = stateOf(it);
         if (!want(library, s.inLibrary) || !want(wishlist, s.wishlisted) || !want(rated, s.rating != null && s.rating > 0)) return false;
       }
       if (needsFacets) {
