@@ -76,6 +76,28 @@ const EXAMPLES = {
     sources: [{ p: 'inter', type: 'movie', rate: 10 }, { p: 'me2', type: 'game', rate: 9 }],
     target: { p: 'expanse', type: 'show', title: 'The Expanse', meta: 'Mark Fergus, Hawk Ostby · 2015' },
     chips: [['Space Travel', 'tag', 0, 5], ['Drama', 'genre', 0, 3], ['Science Fiction', 'genre', 1, 5], ['Space', 'tag', 1, 3]] },
+  // The second round (Nils, 2026-12-12): a wider spread than epic fantasy, a lesser-known title as the
+  // recommendation, and chips that are settings and themes where the catalog has them.
+  samurai: { from: 'games and films', to: 'show', usual: 69,
+    sources: [{ p: 'tsushima', type: 'game', rate: 9 }, { p: 'killbill', type: 'movie', rate: 9 }],
+    target: { p: 'bes', type: 'show', title: 'Blue Eye Samurai', meta: 'Amber Noizumi, Michael Green · 2023' },
+    chips: [['Samurai', 'tag', 0, 6], ['Japan', 'tag', 0, 4], ['Revenge', 'tag', 1, 5], ['Action', 'genre', 1, 2]] },
+  upgrade: { from: 'shows and games', to: 'film', usual: 70,
+    sources: [{ p: 'blackmirror', type: 'show', rate: 9 }, { p: 'cp2077', type: 'game', rate: 9 }],
+    target: { p: 'upgrade', type: 'movie', title: 'Upgrade', meta: 'Leigh Whannell · 2018' },
+    chips: [['Dystopia', 'tag', 0, 4], ['Technology', 'tag', 0, 3], ['Near Future', 'tag', 0, 4], ['Cyberpunk', 'tag', 1, 5]] },
+  disco: { from: 'shows and films', to: 'game', usual: 68,
+    sources: [{ p: 'sherlock', type: 'show', rate: 10 }, { p: 'knives', type: 'movie', rate: 9 }],
+    target: { p: 'disco', type: 'game', title: 'Disco Elysium', meta: 'ZA/UM · 2019' },
+    chips: [['Detective', 'tag', 0, 6], ['Police', 'tag', 0, 3], ['Murder Mystery', 'tag', 1, 5], ['Mystery', 'genre', 1, 3]] },
+  crows: { from: 'films and shows', to: 'book', usual: 65,
+    sources: [{ p: 'heat', type: 'movie', rate: 9 }, { p: 'arcane', type: 'show', rate: 10 }],
+    target: { p: 'crows', type: 'book', title: 'Six of Crows', meta: 'Leigh Bardugo · 2015' },
+    chips: [['Heist', 'tag', 0, 6], ['Betrayal', 'tag', 0, 4], ['Magic', 'tag', 1, 4], ['Fantasy', 'genre', 1, 3]] },
+  expanse: { from: 'films and games', to: 'show', usual: 70,
+    sources: [{ p: 'martian', type: 'movie', rate: 9 }, { p: 'me2', type: 'game', rate: 10 }],
+    target: { p: 'expanse', type: 'show', title: 'The Expanse', meta: 'Mark Fergus, Hawk Ostby · 2015' },
+    chips: [['Planet Mars', 'tag', 0, 5], ['Spacecraft', 'tag', 0, 4], ['Space', 'tag', 0, 3], ['Space Battle', 'tag', 1, 4]] },
 };
 const EX = EXAMPLES[new URLSearchParams(location.search).get('v')] ?? EXAMPLES.book;
 const $ = (id) => document.getElementById(id), main = $('main');
