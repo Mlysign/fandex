@@ -48,6 +48,9 @@ const BEATS = [
   { line: "Know why you'll like it.", clip: 'why', from: 10, to: 244, hold: 1.0, taps: [{ f: 92, x: 601, y: 748 }] },
   { line: 'Films, shows, games and books in one app.', clip: 'ins', from: 14, to: 230, hold: 0.8, taps: [{ f: 38, x: 247, y: 619 }, { f: 102, x: 619, y: 894 }] },
 ];
+// A short clip is one beat between the two cards: portrait.html?beat=0 (or 1, 2).
+const ONLY = new URLSearchParams(location.search).get('beat');
+if (ONLY != null) BEATS.splice(0, BEATS.length, BEATS[+ONLY]);
 const SLOGAN = "Know what's next.";
 // OPEN: the first card. DOCK: the brand's way to the top. LINE: the line alone. MOVE: its way up. END: the last card.
 const OPEN = 3.3, DOCK = 0.55, LINE = 1.15, MOVE = 0.55, ENTER = 0.6, EXIT = 0.4, END = 4.0;
