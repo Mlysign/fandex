@@ -59,13 +59,13 @@ _Last updated: **2026-12-12**. State only, per the doc conventions in AGENTS.md:
 | The native app on Play | 🔵 the 0.3.79 bundle in Internal testing (2026-12-07); four App content forms are his; the native app, not the TWA (2026-10-23) → [docs/play-store.md](docs/play-store.md) |
 | The old Next.js site | 🗑️ Deleted 2026-10-23 after running nowhere since 2026-10-05. At the tag `old-site-final`, the visual reference for the app. Its rules: [docs/archive/old-site/invariants.md](docs/archive/old-site/invariants.md). |
 
-## ✅ Quality bar (re-run 2026-11-29)
+## ✅ Quality bar (re-run 2026-12-12)
 
 Three packages, each with its own bar, plus one lint over all of them:
 
-- **root** (`src/lib`, the shared modules): **427 tests** (1 skipped) · `tsc` clean · `npm run lint` **0 errors** and 0 warnings across root, `worker/` and `mobile/`.
-- **`worker/`**: **413 tests** inside workerd against a local D1 · `tsc` clean · the bundle builds and is deployed.
-- **`mobile/`**: **535 tests** · `tsc` clean · ⚠️ `npx expo install --check` names seven Expo packages one patch behind (TASKS.md, "Mine, open").
+- **root** (`src/lib`, the shared modules): **443 tests** (1 skipped) · `tsc` clean · `npm run lint` **0 errors** and 0 warnings across root, `worker/` and `mobile/`.
+- **`worker/`**: **433 tests** inside workerd against a local D1 · `tsc` clean · the bundle builds and is deployed.
+- **`mobile/`**: **575 tests** · `tsc` clean · `npx expo install --check`: up to date.
 - **`npm audit --omit=dev`**: root and `worker/` clean; `mobile/` has high advisories only through Expo's build CLI, which never reaches the bundle, so CI fails it on critical only.
 
 ---
