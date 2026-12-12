@@ -8,11 +8,11 @@ _Draft for Nils to edit. Written 2026-11-22. Character counts were made with a s
 
 **Tagline** (47 characters): Everything you're waiting for, on one calendar.
 
-**Description** (499 characters):
+**Description** (492 characters):
 
-Fandex keeps your films, shows, games and books in one list and puts their release dates on one calendar. On Android it reminds you at 09:00 on the day a wishlisted title comes out, a new season starts or the next episode airs. Rate what you have seen and Fandex estimates what you would rate other titles, from your own ratings only. Tap Why? to see what moved the number. It syncs with Trakt, imports Letterboxd and IMDb ratings and watchlists, and exports your data. Free, on Android and the web.
+Fandex keeps your films, shows, games and books in one list and puts their release dates on one calendar. On Android it reminds you at 09:00 on the day a wishlisted title comes out, a new season starts or the next episode airs. Rate what you have seen and Fandex estimates what you would rate other titles, from your own ratings only. Tap Why? to see what moved the number. It syncs with Trakt and Steam, imports Letterboxd and IMDb files, and exports your data. Free, on Android and the web.
 
-_Optional sentence. Use only once Steam connect ships (today a new account cannot connect Steam). Add it after "exports your data." and check the length again (68 characters):_ Connect Steam to bring in the games you own and your Steam wishlist.
+_Steam is in since 2026-12-12 (connect is live for every account since app 0.3.64). "Ratings and watchlists" became "files" to stay under 500._
 
 **Suggested tags:** media tracker, tv show tracker, movie tracker, game tracker, book tracker, release calendar, watchlist, recommendations, backlog, Trakt
 
@@ -57,11 +57,11 @@ Films, shows, games and books on one release calendar.
 
 Fandex keeps films, shows, games and books in one list and their release dates on one calendar. On Android it reminds you on the day. Free, also on the web.
 
-**At most 500 characters** (499 characters):
+**At most 500 characters** (492 characters):
 
-Fandex is a tracker for films, shows, games and books. Wishlist what you are waiting for and see every release date on one calendar. On Android you get a reminder at 09:00 on the day a title comes out, a new season starts or the next episode airs. Rate titles from 1 to 10 and Fandex estimates what you would rate others, using only your own ratings. A Why? sheet shows what moved each number. It syncs with Trakt and imports Letterboxd and IMDb ratings and watchlists. Free, on Android and the web.
+Fandex is a tracker for films, shows, games and books. Wishlist what you are waiting for and see every release date on one calendar. On Android you get a reminder at 09:00 on the day a title comes out, a new season starts or the next episode airs. Rate titles from 1 to 10 and Fandex estimates what you would rate others, using only your own ratings. A Why? sheet shows what moved each number. It syncs with Trakt and Steam and imports Letterboxd and IMDb files. Free, on Android and the web.
 
-_Optional sentence for the 500 text. Use only once Steam connect ships (today a new account cannot connect Steam). It replaces "A Why? sheet shows what moved each number.", which keeps the text at 491 characters:_ It brings in your Steam games too.
+_Steam is in since 2026-12-12, with "ratings and watchlists" shortened to "files" to stay under 500._
 
 ---
 
@@ -105,8 +105,8 @@ _Optional sentence for the 500 text. Use only once Steam connect ships (today a 
 - **Trakt "longer-established".** Inferred from the pricing history (Feb 2025) in the market section. No founding date is in the documents.
 - **The import on Android.** The import reads ratings and the watchlist, not lists, so the texts now say that. On Android the "Choose your export" button opens the system file picker (`mobile/src/app/(tabs)/import.tsx:180`, `mobile/src/lib/files.ts:16-19`), in every APK since 2026-10-15. No doc records it being tried on the phone. Try it once before posting.
 - **"Syncs with Trakt"** is the project's own approved wording. Trakt sync covers films and shows. It implies no partnership.
-- Steam sync exists only for accounts carried over from the old website. Left out on purpose.
-- **Play date.** These texts name no date. Play launch is paused on an account upgrade (`STATUS.md`).
+- **Steam** is in the texts since 2026-12-12: any account connects it in Settings (app 0.3.64, tried on the phone 2026-12-07).
+- **Play date.** These texts name no date. The Play account is an organisation account since 2026-11-29 and the app entry exists as a draft (`STATUS.md`).
 - **Tags** are suggestions, not checked against AlternativeTo's tag list.
 - **Character counts:** recounted with `node` after the fixes: AlternativeTo description 499, generic 54, 156 and 499.
 - **The source table above** ("Where each claim comes from") is the first author's. The table below replaces it where they differ.

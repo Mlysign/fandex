@@ -24,7 +24,7 @@ Every title gets a Fandex Score. It answers one question: what would you probabl
 
 I wanted it to be honest about itself. Tap the question mark next to the number and the Why sheet shows what pushed it up or down. Open "How the score works" and you see how close it has been on your own ratings. On my own films it lands within one point of my real rating 44% of the time, where just guessing my average does it 41% of the time. That's a modest edge. It does better on games. I'd rather show you that than pretend it reads your mind.
 
-The Insights page shows the same thing from the other side: which genres, people and studios you rate high or low, and how much each one moves your numbers. Your taste, in numbers.
+The Insights page shows the same thing from the other side: which tags, people and studios you rate high or low, and how much each one moves your numbers. Your taste, in numbers.
 
 ## Everything you're waiting for, on one calendar
 
@@ -34,11 +34,11 @@ In Fandex they share one month view, with the dates for the country you pick. Pu
 
 ## What it is, and what it isn't
 
-Fandex is free and has no ads. It syncs with Trakt, imports your Letterboxd or IMDb export, and lets you download all your data or delete your account from Settings. It runs as an Android app and, from the same code, at fandex.org in any browser.
+Fandex is free and has no ads. It syncs with Trakt, brings in your Steam library and wishlist, imports your Letterboxd or IMDb export, and lets you download all your data or delete your account from Settings. It runs as an Android app and, from the same code, at fandex.org in any browser.
 
 It doesn't have reviews or a social feed. The menus are in English, though titles show in your country's language. There's no iPhone app, and reminders only work in the Android app.
 
-I built it on my own, in [Nils: when and how you found the time]. If something is wrong or missing, the Support row in the app reaches me, and I read everything.
+I built it on my own, in [Nils: when and how you found the time]. If something is wrong or missing, "Send feedback" on the You page reaches me, and I read everything.
 
 [Nils: a closing line in your own words, or cut this.]
 
@@ -46,7 +46,7 @@ I built it on my own, in [Nils: when and how you found the time]. If something i
 
 _Notices: This product uses the TMDB API but is not endorsed or certified by TMDB. Fandex uses Trakt but is not endorsed or certified by Trakt. Game data comes from IGDB. Book data comes from Open Library and Hardcover._
 
-_Optional paragraph, use only once Steam connect ships (after "imports your Letterboxd or IMDb export"): "Connect Steam and your library and wishlist come in too."_
+_Changed 2026-12-12: Steam is in the text (connect is live since app 0.3.64), "genres" became "tags" where the post says what Insights shows (the score gives genres no weight), and the Support row is now "Send feedback" (0.3.74)._
 
 ---
 

@@ -2,7 +2,7 @@
 
 _Draft for Nils to edit, 2026-11-22. One post per place, in launch-week order, written as you. The place, its rule and the format come from `plan-data.js` (`launchWeek` and the `ch-*` items). The subreddit rules are being re-read by someone else, so every choice that leans on a rule is marked **[check rule]**. Facts are reused from `facts-sheet.md` and `store-listing.md`, which trace each one to a file._
 
-_A line marked **(optional: use only once Steam connect ships)** stays out until a new user can connect Steam. Today only accounts from the old website can._
+_Steam connect is live for every account since app 0.3.64 (Settings, tried on the phone 2026-12-07), so the Steam lines are part of the texts since 2026-12-12._
 
 | Place | Day | Leads with |
 |---|---|---|
@@ -34,7 +34,7 @@ Fandex - rate your shows, find your next book. One tracker for movies, shows, ga
 
 I built Fandex on my own over [Nils: how long]. It's a tracker for movies, shows, games and books in one place. There's an Android app, and the same thing runs in a browser at fandex.org.
 
-The part I cared about most: rate your shows, find your next book. When you rate things, Fandex works out which genres, people and studios you rate high or low. It then uses that on every type. So if you've rated a lot of shows and no books, it can still tell you which books you'd probably like.
+The part I cared about most: rate your shows, find your next book. When you rate things, Fandex works out which tags, people and studios you rate high or low. It then uses that on every type. So if you've rated a lot of shows and no books, it can still tell you which books you'd probably like.
 
 What's in it today:
 - One wishlist and library for all four types
@@ -42,7 +42,7 @@ What's in it today:
 - A number on each title that guesses what you'd rate it, from your own ratings only. Tap the question mark and it shows what pushed it up or down
 - Sync with Trakt, and import from a Letterboxd or IMDb export file
 - A home-screen widget with the next episode of each show
-(optional: use only once Steam connect ships) - Bring in your Steam library and wishlist
+- Bring in your Steam library and wishlist
 
 It's free and has no ads. I'm a game developer by trade, so games get the same treatment as movies here.
 
@@ -83,12 +83,12 @@ Other Android bits
 - No ads and no tracking SDKs. You can download a copy of your data or delete your account in Settings.
 
 The other half: your taste
-Rate what you've watched, played and read from 1 to 10. Each title then gets a number that guesses what you'd rate it, worked out from your ratings only. What other people think doesn't count. A "Why?" sheet shows which genres, people and studios moved it.
+Rate what you've watched, played and read from 1 to 10. Each title then gets a number that guesses what you'd rate it, worked out from your ratings only. What other people think doesn't count. A "Why?" sheet shows which tags, people and studios moved it.
 
 Sync and import
 - Trakt sync for movies and shows, both ways: ratings, watchlist and watched episodes.
 - Import from a Letterboxd or IMDb export file.
-(optional: use only once Steam connect ships) - Steam: your library and wishlist come in when you connect your account.
+- Steam: your library and wishlist come in when you connect your account.
 
 What it doesn't do (yet)
 - The app's menus are English only. Titles show in the language of the country you pick.
@@ -159,14 +159,14 @@ Fandex: rate your movies, find your next game. A tracker and release calendar fo
 
 Hi, I'm Nils. I made Fandex, a free Android app that keeps movies, shows, games and books in one list.
 
-Rate your movies. Find your next game. The ratings you give in one type shape the suggestions in the others. Fandex looks at which genres, people and studios you rate high or low, and uses that on every type. So the movies you loved help pick the game you play next.
+Rate your movies. Find your next game. The ratings you give in one type shape the suggestions in the others. Fandex looks at which tags, people and studios you rate high or low, and uses that on every type. So the movies you loved help pick the game you play next.
 
 Also in it:
 - A release calendar with the dates for your country, and a notification at 9am on release day
 - A number on each title that guesses what you'd rate it, with a sheet that shows why
 - Trakt sync, and import from Letterboxd or IMDb
 - An Up next widget for your shows
-(optional: use only once Steam connect ships) - Your Steam library and wishlist, synced
+- Your Steam library and wishlist, synced
 
 No ads. The menus are English only for now. Feedback is very welcome, especially on the games side.
 
@@ -193,7 +193,7 @@ I'm a solo developer and this is my app. Everything you're waiting for, on one c
 Wishlist something and your phone gets a notification at 9am on the day it's out. Same for a new season of a show you're caught up on, and for its next episode. The reminders are scheduled on the phone, with no push service.
 
 You can also rate titles from 1 to 10, and Fandex guesses what you'd rate the rest, from your own ratings only. It syncs with Trakt and imports Letterboxd and IMDb export files. There's an Up next widget for shows.
-(optional: use only once Steam connect ships) Steam libraries and wishlists sync too.
+Steam libraries and wishlists sync too.
 
 Free, no ads, no tracking SDKs. Menus are English only. Happy to answer questions.
 
@@ -263,13 +263,13 @@ The per-app "alternative to" texts (TV Time, Trakt, Letterboxd, Goodreads, Backl
 Rate your books. Find your next show.
 ```
 
-**Description** (588 characters)
+**Description** (596 characters)
 
 ```text
-Fandex keeps your movies, shows, games and books in one list. Rate what you've seen, played and read, and it works out which genres, people and studios you like. It uses that across every type, so your books help pick your next show. Each title gets a number that guesses what you'd rate it, from your own ratings only, with a Why sheet that shows what moved it. Release dates for your country sit on one calendar, and the Android app reminds you at 9am on release day. It syncs with Trakt, imports Letterboxd and IMDb files, and lets you download your data. Free, on Android and the web.
+Fandex keeps your movies, shows, games and books in one list. Rate what you've seen, played and read, and it works out which tags, people and studios you like. It uses that across every type, so your books help pick your next show. Each title gets a number that guesses what you'd rate it, from your own ratings only, with a Why sheet that shows what moved it. Release dates for your country sit on one calendar, and the Android app reminds you at 9am on release day. It syncs with Trakt and Steam, imports Letterboxd and IMDb files, and lets you download your data. Free, on Android and the web.
 ```
 
-Optional line, use only once Steam connect ships: `It also syncs your Steam library and wishlist.`
+Steam is in the description since 2026-12-12 ("Trakt and Steam").
 
 **Notices** (for the listing's notes field, if it has one)
 
@@ -303,10 +303,10 @@ Hi Product Hunt, I'm Nils. I built Fandex alone, and it's free.
 
 Know what's next has two meanings for me. What comes out next: every movie, show, game and book you're waiting for sits on one calendar, with the dates for your country, and the Android app reminds you at 9am on the day. And what to pick next: rate things you know, and Fandex guesses what you'd rate the rest. It learns across types, so rating shows helps it suggest books.
 
-The guess comes only from your own ratings, not from what everyone else thinks. The Why sheet shows which genres, people and studios moved it. It's a modest predictor and I say so in the app, which shows how close it has been on your own ratings.
+The guess comes only from your own ratings, not from what everyone else thinks. The Why sheet shows which tags, people and studios moved it. It's a modest predictor and I say so in the app, which shows how close it has been on your own ratings.
 
 It syncs with Trakt and imports Letterboxd and IMDb export files.
-(optional: use only once Steam connect ships) Your Steam library and wishlist come in too.
+Your Steam library and wishlist come in too.
 
 I'd like to know where it gets your taste wrong. I'll be here all day.
 ```

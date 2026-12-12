@@ -2,7 +2,7 @@
 
 _Draft for Nils, 2026-11-22. Play's "What's new" field allows 500 characters per language. Counts were made with `node` (characters, line breaks included). Facts from `store-listing.md`._
 
-## English (489 characters)
+## English (497 characters)
 
 <!-- count:en -->
 ```text
@@ -12,12 +12,12 @@ Keep movies, shows, games and books in one wishlist and library.
 See their release dates on one calendar, in the dates for your country.
 Get a reminder at 9am on release day, when a new season starts, or when the next episode airs.
 Rate titles from 1 to 10. Fandex guesses what you'd rate the rest, from your own ratings only.
-Sync with Trakt, or import a Letterboxd or IMDb file.
+Sync with Trakt and Steam, or import a Letterboxd or IMDb file.
 
-Something wrong or missing? The Support row on the You tab reaches me.
+Something wrong or missing? Send feedback on the You tab reaches me.
 ```
 
-## Deutsch (469 Zeichen)
+## Deutsch (485 Zeichen)
 
 <!-- count:de -->
 ```text
@@ -27,18 +27,16 @@ Filme, Serien, Spiele und Bücher in einer Liste.
 Alle Termine in einem Kalender, mit den Daten für dein Land.
 Erinnerung um 9 Uhr am Erscheinungstag, bei neuer Staffel und nächster Folge.
 Bewerte von 1 bis 10. Fandex schätzt, wie du den Rest bewerten würdest, nur aus deinen Wertungen.
-Sync mit Trakt, Import aus Letterboxd und IMDb.
+Sync mit Trakt und Steam, Import aus Letterboxd und IMDb.
 Die App ist auf Englisch.
 
-Etwas falsch oder fehlt? Schreib mir über „Support“ im Tab „You“.
+Etwas falsch oder fehlt? Schreib mir über „Send feedback“ im Tab „You“.
 ```
 
-Optional line, use only once Steam connect ships (check the count after adding):
-- EN: `Connect Steam to bring in your library and wishlist.`
-- DE: `Verbinde Steam, und Bibliothek und Wunschliste kommen mit.`
+Steam is in both notes since 2026-12-12 (connect is live since app 0.3.64).
 
 ## Notes
 
 - The German note says the app is in English, so nobody installs expecting German menus. Titles still show in the language of the chosen country.
-- "Support row on the You tab" is from `docs/app.md` (You row). If the planned "Send feedback" row (`pr-feedback`) ships first, point to that instead.
+- "Send feedback on the You tab" is the row's label in the app since 0.3.74 (`mobile/src/app/(tabs)/profile.tsx`).
 - The reminder line is Android only, which is fine here: these notes only show on Play.

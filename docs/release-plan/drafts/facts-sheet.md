@@ -27,14 +27,12 @@ Fandex shows what you like and why: which tags, people and studios raise or lowe
 - See a "Recommended for you" list on the home screen.
 - See an estimated rating for each title, called the Fandex Score. It is a number that says what you would probably rate it, worked out from your own ratings.
 - See statistics about your own taste on an Insights page.
+- Sign in with a Trakt, Google or Discord account. Fandex has no password of its own.
 - Sync with Trakt (films and shows).
+- Connect Steam to bring in the games you own and your Steam wishlist.
 - Import a Letterboxd or IMDb list from a file.
 - Download your data.
 - Read titles in the language of the country you set. The app's own menus and buttons are in English only.
-
-_Optional line. Use only once Steam connect ships (today a new account cannot connect Steam):_
-
-- Connect Steam to bring in the games you own and your Steam wishlist.
 
 ## Where it runs
 
@@ -67,7 +65,7 @@ Fandex is not endorsed or certified by any of these providers.
 ## Numbers
 
 - Launch on Google Play: 16 February 2027 (plan dated 2026-11-22).
-- 4,689 pages for single titles on fandex.org, plus 5,292 pages for tags, people, studios and series (site build of 21 November 2026).
+- 4,759 pages for single titles on fandex.org, plus 5,343 pages for tags, people, studios and series (site build of 9 December 2026).
 - 853 books have their titles in other languages from Hardcover (measured 2026-11-22). A weak number for the press; drop it unless asked about books.
 - On the owner's own films, the estimated rating landed within one point of the real rating 44% of the time, against 41% for simply guessing the owner's average (measured 2026-10-27, one person, so a first check and not a general result).
 
@@ -119,6 +117,19 @@ Fandex is not endorsed or certified by any of these providers.
 - **JustWatch** is named from `PLATFORMS.md`. The attribution the app shows to users was not checked.
 - **Type count.** Board games are built but off until a BGG token exists, so the sheet says four types.
 - **The source table above** ("Where each claim comes from") is the first author's. The table below replaces it where they differ.
+
+## Checked again on 12 Dec 2026
+
+What changed since 22 Nov. The notes under "Unsure about" and the table below are older where they differ.
+
+| Claim | Where it is proven | Verdict |
+|---|---|---|
+| Connect Steam (was an optional line) | `mobile/CLAUDE.md`, "Steam is a connection"; `TASKS.md` item 9: connected on the phone 2026-12-07, 491 titles synced | Live for every account, now in the list |
+| Sign in with Trakt, Google or Discord | `STATUS.md`, Expo row: Google on the phone since 0.3.23, Discord since 0.3.84, tried 2026-12-09 | Confirmed, added |
+| 4,759 title pages, 5,343 other pages | `mobile/web/dist/build.json`, built 2026-12-09 | Updated from 4,689 and 5,292 |
+| Play "paused until the account is upgraded" | `STATUS.md`: organisation account since 2026-11-29, the app entry a draft since 2026-12-06 | No longer true. The date still depends on Google's review |
+| 853 Hardcover books | `STATUS.md` names 915 stored Hardcover books (2026-11-29); how many carry other-language titles was not measured again | Not re-checked. Still a weak number |
+| Not in the sheet, new since 22 Nov | Discovery page (0.3.71), "Where to buy" links on a book (0.3.78), a series in reading order (0.3.75), Send feedback (0.3.74) | Yours to add or leave out |
 
 ## Checked on 22 Nov 2026
 
