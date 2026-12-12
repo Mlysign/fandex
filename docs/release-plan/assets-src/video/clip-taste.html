@@ -1,9 +1,10 @@
 <!doctype html>
-<!-- A short vertical clip for message 1, taste that travels: a film and a game you rated, what you like in them,
-     and the book that shares it. A drawing, in the app's fonts and colours, with the trailer's example: the titles
-     and the facets they share are real (the catalog's own), the ratings and points are an example, nobody's account.
+<!-- A short vertical clip for message 1, taste that travels: two titles you rated, what you like in them, and a
+     title in another medium that shares it. One page, four examples, picked with ?v=book (the default), film, game
+     or show. A drawing, in the app's fonts and colours. The titles and the facets they share are real (the catalog's
+     own, read from api.fandex.org/v1/items/... on 2026-12-12); the ratings and points are an example, nobody's account.
      One thing moves at a time. Render, from docs/release-plan:
-       node assets-src/video/render-video.mjs assets-src/video/clip-taste.html 1080 1920 assets/video/clip-taste-silent.mp4
+       node assets-src/video/render-video.mjs "assets-src/video/clip-taste.html?v=film" 1080 1920 assets/video/clip-taste-film-silent.mp4
      Posters are in footage/posters (not in git). -->
 <html><head><meta charset="utf-8"><style>
 @font-face{font-family:"Space Mono";src:url("../../fonts/mono.ttf")}
@@ -15,7 +16,7 @@ html,body{margin:0;background:#0d0b09;overflow:hidden}
 .v *{position:absolute;box-sizing:border-box}
 .brand{display:flex;align-items:center;gap:14px;font:400 58px/1 "DM Serif Display";left:0;width:1080px;justify-content:center;transform-origin:50% 50%}
 .brand *{position:static}.brand svg{width:52px;height:52px}
-.line{left:90px;width:900px;top:170px;text-align:center;font:400 68px/1.12 "DM Serif Display"}
+.line{left:60px;width:960px;top:170px;text-align:center;font:400 66px/1.12 "DM Serif Display"}
 .line span{position:static;display:inline}
 .eyebrow{font:400 24px/1 "Space Mono";letter-spacing:.13em;text-transform:uppercase;color:#9A8F80;white-space:nowrap;left:0;width:1080px;text-align:center}
 .gold{color:#C8A24B}
@@ -28,9 +29,13 @@ svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .rate *{position:static}.rate svg{width:26px;height:26px;stroke:#EDE7DC;stroke-width:2}
 .rate.on{border-color:#C8A24B;color:#C8A24B;background:rgba(200,162,75,.12)}.rate.on svg{stroke:#C8A24B;fill:#C8A24B}
 .chip{padding:16px 30px;border-radius:99px;font:400 40px/1 "Sans";white-space:nowrap;transform-origin:50% 50%}
-.k-genre{color:#C8A24B;background:#2b2418}.k-person{color:#D4A0A7;background:#2d2222}
-.title{font:400 54px/1.08 "DM Serif Display"}
+.k-genre{color:#C8A24B;background:#2b2418}.k-person{color:#D4A0A7;background:#2d2222}.k-tag{color:#AC9A72;background:#28231c}
+.col{left:470px;top:1356px;width:550px;display:flex;flex-direction:column;align-items:flex-start;gap:22px}
+.col>*{position:static}
+.title{font:400 54px/1.08 "DM Serif Display"}.title.long{font-size:42px}
 .meta{font:400 24px/1.4 "Space Mono";color:#9A8F80;white-space:nowrap}
+.sealrow{display:flex;align-items:center;gap:30px;margin-top:10px}.sealrow>*{position:static}
+#seal{width:210px;height:210px}
 .plus{font:600 46px/1 "Sans";color:#5FE39A;white-space:nowrap}
 .end{left:0;top:0;width:1080px;height:1920px}
 .slogan{left:0;width:1080px;top:1010px;text-align:center;font:400 64px/1 "DM Serif Display"}
@@ -38,28 +43,51 @@ svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
 </style></head><body><div class="v" id="v">
   <div class="brand" id="brand"><svg viewBox="0 0 26 26"><rect x="0" y="5" width="18" height="20" rx="4" fill="#a78bfa" transform="rotate(-9 9 15)"/><rect x="7" y="2" width="18" height="20" rx="4" fill="#C8A24B" stroke="#1a1612" stroke-width="1"/></svg><b style="font-weight:400">Fandex</b></div>
   <div id="main" style="left:0;top:0;width:1080px;height:1920px">
-    <div class="line" id="line"><span id="l1">Rate your films and games.</span><br><span id="l2" class="gold">Find your next book.</span></div>
+    <div class="line" id="line"><span id="l1"></span><br><span id="l2" class="gold"></span></div>
     <div class="eyebrow" id="eb1" style="top:1004px">What you like in them</div>
-    <div class="eyebrow gold" id="eb2" style="top:1290px">A book for you</div>
-    <div class="title" id="btitle" style="left:470px;top:1372px;width:540px">A Game of Thrones</div>
-    <div class="meta" id="bmeta" style="left:470px;top:1500px">George R. R. Martin · 1996</div>
-    <div id="seal" style="left:470px;top:1570px;width:210px;height:210px"></div>
-    <div class="meta" id="usual" style="left:710px;top:1640px">your usual<br>for books 64</div>
+    <div class="eyebrow gold" id="eb2" style="top:1290px"></div>
+    <div class="col" id="col">
+      <div class="title" id="btitle"></div>
+      <div class="meta" id="bmeta"></div>
+      <div class="sealrow"><div id="seal"></div><div class="meta" id="usual"></div></div>
+    </div>
   </div>
   <div class="end" id="end"><div class="slogan">Know what's next.</div><div class="url">fandex.org</div></div>
 </div>
 <script>
 const FPS = 30, TOTAL = 19;
 window.FPS = FPS; window.TOTAL = TOTAL;
+// The four examples. A chip is [label, kind, which source it comes out of, the points it gives the target].
+// Every chip is a facet the catalog lists on both that source and the target.
+const EXAMPLES = {
+  book: { from: 'films and games', to: 'book', usual: 64,
+    sources: [{ p: 'lotr', type: 'movie', rate: 9 }, { p: 'elden', type: 'game', rate: 10 }],
+    target: { p: 'got', type: 'book', title: 'A Game of Thrones', meta: 'George R. R. Martin · 1996' },
+    chips: [['Fantasy', 'genre', 0, 6], ['Epic', 'genre', 0, 5], ['George R. R. Martin', 'person', 1, 4], ['Adventure', 'genre', 1, 3]] },
+  film: { from: 'games', to: 'film', usual: 71,
+    sources: [{ p: 'witcher3', type: 'game', rate: 10 }, { p: 'elden', type: 'game', rate: 9 }],
+    target: { p: 'lotr', type: 'movie', title: 'The Lord of the Rings: The Fellowship of the Ring', meta: 'Peter Jackson · 2001' },
+    chips: [['Fantasy', 'genre', 0, 5], ['Dark Fantasy', 'genre', 0, 4], ['Epic', 'genre', 1, 4], ['Magic', 'tag', 1, 3]] },
+  game: { from: 'books and shows', to: 'game', usual: 68,
+    sources: [{ p: 'got', type: 'book', rate: 9 }, { p: 'witchershow', type: 'show', rate: 8 }],
+    target: { p: 'elden', type: 'game', title: 'Elden Ring', meta: 'FromSoftware · 2022' },
+    chips: [['Epic', 'genre', 0, 5], ['George R. R. Martin', 'person', 0, 6], ['Dark Fantasy', 'genre', 1, 4], ['Magic', 'tag', 1, 2]] },
+  show: { from: 'films and games', to: 'show', usual: 70,
+    sources: [{ p: 'inter', type: 'movie', rate: 10 }, { p: 'me2', type: 'game', rate: 9 }],
+    target: { p: 'expanse', type: 'show', title: 'The Expanse', meta: 'Mark Fergus, Hawk Ostby · 2015' },
+    chips: [['Space Travel', 'tag', 0, 5], ['Drama', 'genre', 0, 3], ['Science Fiction', 'genre', 1, 5], ['Space', 'tag', 1, 3]] },
+};
+const EX = EXAMPLES[new URLSearchParams(location.search).get('v')] ?? EXAMPLES.book;
 const $ = (id) => document.getElementById(id), main = $('main');
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const io = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 const out3 = (x) => 1 - Math.pow(1 - clamp(x), 3);
 const back = (x) => { x = clamp(x); return 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2); };
 const at = (t, a, d = 0.5) => (t - a) / d;
-const MEDIA = { game: '#4ade80', movie: '#f59e0b', book: '#38bdf8' };
+const MEDIA = { game: '#4ade80', movie: '#f59e0b', show: '#a78bfa', book: '#38bdf8' };
 const PATH = {
   movie: '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="m6.18 5.276 3.1 3.899"/><path d="m12.296 3.464 3.02 3.956"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  show: '<path d="m17 2-5 5-5-5"/><rect width="20" height="15" x="2" y="7" rx="2"/>',
   game: '<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>',
   book: '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>',
   star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26"/>',
@@ -78,25 +106,36 @@ function card({ p, type, x, y, w, h, rate }) {
   main.appendChild(c); return c;
 }
 // The beats. Every one starts after the one before it has finished.
-const T = { film: 1.5, rateFilm: 2.2, game: 2.9, rateGame: 3.6, like: 4.5, chips: [4.9, 5.6, 6.3, 7.0], book: 8.1, seal: 8.9, land: [9.8, 10.7, 11.6, 12.5], fade: 14.7, end: 15.2 };
-const CW = 370, CH = 555 + 96;
-const film = card({ p: 'lotr', type: 'movie', x: 140, y: 372, w: CW, h: 600, rate: 9 });
-const game = card({ p: 'elden', type: 'game', x: 570, y: 372, w: CW, h: 600, rate: 10 });
-const book = card({ p: 'got', type: 'book', x: 110, y: 1350, w: 310, h: 465 });
-const SRC = { film: [325, 640], game: [755, 640] }, SEAL = [575, 1675];
-// label, kind, which card it comes out of, where it rests, the points it gives the book.
-const CHIPS = [['Fantasy', 'genre', 'film', 233, 1056, 6], ['Epic', 'genre', 'film', 447, 1056, 5], ['George R. R. Martin', 'person', 'game', 335, 1152, 4], ['Adventure', 'genre', 'game', 611, 1056, 3]].map(([label, kind, from, x, y, pts], i) => {
-  const e = document.createElement('div'); e.className = `chip k-${kind}`; e.textContent = label; e.style.left = x + 'px'; e.style.top = y + 'px'; main.appendChild(e);
-  const plus = document.createElement('div'); plus.className = 'plus'; plus.textContent = '+' + pts; plus.style.left = '700px'; plus.style.top = '1590px'; main.appendChild(plus);
-  return { e, plus, x, y, src: SRC[from], pts, out: T.chips[i], land: T.land[i] };
+const T = { a: 1.5, rateA: 2.2, b: 2.9, rateB: 3.6, like: 4.5, chips: [4.9, 5.6, 6.3, 7.0], target: 8.1, seal: 8.9, land: [9.8, 10.7, 11.6, 12.5], fade: 14.7, end: 15.2 };
+$('l1').textContent = `Rate your ${EX.from}.`; $('l2').textContent = `Find your next ${EX.to}.`;
+$('eb2').textContent = `A ${EX.to} for you`;
+$('btitle').textContent = EX.target.title; if (EX.target.title.length > 24) $('btitle').classList.add('long');
+$('bmeta').textContent = EX.target.meta;
+$('usual').innerHTML = `your usual<br>for ${EX.to}s ${EX.usual}`;
+const cardA = card({ ...EX.sources[0], x: 140, y: 372, w: 370, h: 600 });
+const cardB = card({ ...EX.sources[1], x: 570, y: 372, w: 370, h: 600 });
+const target = card({ p: EX.target.p, type: EX.target.type, x: 110, y: 1350, w: 310, h: 465 });
+const SRC = [[325, 640], [755, 640]];
+const CHIPS = EX.chips.map(([label, kind, from, pts], i) => {
+  const e = document.createElement('div'); e.className = `chip k-${kind}`; e.textContent = label; main.appendChild(e);
+  const plus = document.createElement('div'); plus.className = 'plus'; plus.textContent = '+' + pts; main.appendChild(plus);
+  return { e, plus, x: 0, y: 0, src: SRC[from], pts, out: T.chips[i], land: T.land[i] };
 });
-// Where the film stops being a library and the sounds belong (add-sound.mjs): a tick per rating and per chip.
-window.SOUNDS = [{ t: T.rateFilm, kind: 'tap' }, { t: T.rateGame, kind: 'tap' }, ...CHIPS.map((c, i) => ({ t: c.out, kind: 'pop', n: i })), { t: T.book, kind: 'in' }, ...CHIPS.map((c, i) => ({ t: c.land + 0.5, kind: 'pop', n: i })), { t: T.fade, kind: 'out' }];
-const READY = Promise.all(['lotr', 'elden', 'got'].map((p) => new Promise((ok) => { const im = new Image(); im.onload = im.onerror = ok; im.src = `footage/posters/${p}.jpg`; })));
+// A tick per rating and per chip, a rush as the target comes and as everything leaves (add-sound.mjs).
+window.SOUNDS = [{ t: T.rateA, kind: 'tap' }, { t: T.rateB, kind: 'tap' }, ...CHIPS.map((c, i) => ({ t: c.out, kind: 'pop', n: i })), { t: T.target, kind: 'in' }, ...CHIPS.map((c, i) => ({ t: c.land + 0.5, kind: 'pop', n: i })), { t: T.fade, kind: 'out' }];
+// Once the fonts and posters are in: the chips in centred rows, and where the seal's middle is.
+let SEAL = [575, 1675];
+const READY = Promise.all([document.fonts.ready, ...[EX.sources[0].p, EX.sources[1].p, EX.target.p].map((p) => new Promise((ok) => { const im = new Image(); im.onload = im.onerror = ok; im.src = `footage/posters/${p}.jpg`; }))]).then(() => {
+  const rows = [[]]; let w = 0;
+  for (const c of CHIPS) { const cw = c.e.offsetWidth; if (w && w + 24 + cw > 900) { rows.push([]); w = 0; } rows.at(-1).push(c); w += (w ? 24 : 0) + cw; }
+  rows.forEach((row, r) => { let x = 540 - (row.reduce((s, c) => s + c.e.offsetWidth, 0) + 24 * (row.length - 1)) / 2; for (const c of row) { c.x = x; c.y = 1056 + r * 96; c.e.style.left = x + 'px'; c.e.style.top = c.y + 'px'; x += c.e.offsetWidth + 24; } });
+  const s = $('seal').getBoundingClientRect(); SEAL = [s.left + s.width / 2, s.top + s.height / 2];
+  for (const c of CHIPS) { c.plus.style.left = (SEAL[0] + 60) + 'px'; c.plus.style.top = (SEAL[1] - 150) + 'px'; }
+});
 const rise = (e, x) => { e.style.opacity = clamp(x * 1.6); e.style.transform = `translateY(${(1 - out3(x)) * 60}px)`; };
 let sealKey = '';
 window.setTime = async (t) => {
-  await READY; await document.fonts.ready;
+  await READY;
   const end = io(at(t, T.end, 0.6)), gone = io(at(t, T.fade, 0.5));
   // The brand: small at the top through the clip, big in the middle on the last card.
   const br = $('brand');
@@ -104,14 +143,14 @@ window.setTime = async (t) => {
   main.style.opacity = 1 - gone;
   $('end').style.opacity = io(at(t, T.end + 0.5, 0.6));
   $('l1').style.opacity = clamp(at(t, 0.3, 0.5)); $('l2').style.opacity = clamp(at(t, 0.9, 0.5));
-  rise(film, at(t, T.film)); rise(game, at(t, T.game));
-  for (const [c, when, n] of [[film, T.rateFilm, 9], [game, T.rateGame, 10]]) {
+  rise(cardA, at(t, T.a)); rise(cardB, at(t, T.b));
+  for (const [c, when, n] of [[cardA, T.rateA, EX.sources[0].rate], [cardB, T.rateB, EX.sources[1].rate]]) {
     const r = c.querySelector('.rate'), on = t >= when;
     r.className = on ? 'rate on' : 'rate'; r.lastChild.textContent = on ? n : 'Rate';
     r.style.transform = `scale(${on ? 1 + 0.12 * Math.sin(Math.PI * clamp(at(t, when, 0.35))) : 1})`;
   }
   $('eb1').style.opacity = clamp(at(t, T.like, 0.4));
-  let score = 64;
+  let score = EX.usual;
   for (const c of CHIPS) {
     const o = io(at(t, c.out, 0.6)), l = io(at(t, c.land, 0.6)), w = c.e.offsetWidth, hh = c.e.offsetHeight;
     // Out of its card to its place, later from its place into the seal.
@@ -123,9 +162,9 @@ window.setTime = async (t) => {
     c.plus.style.opacity = p > 0 && p < 1 ? Math.sin(Math.PI * clamp(p)) : 0; c.plus.style.transform = `translateY(${-50 * out3(p)}px)`;
     if (t >= c.land + 0.5) score += c.pts;
   }
-  $('eb2').style.opacity = clamp(at(t, T.book, 0.4));
-  rise(book, at(t, T.book));
-  $('btitle').style.opacity = $('bmeta').style.opacity = clamp(at(t, T.book + 0.3, 0.5));
+  $('eb2').style.opacity = clamp(at(t, T.target, 0.4));
+  rise(target, at(t, T.target));
+  $('btitle').style.opacity = $('bmeta').style.opacity = clamp(at(t, T.target + 0.3, 0.5));
   const key = score + (score >= 75 ? 'h' : 'u');
   if (key !== sealKey) { $('seal').innerHTML = sealSvg(score, score >= 75); sealKey = key; }
   const bump = Math.max(0, ...CHIPS.map((c) => Math.sin(Math.PI * clamp(at(t, c.land + 0.5, 0.35)))));
