@@ -599,6 +599,12 @@ Each of these is a way the Worker differs from the site, and each has a test.
   and re-derive walks all read `browsed = 0 OR intake_lane IS NOT NULL`). Housekeeping drops one of
   lanes 1 to 4 after 120 days without a fetch and never one of lanes 5 and 6; a title a person acts
   on moves to the pool as before.
+- **The stored months on screen feed intake by themselves, once an hour** (`runStoredMonthsFeedStep`,
+  `calendar.ts`, 2026-12-13). `feedIntake` runs only when the cron BUILDS a month, which left out
+  every month built before intake existed, by a request, or for a region no signed-in user saved:
+  Germany's December had 13 of 44 cards held and none waiting. The step reads the cards of months
+  -1 to +2 in every stored region, leaves out what is held and queues up to 300 in lane 1.
+  Measured live: 2,732 rows read a run with 30 months stored.
 - **Home is one answer, and a list carries its ids** (`src/home.ts`, 2026-12-13).
   `GET /v1/home?month=YYYY-MM&region` hands over the four stored calendar months Home draws
   (last month to two ahead), the popular lists the intake feed fetched that day (`films1`, `films2`,

@@ -29,7 +29,7 @@ import { getTmdbMovie, getTmdbShow, getTmdbShowSeasons } from "@/lib/sources/tmd
 import { peopleForGames, type WikidataGamePeople } from "@/lib/sources/wikidata";
 import { kvGet, kvSet } from "./budget";
 import { LOAD_KEEP_DAYS, recordDbSize } from "./load";
-import { monthKey, runCalendarStep, SERVABLE_MONTHS, shiftMonth } from "./calendar";
+import { monthKey, runCalendarStep, runStoredMonthsFeedStep, SERVABLE_MONTHS, shiftMonth } from "./calendar";
 import { all, nowSeconds, utcDay } from "./d1";
 import type { Env } from "./env";
 import { DERIVE_VERSION } from "./catalog/derive";
@@ -907,6 +907,13 @@ export async function runScheduled(env: Env): Promise<void> {
     if (up.refreshed || up.failed) console.log("upcoming_step", up);
   } catch (e) {
     console.error("upcoming_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  // The cards of the stored months on screen, for intake, once an hour (calendar.ts).
+  try {
+    const sm = await runStoredMonthsFeedStep(env);
+    if (sm) console.log("stored_months_feed_step", sm);
+  } catch (e) {
+    console.error("stored_months_feed_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
   // What is popular right now, for intake: one provider list a run until the day's are through, then one kv read.
   try {

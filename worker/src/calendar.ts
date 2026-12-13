@@ -236,6 +236,44 @@ export async function feedIntake(db: D1Database, month: string, built: { stored:
   }
 }
 
+const STORED_FEED_IDLE_KEY = "calendar_stored_feed_idle";
+const STORED_FEED_IDLE_SECONDS = 3600;
+/** Cards one run hands over. Intake stores about 90 an hour, so more would only wait. */
+const STORED_FEED_MAX = 300;
+
+/**
+ * Hand intake the cards of the STORED months on screen today, once an hour,
+ * whichever region they are for. `feedIntake` only runs when the cron builds a
+ * month, and that left out every month built before intake existed, every
+ * month built by a request, and every region no signed-in user has saved: on
+ * 2026-12-13 Germany's December had 13 of its 44 cards held and none waiting,
+ * so most cards on the calendar and on Home showed no score. One read that
+ * leaves out what is held (a primary-key probe a card), nearest month first.
+ */
+export async function runStoredMonthsFeedStep(env: Env, now = new Date()): Promise<{ queued: number; missing: number } | null> {
+  if (env.INTAKE_OFF === "1") return null;
+  if (await kvGet(env.DB, STORED_FEED_IDLE_KEY)) return null;
+  const here = monthKey(now);
+  const months: [string, number][] = [];
+  for (let i = INTAKE_SCREEN_FROM; i <= INTAKE_SCREEN_TO; i++) months.push([shiftMonth(here, i), Math.abs(i)]);
+  const rows = await all<{ source: string; id: string; type: string }>(
+    env.DB,
+    `SELECT i.value ->> 'source' source, i.value ->> 'sourceId' id, i.value ->> 'type' type
+       FROM json_each(?1) m
+       CROSS JOIN calendar_month cm ON cm.month = m.value ->> 0
+       CROSS JOIN json_each(cm.payload, '$.items') i
+      WHERE NOT EXISTS (SELECT 1 FROM media_links l
+                         WHERE l.source = i.value ->> 'source' AND l.source_id = i.value ->> 'sourceId' AND l.media_type = i.value ->> 'type')
+      GROUP BY 1, 2, 3
+      ORDER BY MIN(m.value ->> 1), MIN(i.key)
+      LIMIT ${STORED_FEED_MAX}`,
+    [JSON.stringify(months)],
+  );
+  const queued = rows.length ? await enqueue(env.DB, LANE.screen, rows as IntakeRef[]) : 0;
+  await kvSet(env.DB, STORED_FEED_IDLE_KEY, "1", STORED_FEED_IDLE_SECONDS);
+  return { queued, missing: rows.length };
+}
+
 // `at` is the caller's clock, the same one staleness is judged against. Stamping
 // with a second clock made "is this month due" depend on which one was ahead.
 async function storeMonth(db: D1Database, region: string, month: string, built: StoredMonth, at: Date): Promise<void> {

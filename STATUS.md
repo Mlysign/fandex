@@ -64,7 +64,7 @@ _Last updated: **2026-12-13**. State only, per the doc conventions in AGENTS.md:
 Three packages, each with its own bar, plus one lint over all of them:
 
 - **root** (`src/lib`, the shared modules): **465 tests** (1 skipped) · `tsc` clean · `npm run lint` **0 errors** and 0 warnings across root, `worker/` and `mobile/`.
-- **`worker/`**: **483 tests** inside workerd against a local D1 · `tsc` clean · the bundle builds and is deployed.
+- **`worker/`**: **484 tests** inside workerd against a local D1 · `tsc` clean · the bundle builds and is deployed.
 - **`mobile/`**: **595 tests** · `tsc` clean · `npx expo install --check`: up to date.
 - **`npm audit --omit=dev`**: root and `worker/` clean; `mobile/` has high advisories only through Expo's build CLI, which never reaches the bundle, so CI fails it on critical only.
 

@@ -71,3 +71,24 @@ describe("GET /v1/home", () => {
     expect(run.meta.rows_read).toBeLessThan(400);
   });
 });
+
+describe("the stored months' cards reach intake", () => {
+  beforeEach(wipe);
+
+  it("queues the cards of an on-screen month nobody holds, whatever its region, and then rests an hour", async () => {
+    const { runStoredMonthsFeedStep } = await import("../src/calendar");
+    const now = new Date("2026-12-13T12:00:00Z");
+    const month = (ids: string[]) => JSON.stringify({ partial: false, items: ids.map((id) => ({ source: "tmdb", sourceId: id, type: "movie", title: id })) });
+    await db.batch([
+      db.prepare("INSERT INTO calendar_month (region, month, built_at, payload) VALUES ('FR', '2026-12', 1, ?)").bind(month(["901", "902"])),
+      db.prepare("INSERT INTO calendar_month (region, month, built_at, payload) VALUES ('DE', '2027-01', 1, ?)").bind(month(["902", "903"])),
+      // Too far ahead to be on a screen today.
+      db.prepare("INSERT INTO calendar_month (region, month, built_at, payload) VALUES ('DE', '2027-06', 1, ?)").bind(month(["999"])),
+    ]);
+    expect(await runStoredMonthsFeedStep(env, now)).toEqual({ queued: 3, missing: 3 });
+    const rows = await db.prepare("SELECT source_id id, lane FROM intake_queue ORDER BY rank, source_id").all<{ id: string; lane: number }>();
+    expect(rows.results.map((r) => r.id).sort()).toEqual(["901", "902", "903"]);
+    expect(rows.results.every((r) => r.lane === 1)).toBe(true);
+    expect(await runStoredMonthsFeedStep(env, now)).toBeNull();
+  });
+});
