@@ -450,7 +450,7 @@
 <tr><th>Step</th><th>State</th><th>What was measured or changed</th></tr>
 <tr><td>1 Size warning</td><td>Live</td><td>Warns at 400 MB. The docs said D1 Free holds 5 GB. It is 500 MB</td></tr>
 <tr><td>2 Search scores</td><td>In the app, 0.3.87</td><td>Search results and the upcoming feed go through the same lookup as every other screen</td></tr>
-<tr><td>3 Kept scores</td><td>In the app, 0.3.87</td><td>A start with nothing changed reads the kept scores and builds no profile. Not timed on the phone yet</td></tr>
+<tr><td>3 Kept scores</td><td>In the app, 0.3.87</td><td>A start with nothing changed reads the kept scores and the kept calibration. Timed on the Pixel 8 over three cold starts: the scoring took 5.6 s on the first (profile 1.4, calibration 0.4, pool 3.9) and 1.2 s on the second and third (profile 0.5 to 0.7, pool 0.6). The profile is still built each start</td></tr>
 <tr><td>4 Intake</td><td>Live</td><td>Three titles a run on every other minute, so the 90-day refresh is never parked. Tried on this PC first: 30 titles stored in 14 runs, none failed</td></tr>
 <tr><td>5 Held titles kept fresh</td><td>Live</td><td>Dropped after 120 days without a fetch, not "a year after release". It has to stay under TMDB's 150-day refresh, or a title would be fetched again just to be dropped. Lanes 5 and 6 are never dropped</td></tr>
 <tr><td>6 Phone</td><td>In the app, 0.3.87</td><td>The phone keeps held facets three days, and stores a catalog page in one statement instead of 150. Not built: "lists carry their ids" (it would parse on the server for a 0.1 s background request) and reordering the first-fill files (they are pages in cursor order, and reordering breaks the cursor)</td></tr>
