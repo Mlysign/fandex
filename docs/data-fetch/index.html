@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fandex data fetch: measured, and the plan</title>
+<style>
+  :root { --bg:#141414; --panel:#1e1e1e; --line:#333; --text:#eaeaea; --dim:#a0a0a0; --blue:#659df2; --green:#5cc98a; --red:#e0685f; --amber:#e0b04a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  .ba { gap:28px; } .ba h3 { margin-top:8px; }
+  main { max-width:1480px; margin:0 auto; padding:28px 24px 80px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  h2 { font-size:19px; margin:44px 0 10px; padding-top:14px; border-top:1px solid var(--line); }
+  h3 { font-size:15px; margin:20px 0 6px; color:var(--blue); text-transform:uppercase; letter-spacing:.05em; }
+  p { margin:6px 0 10px; max-width:900px; }
+  .dim { color:var(--dim); }
+  .tldr { background:var(--panel); border-left:4px solid var(--blue); padding:14px 18px; margin:18px 0; }
+  .tldr li { margin:5px 0; }
+  table { border-collapse:collapse; width:100%; margin:10px 0 16px; font-size:14px; }
+  th, td { text-align:left; vertical-align:top; padding:7px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  td.n, th.n { text-align:right; white-space:nowrap; }
+  code { font:13px ui-monospace, Consolas, monospace; background:#2a2a2a; padding:1px 5px; border-radius:3px; }
+  .t { display:inline-block; min-width:22px; text-align:center; white-space:nowrap; padding:1px 7px; border-radius:4px; font:600 12px ui-monospace, Consolas, monospace; background:var(--blue); color:#111; margin-right:2px; }
+  .t.c { background:var(--amber); } .t.l { background:#777; color:#fff; } .t.w { background:#b58be8; } .t.d { background:#6fc7d6; }
+  .yes { color:var(--green); font-weight:600; } .no { color:var(--red); font-weight:600; } .part { color:var(--amber); font-weight:600; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:18px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:14px 16px; }
+  .card h4 { margin:0 0 6px; font-size:15px; }
+  .card p { margin:4px 0; }
+  .goal { border-top:4px solid var(--blue); }
+  .big { font-size:26px; font-weight:700; line-height:1.15; }
+  .arrow { color:var(--dim); font-weight:400; padding:0 6px; }
+  .bar { height:10px; background:#2a2a2a; border-radius:5px; overflow:hidden; margin:4px 0 2px; }
+  .bar i { display:block; height:100%; background:var(--blue); }
+  .bar i.warn { background:var(--amber); } .bar i.ok { background:var(--green); }
+  .est { color:var(--amber); font-size:12px; }
+  svg text { font-family:system-ui, "Segoe UI", sans-serif; }
+  @media (max-width:900px) { .grid, .grid3 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Fandex data fetch: measured, and the plan</h1>
+<p class="dim">Second version, 2026-12-13. Built from your three goals and from measurements taken today on the live API, the live database and your Pixel 8 (app 0.3.85). Your grammar and diagram style are kept for explaining. They did not shape the plan. A number marked <span class="est">estimate</span> is mine and not measured.</p>
+
+<div class="tldr">
+<strong>Short version</strong>
+<ul>
+<li><strong>The network is not what makes the app slow.</strong> A request to the API takes about 0.1 s. A cold start on the Pixel is 6.1 s of the phone computing scores, on every start, and it grows with every title in the phone's copy.</li>
+<li><strong>Daily writes are not the tight limit. Database size is.</strong> Yesterday used 1.9% of the daily writes. The database is at 267 MB of a 500 MB cap, and the code warns at 2 GB, which is wrong. There is room for about 6,500 more titles before something has to move out.</li>
+<li><strong>Scores are missing because the server holds 18% of what its own lists show.</strong> 31 of 175 calendar cards over four months. Only 15 titles coming out in the next 100 days are held at all.</li>
+<li><strong>The plan has three parts:</strong> the phone stops recomputing what has not changed, a cron intake fetches every title a list shows before a person asks, and the catalog grows by relevance inside a size budget.</li>
+<li><strong>The size limit has a cheap answer.</strong> Almost half of every stored film is the name and logo of streaming services, repeated on each title. Stored compactly the catalog can reach about 29,000 titles on the free plan, where it would stop near 18,000. Section 7.</li>
+<li><strong>Where it falls short:</strong> a first install still downloads 6 MB, and a just-announced title gets a weak score even when held.</li>
+</ul>
+</div>
+
+<h2>1. The places data lives, today and after</h2>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ddd"/></marker>
+  <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5cc98a"/></marker>
+</defs></svg>
+<div class="grid ba">
+<div>
+<h3>Today</h3>
+<svg viewBox="0 0 700 480" width="100%" role="img" aria-label="Today: providers, server with pool and shelf, static files and phone">
+  <rect x="20" y="20" width="300" height="80" rx="6" fill="#659df2"/>
+  <text x="170" y="50" text-anchor="middle" font-weight="700" fill="#111">DATA PROVIDERS</text>
+  <text x="170" y="70" text-anchor="middle" font-size="12" fill="#111">TMDB, IGDB, Open Library, Hardcover, BGG</text>
+  <text x="170" y="87" text-anchor="middle" font-size="12" fill="#111">Steam, Wikidata, Trakt</text>
+
+  <rect x="20" y="180" width="300" height="130" rx="6" fill="#659df2"/>
+  <text x="170" y="203" text-anchor="middle" font-weight="700" fill="#111">FANDEX SERVER</text>
+  <rect x="34" y="214" width="132" height="84" rx="4" fill="#1e1e1e"/>
+  <text x="100" y="236" text-anchor="middle" font-size="12" fill="#eaeaea" font-weight="600">POOL</text>
+  <text x="100" y="254" text-anchor="middle" font-size="11" fill="#a0a0a0">11,592 titles</text>
+  <text x="100" y="270" text-anchor="middle" font-size="11" fill="#a0a0a0">on every phone</text>
+  <text x="100" y="286" text-anchor="middle" font-size="11" fill="#a0a0a0">6,829 are random baseline</text>
+  <rect x="174" y="214" width="132" height="84" rx="4" fill="#1e1e1e"/>
+  <text x="240" y="236" text-anchor="middle" font-size="12" fill="#eaeaea" font-weight="600">SHELF</text>
+  <text x="240" y="254" text-anchor="middle" font-size="11" fill="#e0685f">128 titles</text>
+  <text x="240" y="270" text-anchor="middle" font-size="11" fill="#e0685f">thin facets, no refresh</text>
+  <text x="240" y="286" text-anchor="middle" font-size="11" fill="#e0685f">dropped after 90 days</text>
+
+  <rect x="400" y="180" width="200" height="80" rx="6" fill="#6fc7d6"/>
+  <text x="500" y="210" text-anchor="middle" font-weight="700" fill="#111">STATIC FILES</text>
+  <text x="500" y="230" text-anchor="middle" font-size="12" fill="#111">58 files, 6 MB</text>
+  <text x="500" y="247" text-anchor="middle" font-size="12" fill="#111">rebuilt each morning</text>
+
+  <rect x="20" y="360" width="580" height="70" rx="6" fill="#659df2"/>
+  <text x="310" y="388" text-anchor="middle" font-weight="700" fill="#111">USER PHONE</text>
+  <text x="310" y="410" text-anchor="middle" font-size="12" fill="#6b0f0a" font-weight="700">rescoring the whole copy on every start: 6.1 s</text>
+
+  <path d="M170 100 V178" stroke="#ddd" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="180" y="128" font-size="12" fill="#eaeaea">A  one title, only when a person opens it</text>
+  <text x="180" y="146" font-size="12" fill="#e0685f">A-list  cards only, never stored as titles</text>
+  <text x="180" y="164" font-size="12" fill="#e0685f">Cron adds no titles</text>
+
+  <path d="M170 310 V358" stroke="#ddd" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="180" y="330" font-size="12" fill="#eaeaea">B  cards, then "which do you hold",</text>
+  <text x="180" y="346" font-size="12" fill="#eaeaea">then their facets. 0.1 s a request</text>
+  <path d="M110 358 V312" stroke="#b58be8" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="34" y="338" font-size="12" fill="#b58be8">W  writes</text>
+
+  <path d="M320 225 H398" stroke="#ddd" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="330" y="217" font-size="11" fill="#eaeaea">site build</text>
+  <path d="M500 260 V358" stroke="#6fc7d6" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="510" y="305" font-size="12" fill="#6fc7d6">D  first fill:</text>
+  <text x="510" y="321" font-size="12" fill="#e0685f">16 s, scores wait</text>
+
+  <path d="M320 60 H670 V395 H602" stroke="#e0b04a" stroke-width="3" fill="none" marker-end="url(#a)"/>
+  <text x="345" y="84" font-size="12" fill="#e0b04a">C  search, trending, upcoming, filmographies,</text>
+  <text x="345" y="100" font-size="12" fill="#e0b04a">Trakt. The answer stays on the phone.</text>
+  <text x="345" y="116" font-size="12" fill="#e0685f">The server never learns what was shown.</text>
+
+  <text x="20" y="458" font-size="12" fill="#e0685f">Score on a list card: 18% of calendar cards. 0% of search results the phone's copy lacks.</text>
+</svg>
+</div>
+<div>
+<h3>After the plan</h3>
+<svg viewBox="0 0 700 480" width="100%" role="img" aria-label="After: providers, server with intake queue, held and pool, static files and phone">
+  <rect x="20" y="20" width="300" height="80" rx="6" fill="#659df2"/>
+  <text x="170" y="50" text-anchor="middle" font-weight="700" fill="#111">DATA PROVIDERS</text>
+  <text x="170" y="70" text-anchor="middle" font-size="12" fill="#111">TMDB, IGDB, Open Library, Hardcover, BGG</text>
+  <text x="170" y="87" text-anchor="middle" font-size="12" fill="#111">Steam, Wikidata, Trakt</text>
+
+  <rect x="20" y="180" width="300" height="130" rx="6" fill="#659df2"/>
+  <text x="170" y="203" text-anchor="middle" font-weight="700" fill="#111">FANDEX SERVER</text>
+  <rect x="30" y="214" width="88" height="84" rx="4" fill="#1e1e1e" stroke="#5cc98a" stroke-width="2"/>
+  <text x="74" y="236" text-anchor="middle" font-size="12" fill="#5cc98a" font-weight="600">QUEUE</text>
+  <text x="74" y="254" text-anchor="middle" font-size="11" fill="#a0a0a0">six lanes</text>
+  <text x="74" y="270" text-anchor="middle" font-size="11" fill="#a0a0a0">by priority</text>
+  <text x="74" y="286" text-anchor="middle" font-size="11" fill="#a0a0a0">3 a minute</text>
+  <rect x="126" y="214" width="88" height="84" rx="4" fill="#1e1e1e" stroke="#5cc98a" stroke-width="2"/>
+  <text x="170" y="236" text-anchor="middle" font-size="12" fill="#5cc98a" font-weight="600">HELD</text>
+  <text x="170" y="254" text-anchor="middle" font-size="11" fill="#a0a0a0">up to ~6,500</text>
+  <text x="170" y="270" text-anchor="middle" font-size="11" fill="#a0a0a0">full facets, fresh</text>
+  <text x="170" y="286" text-anchor="middle" font-size="11" fill="#a0a0a0">on no phone</text>
+  <rect x="222" y="214" width="88" height="84" rx="4" fill="#1e1e1e"/>
+  <text x="266" y="236" text-anchor="middle" font-size="12" fill="#eaeaea" font-weight="600">POOL</text>
+  <text x="266" y="254" text-anchor="middle" font-size="11" fill="#a0a0a0">11,592 titles</text>
+  <text x="266" y="270" text-anchor="middle" font-size="11" fill="#a0a0a0">on every phone</text>
+  <text x="266" y="286" text-anchor="middle" font-size="11" fill="#a0a0a0">same size as now</text>
+  <path d="M118 256 H124" stroke="#5cc98a" stroke-width="2" fill="none" marker-end="url(#ag)"/>
+  <path d="M214 256 H220" stroke="#ddd" stroke-width="2" fill="none" marker-end="url(#a)"/>
+
+  <rect x="400" y="180" width="200" height="80" rx="6" fill="#6fc7d6"/>
+  <text x="500" y="210" text-anchor="middle" font-weight="700" fill="#111">STATIC FILES</text>
+  <text x="500" y="230" text-anchor="middle" font-size="12" fill="#111">same 6 MB,</text>
+  <text x="500" y="247" text-anchor="middle" font-size="12" fill="#111">real titles first</text>
+
+  <rect x="20" y="360" width="580" height="70" rx="6" fill="#659df2"/>
+  <text x="310" y="388" text-anchor="middle" font-weight="700" fill="#111">USER PHONE</text>
+  <text x="310" y="410" text-anchor="middle" font-size="12" fill="#0d4a26" font-weight="600">scores kept between starts · held titles' facets kept once fetched</text>
+
+  <path d="M170 100 V178" stroke="#5cc98a" stroke-width="3" fill="none" marker-end="url(#ag)"/>
+  <text x="180" y="128" font-size="12" fill="#5cc98a">A-list  every unknown card goes to the queue</text>
+  <text x="180" y="146" font-size="12" fill="#5cc98a">A  intake fetches it, all sources in one step</text>
+  <text x="180" y="164" font-size="12" fill="#5cc98a">Stops at a size budget, not only a daily one</text>
+
+  <path d="M170 310 V358" stroke="#5cc98a" stroke-width="3" fill="none" marker-end="url(#ag)"/>
+  <text x="180" y="330" font-size="12" fill="#5cc98a">B  a list arrives with its ids. Facets are</text>
+  <text x="180" y="346" font-size="12" fill="#5cc98a">asked once a title, then kept on the phone</text>
+  <path d="M110 358 V312" stroke="#b58be8" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="74" y="338" font-size="12" fill="#b58be8">W</text>
+  <path d="M50 358 V312" stroke="#5cc98a" stroke-width="2" stroke-dasharray="4 3" fill="none" marker-end="url(#ag)"/>
+  <text x="22" y="352" font-size="11" fill="#5cc98a">seen</text>
+
+  <path d="M320 225 H398" stroke="#ddd" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="330" y="217" font-size="11" fill="#eaeaea">site build</text>
+  <path d="M500 260 V358" stroke="#6fc7d6" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <text x="510" y="305" font-size="12" fill="#6fc7d6">D  first fill:</text>
+  <text x="510" y="321" font-size="12" fill="#5cc98a">scores after ~7 s</text>
+
+  <path d="M320 60 H670 V395 H602" stroke="#e0b04a" stroke-width="1.5" stroke-dasharray="6 4" fill="none" marker-end="url(#a)"/>
+  <text x="345" y="84" font-size="12" fill="#e0b04a">C  only Trakt, episode lists and typed search.</text>
+  <text x="345" y="100" font-size="12" fill="#5cc98a">What search showed is reported ("seen")</text>
+  <text x="345" y="116" font-size="12" fill="#5cc98a">and joins the queue.</text>
+
+  <text x="20" y="458" font-size="12" fill="#5cc98a">Score on a list card: every title a list shows, within about an hour of its first appearance.</text>
+</svg>
+</div>
+</div>
+<p class="dim">Green is new or changed. Red is where today's version leaks. The score is computed on the phone in both, with no request.</p>
+
+<h2>2. The grammar</h2>
+<div class="grid">
+<div>
+<h3>Fetch types</h3>
+<table>
+<tr><td><span class="t">A</span></td><td><strong>Server takes a title from a provider and stores it.</strong> About 12 row writes and 16 to 22 KB of storage a title.</td></tr>
+<tr><td><span class="t">A-list</span></td><td><strong>Server takes a list of cards from a provider.</strong> Calendar month, popular games and books, game and book search. Cached, not stored as titles.</td></tr>
+<tr><td><span class="t">B</span></td><td><strong>Phone asks the server.</strong> Measured 0.05 to 0.17 s a request.</td></tr>
+<tr><td><span class="t c">C</span></td><td><strong>Phone asks a provider itself.</strong> The answer stays on the phone.</td></tr>
+<tr><td><span class="t d">D</span></td><td><strong>Phone reads static files</strong> from fandex.org. A new install fills its copy this way.</td></tr>
+<tr><td><span class="t l">L</span></td><td><strong>Local.</strong> Read or computed on the phone. Every score is L.</td></tr>
+<tr><td><span class="t w">W</span></td><td><strong>Write.</strong> Phone to Trakt, then server, then the phone's copy.</td></tr>
+</table>
+</div>
+<div>
+<h3>Fetch scope</h3>
+<table>
+<tr><td><strong>Card</strong></td><td>Title, date, poster, genres, crowd rating. <span class="no">Cannot be scored</span>. Your "Light".</td></tr>
+<tr><td><strong>Card + facets</strong></td><td>A card plus the title's tags and people. Measured: 2.2 KB a title, 0.4 KB compressed. <span class="yes">Scored</span>. Your "Light+".</td></tr>
+<tr><td><strong>Pool row</strong></td><td>What sits in the phone's copy. <span class="yes">Scored</span>.</td></tr>
+<tr><td><strong>Full</strong></td><td>The merged page. <span class="yes">Scored</span>.</td></tr>
+</table>
+<h3>Title states on the server</h3>
+<table>
+<tr><td><strong>Queued</strong> <span class="dim">(new)</span></td><td>Seen in a list, waiting for intake.</td></tr>
+<tr><td><strong>Held</strong></td><td>Stored with full facets, on no phone. Today's shelf, made first class.</td></tr>
+<tr><td><strong>Pool</strong></td><td>Somebody acted on it, or it is baseline. On every phone.</td></tr>
+</table>
+</div>
+</div>
+
+<h2>3. What I measured today</h2>
+<div class="grid">
+<div>
+<h3>Speed</h3>
+<table>
+<tr><th>What</th><th class="n">Measured</th><th>Where</th></tr>
+<tr><td>One API request (calendar month, lookup, popular list)</td><td class="n">0.05 to 0.17 s</td><td>PC and browser, live API</td></tr>
+<tr><td>Calendar screen, all its requests</td><td class="n">about 0.2 s</td><td>fandex.org in a browser</td></tr>
+<tr><td>App window on screen after a cold start</td><td class="n">1.07 s</td><td>Pixel 8</td></tr>
+<tr><td>Taste profile built, twice in a row</td><td class="n">0.80 s + 1.18 s</td><td>Pixel 8</td></tr>
+<tr><td>"What you seek out" list</td><td class="n">2.25 s</td><td>Pixel 8</td></tr>
+<tr><td>Score check against your ratings</td><td class="n">0.62 s</td><td>Pixel 8</td></tr>
+<tr><td>Scoring the copy, 8,929 titles</td><td class="n">3.34 s</td><td>Pixel 8</td></tr>
+<tr><td><strong>All scores ready after a cold start</strong></td><td class="n"><strong>6.1 s</strong></td><td>Pixel 8, every start</td></tr>
+<tr><td>First fill of the copy: 58 files, 6.0 MB</td><td class="n">16.2 s</td><td>Desktop browser. 2.1 s is download, 14 s is storing</td></tr>
+</table>
+<p>Scoring costs 0.37 ms a title. Every 1,000 titles added to the phone's copy add 0.4 s to every start and about 1.4 s to a first install.</p>
+</div>
+<div>
+<h3>Limits</h3>
+<table>
+<tr><th>Limit (free plan)</th><th class="n">Used</th><th></th></tr>
+<tr><td>Database size, 500 MB</td><td class="n">267 MB</td><td><div class="bar"><i class="warn" style="width:53%"></i></div>53%. The code's warning is set at 2 GB.</td></tr>
+<tr><td>Rows written a day, 100,000</td><td class="n">1,864</td><td><div class="bar"><i class="ok" style="width:2%"></i></div>1.9% yesterday</td></tr>
+<tr><td>Rows read a day, 5,000,000</td><td class="n">869,636</td><td><div class="bar"><i style="width:17%"></i></div>17%, with four accounts</td></tr>
+<tr><td>New titles a day (user taps), cap 500</td><td class="n">45 avg, 176 max</td><td><div class="bar"><i class="ok" style="width:9%"></i></div>last 14 days</td></tr>
+<tr><td>Calendar month builds a day, cap 150</td><td class="n">43 avg, 85 max</td><td><div class="bar"><i style="width:29%"></i></div></td></tr>
+<tr><td>Cron run</td><td class="n">10 ms CPU, 50 queries</td><td>A new title is 4 to 19 ms and about 12 queries, so 3 a run</td></tr>
+</table>
+<h3>Coverage</h3>
+<table>
+<tr><th>What</th><th class="n">Held</th><th class="n">Of</th></tr>
+<tr><td>Calendar cards, Nov to Feb, DE</td><td class="n">31</td><td class="n">175 (18%)</td></tr>
+<tr><td>of those: games · films · shows · books</td><td class="n">10 · 13 · 4 · 4</td><td class="n">70 · 37 · 48 · 20</td></tr>
+<tr><td>Titles coming out in the next 100 days, whole catalog</td><td class="n">15</td><td class="n"></td></tr>
+<tr><td>Held cards with six facets or fewer</td><td class="n">5</td><td class="n">31</td></tr>
+</table>
+</div>
+</div>
+<p>Where the 267 MB goes: raw provider data is 121 MB (85 MB of it TMDB, 15.5 KB a film or show), the built pages and facets are 73 MB, and the rest is rows, indexes, episodes and accounts. A film or show costs about 22 KB to hold, a game 11 KB, a book 9 KB.</p>
+
+<h2>4. What the measurements change</h2>
+<div class="grid">
+<div class="card"><h4>Wrong in the first version: "Home is a dozen requests"</h4><p>True, and it costs a few tenths of a second. Merging them is worth doing late, not first. The 6.1 s of computing is where the time is.</p></div>
+<div class="card"><h4>Wrong in the first version: "writes are the budget"</h4><p>Writes have 98% headroom today. Storage has 47%. A backfill of 8,000 classics would not fit next to everything else.</p></div>
+<div class="card"><h4>Confirmed: keep backfilled titles off the phone</h4><p>Each 1,000 titles on the phone is 0.4 s a start. 6,500 more would add 2.4 s to every start and 9 s to a first install.</p></div>
+<div class="card"><h4>New: there is almost nothing upcoming to recommend</h4><p>Recommended's first tier is "still to come". The catalog holds 15 such titles for the next 100 days. The calendar intake fixes this as a side effect.</p></div>
+</div>
+
+<h2>5. The plan, goal by goal</h2>
+
+<div class="grid3">
+<div class="card goal">
+<h4>Goal 1: loading time</h4>
+<p class="big">6.1 s <span class="arrow">to</span> about 1.5 s</p>
+<p class="dim">all scores ready after a cold start <span class="est">estimate</span></p>
+<p><strong>1a. Keep the scores between starts.</strong> A score only changes when your ratings, the taxonomy or the catalog change. The phone stores the scored list with a stamp of those three and reuses it. Saves the 3.3 s pass on a start where nothing changed.</p>
+<p><strong>1b. Build the taste profile once.</strong> It runs twice today. Saves about 1 s.</p>
+<p><strong>1c. Do not grow the phone's copy.</strong> Intake titles stay Held on the server.</p>
+<p><strong>1d. First install: real titles first.</strong> The files put the 4,763 titles people acted on before the 6,829 baseline ones, so scores and Recommended work at about 40% of the fill.</p>
+<p><strong>1e. Lists carry their ids.</strong> The server writes each card's Fandex id into the list when it builds it. Drops one request a screen.</p>
+<p><strong>1f. Facets of a Held title are fetched once</strong> and kept on the phone for 30 days.</p>
+</div>
+<div class="card goal">
+<h4>Goal 2: always a score</h4>
+<p class="big">18% <span class="arrow">to</span> about 100%</p>
+<p class="dim">of calendar and Home cards scored</p>
+<p><strong>2a. Intake for everything a list shows.</strong> The cron fetches each unknown card of the calendar and popular lists. See section 6.</p>
+<p><strong>2b. Search asks the server what it holds.</strong> Every other screen does. Search results the phone's copy lacks go from 0% scored to every held one.</p>
+<p><strong>2c. All sources in one step.</strong> Intake asks Steam for tags and Wikidata for people with the first fetch. Today that takes days and skips the shelf.</p>
+<p><strong>2d. Held titles are kept fresh</strong> like pool titles: more often as the release date nears, which is when tags fill in.</p>
+<p><strong>2e. Nothing a list names is dropped.</strong> Today a shelf title goes after 90 days.</p>
+</div>
+<div class="card goal">
+<h4>Goal 3: grow by relevance</h4>
+<p class="big">11,720 <span class="arrow">to</span> about 29,000</p>
+<p class="dim">titles held, inside the 500 MB cap, with records stored compactly <span class="est">estimate</span></p>
+<p><strong>3a. One queue, six lanes</strong>, fed by lists the server already fetches, by what people see and by vote counts. Section 6.</p>
+<p><strong>3b. A size budget.</strong> Intake slows at 400 MB and stops at 450 MB. The warning moves from 2 GB to 400 MB.</p>
+<p><strong>3c. Upcoming titles held: 15 to about 500</strong> for the next 100 days, across the three countries in use.</p>
+<p><strong>3d. Recommended may pick from Held titles</strong> that Home's feed carries (popular and upcoming). The phone scores those few hundred itself in about 0.1 s.</p>
+<p><strong>3e. Held titles get no page on fandex.org.</strong> A page appears when somebody acts on the title, as today. Google indexes 5 of 10,125 pages, so more pages is not what the site lacks.</p>
+</div>
+</div>
+
+<h3>How close each goal gets, and where it falls short</h3>
+<table>
+<tr><th>Goal</th><th>Today</th><th>After</th><th>Falls short</th></tr>
+<tr><td>Cold start, all scores ready</td><td>6.1 s</td><td>about 1.5 s when nothing changed <span class="est">estimate</span></td><td>After you rate something, the 3.3 s pass still runs once, behind the kept rail.</td></tr>
+<tr><td>First install</td><td>16 s before any score (desktop; longer on a phone, not measured)</td><td>scores from about 7 s <span class="est">estimate</span>, total unchanged</td><td>Still 6 MB and 58 files. Making the baseline smaller would fix it and would change the pull model, so it is not in this plan.</td></tr>
+<tr><td>A list screen</td><td>3 to 4 requests, about 0.2 s</td><td>1 to 2 requests</td><td>Small gain. It was never the slow part.</td></tr>
+<tr><td>Opening a title nobody holds</td><td>waits on a provider</td><td>rare: only a title no list ever showed</td><td>A typed search for something obscure still waits once.</td></tr>
+<tr><td>Score on calendar and Home cards</td><td>18%</td><td>about 100%, an hour after a title first appears</td><td>A new card has no score until intake reaches it. Signed out or with no ratings there is no score, by design.</td></tr>
+<tr><td>Score in Search</td><td>only titles in the phone's copy</td><td>every Held title. An unknown one after it was seen twice</td><td>The first person to find an obscure title sees no score on its card.</td></tr>
+<tr><td>Accuracy of a score</td><td>within one point 42%, within two 72% (your phone, today)</td><td>unchanged for titles you know. Better for new titles: full facets from the first fetch</td><td>A just-announced title has few tags, so its score sits near your average. 5 of 31 held cards are that thin. This plan does not fix it.</td></tr>
+<tr><td>Catalog</td><td>4,891 real titles, 6,829 random baseline</td><td>about 11,400 real titles <span class="est">estimate</span></td><td>Growth ends near 18,000 titles as records are stored today, near 29,000 once they are stored compactly (section 7).</td></tr>
+</table>
+
+<h2>6. The cron job</h2>
+<p>One queue table. Feeders put provider ids into it with a lane and a rank. One intake step takes from it. This replaces nothing that exists: the refresh jobs and the walks stay, and the walks shrink because intake does their work up front.</p>
+
+<h3>Lanes, in priority order</h3>
+<table>
+<tr><th>#</th><th>Lane</th><th>What goes in</th><th>Fed by</th><th>How often</th><th>Volume</th></tr>
+<tr><td>1</td><td><strong>On screen</strong></td><td>Cards of Home's Popular and Upcoming, and of the calendar months from last month to two ahead, for each country in use</td><td>The calendar builder and the popular lists, as they are built</td><td>Whenever a list is rebuilt, a few times a day</td><td>About 430 to start (DE measured: 144 of 175 missing), then 5 to 20 a day <span class="est">estimate</span></td></tr>
+<tr><td>2</td><td><strong>Release calendar</strong></td><td>The top 25 of each media type per month, from 30 days back to 120 days ahead. That is your "ranked ~100 within ~100 days", per month and with every type guaranteed a share</td><td>The calendar builder, storing 100 cards a month where it stores 40</td><td>Daily for open months</td><td>About 600 to start, then 10 to 30 a day <span class="est">estimate</span></td></tr>
+<tr><td>3</td><td><strong>Popular right now</strong></td><td>TMDB trending films and shows, IGDB's recent most-rated games, Open Library's weekly trending, BGG's hot list</td><td>The lists the server already fetches for Home, plus TMDB trending moved from the phone to the server</td><td>Daily</td><td>About 130 cards a day, mostly repeats. 10 to 20 new a day <span class="est">estimate</span></td></tr>
+<tr><td>4</td><td><strong>Seen by people</strong></td><td>Search results and tag, person and studio page cards the app showed and the server does not hold. Ranked by on how many days a title was seen. In at two</td><td>The app, in a batch, as provider ids with no account id</td><td>As it happens</td><td>Depends on users. Capped at 200 a day</td></tr>
+<tr><td>5</td><td><strong>Complete a series</strong></td><td>The missing parts of a film collection, game series or book series the pool already holds a part of</td><td>A walk over the pool's franchise facets</td><td>One pass, then weekly</td><td>Not measured. A count comes first</td></tr>
+<tr><td>6</td><td><strong>New, then classics</strong></td><td>Newly announced: the providers' upcoming lists past the calendar window, weekly. Classics: each medium's titles by vote count from the top down</td><td>One provider page a run while the queue is short</td><td>Continuous until the size budget</td><td>The remainder, about 5,000 titles <span class="est">estimate</span></td></tr>
+</table>
+<p>Your order was calendar, popular, new, classics. Mine keeps that and puts "seen" and "series" before "new": a title a person looked at, or the missing part of a series somebody owns, is more relevant than a newly announced title with three tags. Classics share lane 6 by medium: films 35%, games 30%, shows 20%, books 15%.</p>
+
+<h3>The intake step</h3>
+<table>
+<tr><th>Setting</th><th>Value</th><th>Why</th></tr>
+<tr><td>Trigger</td><td>The every-minute cron, after the refresh on view</td><td>It is the one the baseline walk ran on, at the same size</td></tr>
+<tr><td>Titles a run</td><td>3 at most. 2 when one is a game (Steam and Wikidata calls ride along)</td><td>10 ms CPU and 50 queries a run</td></tr>
+<tr><td>Ceiling a day</td><td>4,320 by the clock</td><td>1,440 runs times 3</td></tr>
+<tr><td>Daily budget</td><td><strong>20% of the day's writes</strong>: 20,000 rows, about 1,600 titles</td><td>Every other cap added up is about 67,000, so 20% never touches what accounts need</td></tr>
+<tr><td>Lanes 1 to 3</td><td>Always first, and exempt from the stop at 400 MB</td><td>They are small and they are what the app shows</td></tr>
+<tr><td>Lanes 4 to 6</td><td>Take what is left of the day's budget, in order</td><td></td></tr>
+<tr><td>Size budget</td><td>Lanes 5 and 6 stop at 400 MB. Lane 4 at 430 MB. Everything at 450 MB</td><td>The database stops accepting writes at 500 MB, for accounts too</td></tr>
+<tr><td>A failed fetch</td><td>Back in the queue after three days, dropped after three tries</td><td>The rule the refresh jobs already use</td></tr>
+<tr><td>A provider that is down</td><td>The lane skips that provider's titles for the run</td><td>The existing circuit breaker</td></tr>
+<tr><td>Off switches</td><td><code>INTAKE_OFF=1</code>, and <code>WALKS_OFF=1</code> parks it with the other walks</td><td>Set without a deploy</td></tr>
+<tr><td>What it creates</td><td>A Held title: full facets, no page, on no phone</td><td>A person acting on it moves it to the pool, as today</td></tr>
+</table>
+
+<h3>Keeping Held titles fresh, and letting them go</h3>
+<table>
+<tr><th>Title</th><th>Refreshed</th><th>Dropped</th></tr>
+<tr><td>Out within 14 days, either side</td><td>Daily</td><td>Never while a list names it</td></tr>
+<tr><td>15 to 120 days ahead</td><td>Every 3 days</td><td>Never while a list names it</td></tr>
+<tr><td>Released, from the calendar or popular lanes</td><td>Every 90 days, by the existing sweep</td><td>A year after release, if nobody opened it in 180 days</td></tr>
+<tr><td>Seen by people</td><td>Every 90 days</td><td>If nobody opened it in 180 days</td></tr>
+<tr><td>Series parts and classics</td><td>Every 90 days</td><td>Not dropped</td></tr>
+</table>
+<p>About 500 upcoming Held titles at those rates is about 200 refreshes a day, 600 row writes <span class="est">estimate</span>. Dropping is what keeps the size budget from filling with last year's calendar.</p>
+
+<h3>What a day looks like</h3>
+<table>
+<tr><th>Phase</th><th class="n">New titles a day</th><th class="n">Row writes</th><th class="n">Of the daily limit</th><th class="n">Database</th></tr>
+<tr><td>Days 1 and 2: lanes 1 to 3 catch up</td><td class="n">about 1,000 in all</td><td class="n">about 6,000 a day</td><td class="n">6%</td><td class="n">+20 MB</td></tr>
+<tr><td>Days 2 to 6: series and classics</td><td class="n">up to 1,600</td><td class="n">up to 20,000</td><td class="n">20%</td><td class="n">to 400 MB</td></tr>
+<tr><td>After: steady state</td><td class="n">30 to 70</td><td class="n">about 1,500 with refreshes</td><td class="n">1.5%</td><td class="n">flat, drops balance adds</td></tr>
+</table>
+<p class="dim">All <span class="est">estimate</span>, from 12 writes and about 20 KB a title. The first two days will give real numbers, and the size budget holds whatever they are.</p>
+
+<h2>7. Staying under 500 MB</h2>
+<p>Measured today on the live database. The limit is real, and it is further away than it looked: most of the space is data nobody reads.</p>
+<div class="grid">
+<div>
+<h3>What fills the 267 MB</h3>
+<table>
+<tr><th>Part</th><th class="n">Size</th><th></th></tr>
+<tr><td>Raw TMDB records, 5,482 films and shows</td><td class="n">85 MB</td><td><div class="bar"><i class="warn" style="width:32%"></i></div></td></tr>
+<tr><td>Built pages, facets and cards, 11,720 titles</td><td class="n">73 MB</td><td><div class="bar"><i style="width:27%"></i></div></td></tr>
+<tr><td>Raw records of every other provider</td><td class="n">36 MB</td><td><div class="bar"><i style="width:13%"></i></div></td></tr>
+<tr><td>Accounts, episodes, calendar months, kept answers</td><td class="n">about 8 MB</td><td><div class="bar"><i class="ok" style="width:3%"></i></div></td></tr>
+<tr><td>Rows, indexes and free space</td><td class="n">about 65 MB</td><td><div class="bar"><i style="width:24%"></i></div></td></tr>
+</table>
+<p>Seen another way: the <strong>6,829 baseline-only titles hold 103 MB</strong>, close to 40% of the database. They are random ordinary titles the score compares your picks against.</p>
+</div>
+<div>
+<h3>Inside one TMDB record, 18.3 KB on average</h3>
+<table>
+<tr><th>Field</th><th class="n">Bytes</th><th class="n">Could be</th></tr>
+<tr><td>Where to watch, per country. Every service with its name and logo path, repeated on every title</td><td class="n">8,018</td><td class="n">628</td></tr>
+<tr><td>Release dates, per country, with empty fields</td><td class="n">3,522</td><td class="n">910</td></tr>
+<tr><td>Credits</td><td class="n">2,410</td><td class="n">same</td></tr>
+<tr><td>Everything else</td><td class="n">4,345</td><td class="n">same</td></tr>
+<tr><td><strong>Total</strong></td><td class="n"><strong>18,295</strong></td><td class="n"><strong>about 8,300</strong></td></tr>
+</table>
+<p class="dim">Measured on a sample of 60 records, with the lossless form below.</p>
+</div>
+</div>
+
+<h3>The compact form loses nothing</h3>
+<table>
+<tr><th>Part</th><th>Stored today</th><th>Stored compactly</th><th>Lossless because</th></tr>
+<tr><td>A streaming service</td><td>Its number, name and logo path, on every title in every country</td><td>Its number. One shared list holds each service's name and logo once</td><td>A service's name and logo are the same everywhere, so joining the list back gives what is stored today</td></tr>
+<tr><td>The link to TMDB's watch page</td><td>One a country</td><td>Not stored</td><td>It follows a fixed pattern: the title's id and the country</td></tr>
+<tr><td>The kind of offer</td><td>One a country</td><td>Not stored</td><td>Our own code works it out from the lists. TMDB never sends it</td></tr>
+<tr><td>A release date</td><td>Country, kind, day and time, certification, note, descriptors, language, empty or not</td><td>Country, kind, day, certification. A note, descriptors or a language only where one is filled in. The time only where it is not midnight</td><td>An empty field is rebuilt as empty. In the sample 38% of dates carry a note, 6% a language, 1% descriptors, and every time was midnight</td></tr>
+</table>
+<p>Before it runs on the live database, a test rebuilds every stored record from its compact form and compares it with the original, the way the Worker's port was proven against the old site. The rewrite only goes ahead when every record matches. One side effect is wanted: when TMDB renames a service, every title shows the new name at once.</p>
+
+<h3>The options, best first</h3>
+<table>
+<tr><th>#</th><th>Option</th><th class="n">Frees</th><th>What it costs</th><th>My call</th></tr>
+<tr><td>A</td><td><strong>Store TMDB records compactly</strong>, losslessly: services as numbers, dates without the empty fields</td><td class="n">about 55 MB now. Each new film or show costs about 12 KB where it costs 22 <span class="est">estimate</span></td><td>Medium work on the Worker. Two database queries read these fields and change with it. No change to what the app shows. Existing records are rewritten in place by the cron, with no call to TMDB, after the round-trip test has passed on all of them.</td><td class="yes">Do it, before the classics lane</td></tr>
+<tr><td>B</td><td><strong>A size budget with a share kept for accounts</strong>: the catalog may grow to 400 MB, the last 100 MB is for people's libraries and for headroom</td><td class="n">nothing, it protects</td><td>Already in the cron design. The health route reports size, and intake stops by itself.</td><td class="yes">Do it, with step 1</td></tr>
+<tr><td>C</td><td><strong>Let unused Held titles go</strong>: last year's calendar, seen-once search results</td><td class="n">keeps steady state flat</td><td>Already in the cron design.</td><td class="yes">Do it</td></tr>
+<tr><td>D</td><td><strong>Baseline-only titles keep only what the score needs</strong>: facets and the card, not the raw record and the built page</td><td class="n">about 60 MB after A <span class="est">estimate</span></td><td>Opening one of them waits on the provider once. A change to how facets are built means fetching all 6,829 again, about two days of cron, where today it is recomputed from the stored record. That has happened four times in two months.</td><td class="part">Hold in reserve</td></tr>
+<tr><td>E</td><td><strong>Accounts in a database of their own</strong>. The free plan allows ten databases of 500 MB each</td><td class="n">a second 500 MB</td><td>Large. Sign-in, saving, merging and erasing accounts all join account rows to titles today. This is the code where a mistake loses a library.</td><td class="part">Only when accounts pass about 60 MB</td></tr>
+<tr><td>F</td><td><strong>Raw records out of the database</strong>, into file storage</td><td class="n">about 65 MB after A</td><td>Large. About ten queries read inside the raw record directly.</td><td class="no">Last resort</td></tr>
+<tr><td>G</td><td>Compress the stored records</td><td class="n">about 75%</td><td>The database could no longer read inside them, which those ten queries do.</td><td class="no">No</td></tr>
+</table>
+
+<h3>Where that leaves the limit</h3>
+<table>
+<tr><th></th><th class="n">Used</th><th class="n">Room for new titles up to 400 MB</th><th class="n">Catalog could reach</th></tr>
+<tr><td>Today</td><td class="n">267 MB</td><td class="n">about 6,500 at 20 KB each</td><td class="n">about 18,000 titles</td></tr>
+<tr><td>With A</td><td class="n">about 211 MB</td><td class="n">about 17,000 at 11 KB each</td><td class="n">about 29,000 titles</td></tr>
+<tr><td>With A and D</td><td class="n">about 150 MB</td><td class="n">about 22,000</td><td class="n">about 34,000 titles</td></tr>
+</table>
+<p class="dim">All three rows are <span class="est">estimate</span>. One thing I could not check: whether the size Cloudflare counts falls when records shrink, or only stops growing while the freed space is reused. For the limit both work. The first few hundred rewritten records will show which it is.</p>
+<p>Accounts are small today (about 17,000 rows for the heaviest library, under 2 MB). At 1,000 accounts with libraries a tenth that size, they would need about 150 MB <span class="est">estimate</span>. That is when option E comes due, and it is why the catalog stops at 400 and not at 490.</p>
+
+<h2>8. Order to build it in</h2>
+<table>
+<tr><th>#</th><th>Step</th><th>Goal</th><th>Size</th><th>Proof it worked</th></tr>
+<tr><td>1</td><td>Size warning from 2 GB to 400 MB</td><td>3</td><td>One line, Worker</td><td>The health route reports it</td></tr>
+<tr><td>2</td><td>Search results go through the same lookup as every other screen</td><td>2</td><td>Small, app</td><td>A Held title shows its score in Search</td></tr>
+<tr><td>3</td><td>Keep the scored list between starts, build the profile once</td><td>1</td><td>Medium, app</td><td>The same log lines on the Pixel: 6.1 s before, measured after</td></tr>
+<tr><td>4</td><td>Queue, intake step, lanes 1 to 3, the size budget, the off switch</td><td>2, 3</td><td>Medium, Worker, one migration</td><td>The four-month count: 31 of 175 before, measured after</td></tr>
+<tr><td>5</td><td>Held titles refreshed and no longer dropped while a list names them</td><td>2</td><td>Small, Worker</td><td></td></tr>
+<tr><td>6</td><td>Lists carry their ids. The phone keeps Held facets. First-fill files put real titles first</td><td>1</td><td>Medium, Worker, app and site build</td><td>Requests a screen, counted in the browser</td></tr>
+<tr><td>7</td><td>Store TMDB records compactly and losslessly (section 7, option A)</td><td>3</td><td>Medium, Worker</td><td>Every stored record rebuilt from its compact form matches the original. Then database size before and after</td></tr>
+<tr><td>8</td><td>Lanes 5 and 6: series and classics</td><td>3</td><td>Small each</td><td>Database size and held count, daily</td></tr>
+<tr><td>9</td><td>Lane 4: seen by people. Home's feed as one answer</td><td>2, 3</td><td>Medium, Worker and app</td><td>A sentence in the privacy text goes out first</td></tr>
+</table>
+<p>Steps 1 to 3 need no decision from you. Step 4 touches the catalog's write path, so it is built and tested against a local database before it goes live.</p>
+
+<h2>Built on 2026-12-13</h2>
+<p>All nine steps are in code, and the server half is live. What differs from the plan above is listed, with the reason.</p>
+<table>
+<tr><th>Step</th><th>State</th><th>What was measured or changed</th></tr>
+<tr><td>1 Size warning</td><td>Live</td><td>Warns at 400 MB. The docs said D1 Free holds 5 GB. It is 500 MB</td></tr>
+<tr><td>2 Search scores</td><td>In the app, 0.3.87</td><td>Search results and the upcoming feed go through the same lookup as every other screen</td></tr>
+<tr><td>3 Kept scores</td><td>In the app, 0.3.87</td><td>A start with nothing changed reads the kept scores and builds no profile. Not timed on the phone yet</td></tr>
+<tr><td>4 Intake</td><td>Live</td><td>Three titles a run on every other minute, so the 90-day refresh is never parked. Tried on this PC first: 30 titles stored in 14 runs, none failed</td></tr>
+<tr><td>5 Held titles kept fresh</td><td>Live</td><td>Dropped after 120 days without a fetch, not "a year after release". It has to stay under TMDB's 150-day refresh, or a title would be fetched again just to be dropped. Lanes 5 and 6 are never dropped</td></tr>
+<tr><td>6 Phone</td><td>In the app, 0.3.87</td><td>The phone keeps held facets three days, and stores a catalog page in one statement instead of 150. Not built: "lists carry their ids" (it would parse on the server for a 0.1 s background request) and reordering the first-fill files (they are pages in cursor order, and reordering breaks the cursor)</td></tr>
+<tr><td>7 Compact records</td><td>Live, rewrite running</td><td>Every one of the 5,482 live TMDB records was packed, unpacked and compared: all identical. 85.0 MB becomes 46.4 MB, so it saves 38.6 MB, not the 55 MB estimated in section 7. Each record names its own services, which costs about 1.8 KB a record and means no record depends on another</td></tr>
+<tr><td>8 Series and classics</td><td>Live</td><td>Film series through TMDB collections. Films, games and shows by vote count from the top down. Not built: game and book series, and a most-read list for books, which has no source I have seen the shape of</td></tr>
+<tr><td>9 Seen by people</td><td>Live</td><td>No new request from the app: the lookup a screen already makes names the titles. The server keeps the provider id and the day of one it lacks, and stores it on the second day. The privacy text has the paragraph, in both languages. Not built: Home's feed as one answer. It is already kept three hours on the phone, so it is a server route for a small gain</td></tr>
+</table>
+<p>With the saving measured at 38.6 MB, the capacity table in section 7 is about 2,000 titles too generous in each row.</p>
+
+<h2>9. Decided</h2>
+<table>
+<tr><th>Question</th><th>Your answer, 2026-12-13</th></tr>
+<tr><td>Backfilled titles on every phone or on the server?</td><td>On the server.</td></tr>
+<tr><td>Pages on fandex.org for them?</td><td>No.</td></tr>
+<tr><td>How wide is the calendar lane?</td><td>About 100 ranked titles within about 100 days. Built as the top 25 of each type a month, 30 days back to 120 ahead.</td></tr>
+<tr><td>How is the cron limited?</td><td>By a share of the daily limit, then by priority: calendar, popular, new, classics. Built as 20% of the day's writes, with "seen" and "series" before "new".</td></tr>
+<tr><td>May Recommended pick from titles held on the server?</td><td>Yes, the ones Home's feed carries.</td></tr>
+<tr><td>May the app report which titles a search showed, with no account id?</td><td>Yes, with a sentence in the privacy text.</td></tr>
+<tr><td>Should a score built on few facets look different?</td><td>No. A score is shown the same way regardless.</td></tr>
+<tr><td>How to stay under the database's size limit?</td><td>Compact TMDB records, lossless. A size budget and dropping unused titles with it. The other options stay in reserve.</td></tr>
+</table>
+
+<h2>10. Not part of this plan, found on the way</h2>
+<ul>
+<li>The database read 870,000 rows yesterday with four accounts. Most of that is fixed work the cron and the kept answers do whether anybody is there. Worth one look before launch day.</li>
+<li><code>docs/worker.md</code> says the free database holds 5 GB. That is the account's total. One database holds 500 MB.</li>
+</ul>
+
+</main>
+</body>
+</html>

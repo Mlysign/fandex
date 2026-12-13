@@ -201,7 +201,7 @@ async function upcomingSet(env: Env, now: number): Promise<Key[]> {
     env.DB,
     `SELECT l.source, l.source_id, l.media_type
        FROM media_links l CROSS JOIN media_items mi ON mi.id = l.media_item_id
-      WHERE l.source IN (${SOURCES_SQL}) AND mi.browsed = 0
+      WHERE l.source IN (${SOURCES_SQL}) AND (mi.browsed = 0 OR mi.intake_lane IS NOT NULL)
         AND (l.release_date IS NULL OR l.release_date = '' OR l.release_date >= ?)
       LIMIT ?`,
     [isoDay(now - UPCOMING_RECENT_DAYS * DAY), UPCOMING_SET_MAX],
@@ -290,7 +290,9 @@ export async function runSweepStep(env: Env, slots = 1, now = nowSeconds()): Pro
   // and their 40 items (measured on the live database, 2026-11-29).
   const page = await all<LinkKey & { last_synced: number; browsed: number }>(
     env.DB,
-    `SELECT l.source, l.source_id, l.media_type, l.last_synced, mi.browsed
+    `SELECT l.source, l.source_id, l.media_type, l.last_synced,
+            -- A series part or a classic intake holds (lanes 5 and 6) is kept like a pool title.
+            CASE WHEN mi.intake_lane >= 5 THEN 0 ELSE mi.browsed END AS browsed
        FROM media_links l CROSS JOIN media_items mi ON mi.id = l.media_item_id
       WHERE l.source = ? AND (l.source_id, l.media_type) > (?, ?)
       ORDER BY l.source_id, l.media_type

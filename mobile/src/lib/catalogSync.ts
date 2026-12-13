@@ -92,36 +92,40 @@ export async function storePage(db: SQLiteDatabase, items: DeltaPage['items'], n
   }
   // The title in this device's languages (lib/localTitles.ts); [] before the first switch is the catalog's own.
   const langs = await titleLangs(db);
+  // The whole page goes to SQLite as ONE statement, its rows as a JSON list
+  // (since 2026-12-13). A statement a row was 150 trips to the database a page:
+  // a first install stored its 58 files in 14 s of a 16 s fill, with the
+  // download itself done in two.
+  const rows = JSON.stringify(items.map((item) => {
+    const v = item.vector;
+    return [
+      v.id, v.type, localTitle(v, langs), normalizeName(v.title), v.slug, v.posterUrl, v.releaseDate, v.year,
+      v.communityScore, v.communityVotes ?? 0, item.updatedAt, JSON.stringify(v), JSON.stringify(item.facets),
+    ];
+  }));
+  const at = (i: number) => `json_extract(j.value, '$[${i}]')`;
   await inTransaction(db, async () => {
-    const insert = await db.prepareAsync(
+    await db.runAsync(
       // `release_date` is the date in this device's country where one is known
       // (lib/localDates.ts), `world_date` the catalog's own. Written together, so
       // a re-synced film does not fall back to the worldwide day.
       `INSERT INTO catalog (id, type, title, norm_title, slug, poster_url, release_date, world_date, year,
                             community_score, community_votes, updated_at, vector, facets)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-               COALESCE((SELECT r.date FROM regional_date r
-                          WHERE ?2 = 'movie'
-                            AND r.region = (SELECT value FROM meta WHERE key = '${DATE_REGION_KEY}')
-                            AND r.media_item_id = ?1), ?7),
-               ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+       SELECT ${at(0)}, ${at(1)}, ${at(2)}, ${at(3)}, ${at(4)}, ${at(5)},
+              COALESCE((SELECT r.date FROM regional_date r
+                         WHERE ${at(1)} = 'movie'
+                           AND r.region = (SELECT value FROM meta WHERE key = '${DATE_REGION_KEY}')
+                           AND r.media_item_id = ${at(0)}), ${at(6)}),
+              ${at(6)}, ${at(7)}, ${at(8)}, ${at(9)}, ${at(10)}, ${at(11)}, ${at(12)}
+         FROM json_each(?1) j
+        WHERE true
        ON CONFLICT(id) DO UPDATE SET
          type = excluded.type, title = excluded.title, norm_title = excluded.norm_title, slug = excluded.slug,
          poster_url = excluded.poster_url, release_date = excluded.release_date, world_date = excluded.world_date, year = excluded.year,
          community_score = excluded.community_score, community_votes = excluded.community_votes,
          updated_at = excluded.updated_at, vector = excluded.vector, facets = excluded.facets`,
+      [rows],
     );
-    try {
-      for (const item of items) {
-        const v = item.vector;
-        await insert.executeAsync([
-          v.id, v.type, localTitle(v, langs), normalizeName(v.title), v.slug, v.posterUrl, v.releaseDate, v.year,
-          v.communityScore, v.communityVotes ?? 0, item.updatedAt, JSON.stringify(v), JSON.stringify(item.facets),
-        ]);
-      }
-    } finally {
-      await insert.finalizeAsync();
-    }
     await setMeta(db, CURSOR_KEY, JSON.stringify(next));
   });
 }

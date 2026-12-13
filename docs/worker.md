@@ -368,7 +368,7 @@ Each of these is a way the Worker differs from the site, and each has a test.
   no account holds, hid or watched an episode of, nor the baseline nor an IP override names; their
   links, doc and seasons go by cascade. It reads every title once (11,708 rows read, measured
   live). It records the database's size in `kv` (`db_size_bytes`, shown to an admin as `dbBytes`
-  on `/v1/health`) and logs `db_size_high` past 2 GB. 267 MB on 2026-12-08; D1 Free holds 5 GB. A failed TMDB refresh no longer moves
+  on `/v1/health`) and logs `db_size_high` past 400 MB. 267 MB on 2026-12-13; D1 Free holds 500 MB in one database (5 GB is the account's total). A failed TMDB refresh no longer moves
   `last_synced` (the stored copy's age, which TMDB's six-month cap counts from); the link is set
   aside in `kv` for a week instead, and a failure past 180 days logs `tmdb_retention_overdue`.
 
@@ -570,6 +570,47 @@ Each of these is a way the Worker differs from the site, and each has a test.
   `ol_titles_cursor`, parked at `done` for good). ⚠️ That walk has no second pass: a book whose
   editions failed to load the one time it was asked (4 of 1,227 on 2026-11-22) gets its titles
   only when it is next resolved.
+- **Intake stores the titles the server's own lists name, before anybody opens them**
+  (`src/intake.ts`, `src/intakeFeeds.ts`, migration 0013, 2026-12-13; the reasoning is
+  `docs/data-fetch/index.html`). Feeders put provider ids into `intake_queue` with a lane, and
+  `runIntakeStep` on the every-minute trigger (odd minutes) stores three a run (two when one is a
+  game) through `resolveItem` as HELD titles (`browsed = 1`, `media_items.intake_lane` set):
+  answered by `/v1/lookup` with facets, on no phone, with no page on fandex.org.
+
+  | Lane | What | Fed by |
+  |---|---|---|
+  | 1 screen | this and the next two months of the calendar, the first page of each popular list | `feedIntake` (calendar.ts), `runPopularFeedStep` |
+  | 2 calendar | the calendar's months three and four | `feedIntake` |
+  | 3 popular | the popular lists' second pages, most awaited games | `runPopularFeedStep`, one list a ten-minute run, each once a day |
+  | 4 seen | a title a card lookup named on two different days | `noteSeen`, from `POST /v1/lookup` with `facets` |
+  | 5 series | the rest of a TMDB film collection the pool holds a part of | `runSeriesFeedStep`, a lap a week |
+  | 6 deep | each medium's most voted-on titles, from the top down (films, games, shows 7 : 6 : 4) | `runDeepFeedStep`, a page a run while under 200 wait |
+
+  Budgets: `DAILY_INTAKE_CAP` (1,600 titles a day, its own kind, never the users' `fetch`), and the
+  database's size as the daily housekeeping wrote it to `kv` (`db_size_bytes`): lanes 5 and 6 stop
+  at 400 MB, lane 4 at 430, everything at 450. `INTAKE_OFF=1` (`wrangler secret put`) parks intake
+  and every feeder without a deploy. A failed fetch parks its row (lane + 100) for three days, three
+  times; a title the provider does not have stays parked 90 days so a list does not ask again.
+  A sighting (lane 50, the day in `rank`) is never read by the step, costs nothing when a lookup
+  names nothing new, is capped by `DAILY_SEEN_CAP` (400 a day) and is forgotten after 30 days.
+  It holds a provider id and a day, and nothing of the caller: the privacy text says so.
+  An intake title is kept fresh like a pool title (the upcoming set, the sweep, the Steam, Wikidata
+  and re-derive walks all read `browsed = 0 OR intake_lane IS NOT NULL`). Housekeeping drops one of
+  lanes 1 to 4 after 120 days without a fetch and never one of lanes 5 and 6; a title a person acts
+  on moves to the pool as before. ⚠️ Not built: series for games and books, a most-read list for
+  books (no list whose shape this code has seen).
+- **A stored TMDB record is packed, and reads as it was** (`src/lib/sources/compact.ts`,
+  2026-12-13). "Where to watch" names a service once and a country's services by id; a release date
+  is `[type, day, certification, note, language, descriptors]` with empty ones cut from the end.
+  Lossless by construction: a field is packed only when it has exactly the shape the packed form can
+  say, anything else is left as it is. Checked on every live record before it went live: 5,482 of
+  5,482 came back identical, 85.0 MB became 46.4 MB. Code reads a record through `parseStored` and
+  writes it through `storedJson`; the two queries that read inside a record in SQL
+  (`RELEASE_DATES_SQL`, the streaming query of `catalogPlatformsJson`) name both forms. The records
+  stored before are rewritten by `runCompactStep` (`src/compactWalk.ts`, eight a run on the
+  every-minute trigger, started with `compact_go` = `1` in `kv` on 2026-12-13; `compact_cursor`
+  reads `done` when through). It compares each record with its unpacked self before writing and
+  logs `compact_mismatch` for one that differs, which it leaves alone.
 - **The baseline walk puts the score's random draw into the pool** (`runBaselineStep`,
   `src/baseline.ts`, migration 0008, 2026-10-26). `scripts/baseline-draw.mjs` lists every title a
   provider knows above a vote floor (TMDB films with 200+ votes, shows with 100+, IGDB games with a

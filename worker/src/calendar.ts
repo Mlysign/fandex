@@ -32,11 +32,24 @@ import { upcomingOpenLibrary } from "@/lib/sources/openlibrary";
 import { bookLanguagesFor, mergeBookCards, type BookCard } from "@/lib/sources/bookPure";
 import { upcomingHardcover } from "@/lib/sources/hardcover";
 import { hardcoverHalf } from "./hardcover";
+import { enqueue, LANE, type IntakeRef } from "./intake";
 
 /** How deep a stored month goes. The calendar shows 15; the rest is room to filter. */
 export const MONTH_POOL_DEPTH = 40;
 /** At least this many of a month's books, when the month has them, whatever the ranking says (see buildMonth). */
 export const BOOK_FLOOR = 5;
+/**
+ * How many of each media type a built month hands to intake (src/intake.ts),
+ * in the provider's own order: wider than the 40 cards stored, so a filter or
+ * a country's ranking that brings a title up finds it held. Four types, so
+ * about a hundred a month.
+ */
+export const INTAKE_PER_TYPE = 25;
+/** The months whose stored cards are on a screen today: last month to two ahead. Their cards are intake's first lane. */
+export const INTAKE_SCREEN_FROM = -1;
+export const INTAKE_SCREEN_TO = 2;
+/** Intake's calendar lane reaches this many months ahead: about 120 days. */
+export const INTAKE_CALENDAR_TO = 4;
 /** How far from the current month a request may ask. Wider than the cron's window on purpose. */
 export const SERVABLE_MONTHS = 24;
 /** The window the cron keeps fresh: the site's snapshot window, -5 .. +6. */
@@ -152,6 +165,13 @@ export function inWindow(candidates: FeedCandidate[], win: { gte: string; lte: s
  * month cached for a day would pin an outage in place.
  */
 export async function buildMonth(env: Env, month: string, region: string): Promise<StoredMonth | null> {
+  return (await buildMonthWide(env, month, region))?.stored ?? null;
+}
+
+const refOf = (c: FeedCandidate): IntakeRef => ({ source: c.source, id: c.sourceId ?? String(c.rawId), type: c.type });
+
+/** The month as it is stored, and beside it the wider list intake is handed: each type's first `INTAKE_PER_TYPE` in the month, never stored. */
+export async function buildMonthWide(env: Env, month: string, region: string): Promise<{ stored: StoredMonth; wide: IntakeRef[] } | null> {
   useSharedIgdbToken(env);
   const win = monthWindow(month);
   // A month is built per region, so its books are in English and the region's languages (2026-11-03).
@@ -190,7 +210,29 @@ export async function buildMonth(env: Env, month: string, region: string): Promi
   const extraBooks = inWindow(books, win).filter((b) => !placed.has(b.id)).slice(0, Math.max(0, BOOK_FLOOR - ranked.filter((c) => c.type === "book").length));
   ranked.push(...extraBooks);
   // Books are not in `partial`: a month a year out often has none, and that is an answer.
-  return { partial: !games.length || !movies.length || !shows.length, items: ranked.map(toCard) };
+  // Interleaved, so each type's first title is asked for before any type's second.
+  const perType = [games, movies, shows, books].map((list) => inWindow(list, win).slice(0, INTAKE_PER_TYPE));
+  const wide: IntakeRef[] = [];
+  for (let i = 0; i < INTAKE_PER_TYPE; i++) for (const list of perType) if (list[i]) wide.push(refOf(list[i]));
+  return { stored: { partial: !games.length || !movies.length || !shows.length, items: ranked.map(toCard) }, wide };
+}
+
+/**
+ * Hand a built month's titles to intake: the stored cards of a month on screen
+ * today in the first lane, in the month's own order, and the wider list of
+ * every month up to `INTAKE_CALENDAR_TO` ahead in the calendar lane. Two
+ * statements at most, and a failure is logged and nothing else: the month is
+ * stored either way.
+ */
+export async function feedIntake(db: D1Database, month: string, built: { stored: StoredMonth; wide: IntakeRef[] }, now: Date): Promise<void> {
+  const away = monthDistance(monthKey(now), month);
+  if (away < INTAKE_SCREEN_FROM || away > INTAKE_CALENDAR_TO) return;
+  try {
+    if (away <= INTAKE_SCREEN_TO) await enqueue(db, LANE.screen, built.stored.items.map((c) => ({ source: c.source, id: c.sourceId, type: c.type })), Math.abs(away) * 1000);
+    await enqueue(db, LANE.calendar, built.wide, Math.abs(away) * 1000);
+  } catch (e) {
+    console.warn("calendar_intake_failed", { month, error: e instanceof Error ? e.message : String(e) });
+  }
 }
 
 // `at` is the caller's clock, the same one staleness is judged against. Stamping
@@ -330,11 +372,12 @@ export async function runCalendarStep(env: Env, now = new Date()): Promise<{ bui
   if (!(await spendShared(env, "calendar", capFrom(env.DAILY_CALENDAR_CAP, DEFAULT_DAILY_CALENDAR_CAP)))) {
     return { built: null };
   }
-  const built = await buildMonth(env, pick.month, pick.region);
+  const built = await buildMonthWide(env, pick.month, pick.region);
   if (!built) {
     await kvSet(env.DB, CALENDAR_BACKOFF_KEY, "1", CALENDAR_BACKOFF_SECONDS);
     return { built: `${pick.region}:${pick.month}`, failed: true };
   }
-  await storeMonth(env.DB, pick.region, pick.month, built, now);
+  await storeMonth(env.DB, pick.region, pick.month, built.stored, now);
+  if (env.INTAKE_OFF !== "1") await feedIntake(env.DB, pick.month, built, now);
   return { built: `${pick.region}:${pick.month}` };
 }

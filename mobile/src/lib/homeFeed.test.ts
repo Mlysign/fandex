@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { attachFacets, balanceByType, cardFacets, holdCards, LOOKUP_FACETS_MAX, MAX_OWN_UPCOMING, RAIL_SIZE, recommend, tierOf, upcomingRail, type Candidate, type FeedCard, type Scored } from '~/lib/homeFeed';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { forgetHeldFacets, attachFacets, balanceByType, cardFacets, holdCards, LOOKUP_FACETS_MAX, MAX_OWN_UPCOMING, RAIL_SIZE, recommend, tierOf, upcomingRail, type Candidate, type FeedCard, type Scored } from '~/lib/homeFeed';
 
 /** A score as `recommend` takes one: the number that ranks, with its band as the score computes it around an average of 50 (green from 60, orange under 40). */
 const scored = (n: number | null | undefined, center = 50): Scored | null => (n == null ? null : { score: n, band: n >= center + 10 ? 'high' : n <= center - 10 ? 'low' : 'usual' });
@@ -135,6 +135,21 @@ describe('wishlisted titles in Recommended (2026-10-23)', () => {
 });
 
 describe('Fandex facets for cards the catalog copy lacks (2026-11-07)', () => {
+  beforeEach(() => forgetHeldFacets());
+
+  it('asks once for a title and not again while the answer is kept (2026-12-13)', async () => {
+    const card = () => [{ key: 'k', id: 'held', source: 'tmdb', sourceId: '7', type: 'movie' as const, title: 'T' }] as unknown as Parameters<typeof attachFacets>[0];
+    let calls = 0;
+    const ask = async () => { calls++; return { found: [{ source: 'tmdb', type: 'movie', id: '7', facets: [{ kind: 'tag' as const, key: 'heist', label: 'Heist' }] }] }; };
+    const first = card();
+    await attachFacets(first, async () => new Set(), ask);
+    const second = card();
+    await attachFacets(second, async () => new Set(), ask);
+    expect(calls).toBe(1);
+    expect(second[0].heldFacets).toEqual(first[0].heldFacets);
+    expect(second[0].heldFacets?.[0].key).toBe('heist');
+  });
+
   const card = (id: string | null, sourceId: string, genres: string[] = []) =>
     ({ key: `tmdb:show:${sourceId}`, id, source: 'tmdb', sourceId, type: 'show', title: sourceId, releaseDate: null, posterUrl: null, communityScore: null, genres }) as FeedCard;
   const facet = (key: string) => ({ kind: 'tag' as const, key, label: key });
@@ -173,6 +188,7 @@ describe('Fandex facets for cards the catalog copy lacks (2026-11-07)', () => {
 });
 
 describe('the one lookup for provider cards (2026-11-26)', () => {
+  beforeEach(() => forgetHeldFacets());
   const card = (sourceId: string) =>
     ({ key: `openlibrary:book:${sourceId}`, id: null, source: 'openlibrary', sourceId, type: 'book', title: sourceId, releaseDate: null, posterUrl: null, communityScore: null }) as FeedCard;
   const found = (sourceId: string, mediaItemId: string) => ({ source: 'openlibrary', type: 'book', id: sourceId, mediaItemId, slug: `slug-${sourceId}` });

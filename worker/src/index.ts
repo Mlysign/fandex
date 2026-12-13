@@ -54,6 +54,7 @@ import {
   catalogDeltaJson, catalogPlatformsJson, itemDetailJson, parseCursor, parseItemIds, regionalReleaseDatesJson, RELEASE_DATES_MAX, seasonPremieresJson,
   keepTaxonomy, keptTaxonomy, keptTaxonomyEtag, showEpisodesJson,
 } from "./catalog/read";
+import { noteSeen } from "./intake";
 import { LOOKUP_FACETS_MAX, LOOKUP_MAX, lookupRefsJson, parseRefs, resolveItem, useSharedIgdbToken } from "./catalog/resolve";
 import { DB_SIZE_KEY, runFastScheduled, runScheduled } from "./cron";
 import { noteItemViewed } from "./freshness";
@@ -276,6 +277,9 @@ async function route(c: Ctx): Promise<Response> {
     if (!spendSoftShared(c.env.DB, "lookup_refs", capFrom(c.env.DAILY_LOOKUP_CAP, DEFAULT_DAILY_LOOKUP_CAP), Math.max(refs.length, LOOKUP_MIN_UNITS), c.defer, await c.env.anonymousCaller!())) {
       return error(503, "budget-exhausted", "Fandex cannot look up more titles until tomorrow (UTC).");
     }
+    // A card lookup names what a screen showed. The ids the catalog lacks are noted, with the day
+    // and nothing of the caller, so a title seen on two days is stored (intake.ts, lane 4).
+    if (facets) c.defer(noteSeen(c.env, refs).catch((e) => console.warn("note_seen_failed", { error: e instanceof Error ? e.message : String(e) })));
     return json(await lookupRefsJson(c.env.DB, refs, { facets }), 200, { "Cache-Control": "no-store" });
   }
 
@@ -431,7 +435,7 @@ async function health(c: Ctx): Promise<Response> {
   const smallSaves = await spent(c.env.DB, "small_saves");
   const hardcover = await spent(c.env.DB, "hardcover");
   const covers = await spent(c.env.DB, "cover");
-  // As of the last daily housekeeping (audit D10). D1 Free holds 5 GB.
+  // As of the last daily housekeeping (audit D10). D1 Free holds 500 MB a database.
   const dbBytes = Number((await kvGet(c.env.DB, DB_SIZE_KEY)) ?? 0);
   // Providers this isolate has stopped calling, as the old site's health had.
   // ⚠️ One isolate's view: `{}` here says this isolate has seen no trouble, not

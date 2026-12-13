@@ -35,18 +35,17 @@ function fakeDb() {
       if (sql.startsWith('INSERT INTO meta')) meta.set(String(params[0]), String(params[1]));
       else if (sql.startsWith('DELETE FROM catalog')) catalog.clear();
       else if (sql.startsWith('DELETE FROM meta')) for (const k of params) meta.delete(String(k));
-      else throw new Error(`fake db: unhandled write: ${sql}`);
-      return { changes: 1, lastInsertRowId: 0 };
-    },
-    async prepareAsync() {
-      return {
-        async executeAsync(params: unknown[]) {
+      else if (sql.startsWith('INSERT INTO catalog')) {
+        // A page is one statement with its rows as a JSON list (storePage). It
+        // fails as SQLite would, part way through its rows: the transaction
+        // around it is what takes the rows before the failure back.
+        for (const row of JSON.parse(String(params[0])) as unknown[][]) {
           inserts++;
           if (failInsertAfter !== null && inserts > failInsertAfter) throw new Error('disk full');
-          catalog.set(String(params[0]), params);
-        },
-        async finalizeAsync() {},
-      };
+          catalog.set(String(row[0]), row);
+        }
+      } else throw new Error(`fake db: unhandled write: ${sql}`);
+      return { changes: 1, lastInsertRowId: 0 };
     },
     async withTransactionAsync(task: () => Promise<void>) {
       const before = { catalog: new Map(catalog), meta: new Map(meta) };

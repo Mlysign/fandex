@@ -39,6 +39,9 @@ import { useSharedIgdbToken } from "./catalog/resolve";
 import { runBaselineStep } from "./baseline";
 import { runSweepStep, runUpcomingRefreshStep, runViewRefreshStep } from "./freshness";
 import { runHardcoverWalkStep } from "./hardcoverWalk";
+import { DB_SIZE_KEY, INTAKE_GAMES_KEY, intakeHousekeeping, runIntakeStep, seenHousekeeping } from "./intake";
+import { runDeepFeedStep, runPopularFeedStep, runSeriesFeedStep } from "./intakeFeeds";
+import { runCompactStep } from "./compactWalk";
 import { runOpenLibraryTitlesStep } from "./openLibraryTitles";
 
 // ── 1. The export ───────────────────────────────────────────────────────────
@@ -52,7 +55,7 @@ import { runOpenLibraryTitlesStep } from "./openLibraryTitles";
  */
 const EXPORT_SKIP_TABLES = new Set([
   "item_doc", "franchise_members", "calendar_month", "show_seasons", "show_episodes",
-  "kv", "daily_budget", "d1_migrations",
+  "kv", "daily_budget", "d1_migrations", "intake_queue",
 ]);
 /**
  * Columns left out of an exported table: the provider blobs, which are
@@ -469,7 +472,7 @@ export async function runSteamTagsStep(env: Env, batch = STEAM_TAGS_PER_RUN): Pr
             CASE WHEN instr(g.raw_data, ?3) > 0 THEN substr(g.raw_data, instr(g.raw_data, ?3) + ?4, 12) END AS url_tail,
             (SELECT s.source_id FROM media_links s WHERE s.media_item_id = g.media_item_id AND s.source = 'steam' LIMIT 1) AS steam_id
        FROM media_links g JOIN media_items mi ON mi.id = g.media_item_id
-      WHERE g.source = 'igdb' AND g.media_type = 'game' AND g.source_id > ?1 AND mi.browsed = 0
+      WHERE g.source = 'igdb' AND g.media_type = 'game' AND g.source_id > ?1 AND (mi.browsed = 0 OR mi.intake_lane IS NOT NULL)
         AND g.raw_data NOT LIKE '%"steamTags"%'
         AND (instr(g.raw_data, ?3) > 0 OR EXISTS (SELECT 1 FROM media_links s WHERE s.media_item_id = g.media_item_id AND s.source = 'steam'))
       ORDER BY g.source_id LIMIT ?2`,
@@ -539,7 +542,7 @@ export async function runWikidataPeopleStep(env: Env, batch = WIKIDATA_PEOPLE_PE
             CASE WHEN instr(g.raw_data, '"steamAppId":') > 0 THEN substr(g.raw_data, instr(g.raw_data, '"steamAppId":') + 13, 12) END AS app_tail,
             CASE WHEN instr(g.raw_data, ?3) > 0 THEN substr(g.raw_data, instr(g.raw_data, ?3) + ?4, 12) END AS url_tail
        FROM media_links g JOIN media_items mi ON mi.id = g.media_item_id
-      WHERE g.source = 'igdb' AND g.media_type = 'game' AND g.source_id > ?1 AND mi.browsed = 0
+      WHERE g.source = 'igdb' AND g.media_type = 'game' AND g.source_id > ?1 AND (mi.browsed = 0 OR mi.intake_lane IS NOT NULL)
         AND g.raw_data NOT LIKE '%"wikidata":%'
       ORDER BY g.source_id LIMIT ?2`,
     [cursor ?? "", batch, STEAM_APP_PATH, STEAM_APP_PATH.length],
@@ -609,7 +612,7 @@ export async function runRederiveStep(env: Env, batch = REDERIVE_PER_RUN): Promi
     env.DB,
     `SELECT mi.id, mi.type, mi.slug, mi.created_at
        FROM media_items mi JOIN item_doc d ON d.media_item_id = mi.id
-      WHERE mi.browsed = 0 AND mi.id > ? AND d.derive_version < ?
+      WHERE (mi.browsed = 0 OR mi.intake_lane IS NOT NULL) AND mi.id > ? AND d.derive_version < ?
       ORDER BY mi.id LIMIT ?`,
     [after, DERIVE_VERSION, batch],
   );
@@ -767,9 +770,23 @@ const HOUSEKEEPING_KEY = "housekeeping_day";
 export const DROP_BROWSED_AFTER_DAYS = 90;
 /** At most this many a day: each takes its cascade's rows with it, episodes included. */
 export const DROP_BROWSED_PER_DAY = 100;
-/** Past this the day's housekeeping logs an error, which Cloudflare's logs keep. D1 Free holds 5 GB. */
-export const DB_SIZE_WARN_BYTES = 2_000_000_000;
-export const DB_SIZE_KEY = "db_size_bytes";
+/**
+ * Past this the day's housekeeping logs an error, which Cloudflare's logs keep.
+ * D1 Free holds 500 MB in ONE database (5 GB is the account's total, over ten
+ * databases), so the warning sits where the catalog's own growth is meant to
+ * stop: the last 100 MB is for people's libraries.
+ */
+export const DB_SIZE_WARN_BYTES = 400_000_000;
+export { DB_SIZE_KEY };
+/**
+ * A title intake stored for a list (lanes 1 to 4, src/intake.ts) and nobody
+ * opened is dropped after this long without a fetch or a refresh. It is
+ * refreshed while it is not out yet and for a month after (freshness.ts), so
+ * this is about five months after its release. Under 150 days on purpose: at
+ * 150 the TMDB retention refresh fetches it again and it would never go.
+ * Series parts and classics (lanes 5 and 6) are never dropped.
+ */
+export const DROP_INTAKE_AFTER_DAYS = 120;
 
 export async function runHousekeepingStep(env: Env, now = Date.now()): Promise<{ budgetRows: number; months: number; dropped: number; dbBytes: number } | null> {
   const day = utcDay(now);
@@ -787,17 +804,32 @@ export async function runHousekeepingStep(env: Env, now = Date.now()): Promise<{
     env.DB.prepare(
       `DELETE FROM media_items WHERE id IN (
          SELECT m.id FROM media_items m
-          WHERE m.browsed = 1 AND m.updated_at < ?1
+          WHERE m.browsed = 1 AND (m.intake_lane IS NULL OR m.intake_lane < 5)
+            AND m.updated_at < CASE WHEN m.intake_lane IS NULL THEN ?1 ELSE ?3 END
             -- Opened again lately: a view queues a refresh, which stamps the link.
-            AND NOT EXISTS (SELECT 1 FROM media_links l WHERE l.media_item_id = m.id AND l.last_synced >= ?1)
+            AND NOT EXISTS (SELECT 1 FROM media_links l WHERE l.media_item_id = m.id
+                               AND l.last_synced >= CASE WHEN m.intake_lane IS NULL THEN ?1 ELSE ?3 END)
             AND NOT EXISTS (SELECT 1 FROM user_item_state s WHERE s.media_item_id = m.id)
             AND NOT EXISTS (SELECT 1 FROM user_episode_state e WHERE e.media_item_id = m.id)
             AND NOT EXISTS (SELECT 1 FROM user_hidden_items h WHERE h.media_item_id = m.id)
             AND NOT EXISTS (SELECT 1 FROM baseline_items b WHERE b.media_item_id = m.id)
             AND NOT EXISTS (SELECT 1 FROM item_ip_override o WHERE o.media_item_id = m.id)
           LIMIT ?2)`,
-    ).bind(Math.floor(now / 1000) - DROP_BROWSED_AFTER_DAYS * 86_400, DROP_BROWSED_PER_DAY),
+    ).bind(Math.floor(now / 1000) - DROP_BROWSED_AFTER_DAYS * 86_400, DROP_BROWSED_PER_DAY, Math.floor(now / 1000) - DROP_INTAKE_AFTER_DAYS * 86_400),
   ]);
+  // Intake's queue: parked rows whose wait is over. And the games it stored since
+  // yesterday get Steam's tags and Wikidata's people: those walks parked once they
+  // were through, so they start over, as they do when the baseline walk ends.
+  try {
+    await env.DB.batch([...intakeHousekeeping(env.DB, Math.floor(now / 1000)), seenHousekeeping(env.DB, Math.floor(now / 1000))]);
+    if (await kvGet(env.DB, INTAKE_GAMES_KEY)) {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM kv WHERE key IN (?, ?, ?)").bind(INTAKE_GAMES_KEY, STEAM_TAGS_CURSOR_KEY, WIKIDATA_PEOPLE_CURSOR_KEY),
+      ]);
+    }
+  } catch (e) {
+    console.warn("intake_housekeeping_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
   const dbBytes = dropped.meta.size_after ?? 0;
   if (dbBytes > DB_SIZE_WARN_BYTES) console.error("db_size_high", { dbBytes, warnAt: DB_SIZE_WARN_BYTES });
   await kvSet(env.DB, DB_SIZE_KEY, String(dbBytes), 2 * 86_400);
@@ -875,6 +907,28 @@ export async function runScheduled(env: Env): Promise<void> {
     if (up.refreshed || up.failed) console.log("upcoming_step", up);
   } catch (e) {
     console.error("upcoming_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  // What is popular right now, for intake: one provider list a run until the day's are through, then one kv read.
+  try {
+    const pf = await runPopularFeedStep(env);
+    if (pf) console.log("popular_feed_step", pf);
+  } catch (e) {
+    console.error("popular_feed_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  // Intake's two slow lanes (intakeFeeds.ts): the rest of a film series the pool holds a part of,
+  // and each medium's most seen titles from the top down. One provider call a run each, and
+  // both rest once the database passes the size where those lanes close.
+  try {
+    const sf = await runSeriesFeedStep(env);
+    if (sf && (sf.asked || sf.done)) console.log("series_feed_step", sf);
+  } catch (e) {
+    console.error("series_feed_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  try {
+    const df = await runDeepFeedStep(env);
+    if (df) console.log("deep_feed_step", df);
+  } catch (e) {
+    console.error("deep_feed_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
   // Last, because it is the heaviest: three provider pages to parse and rank.
   // If a run is going to hit its CPU ceiling, it should be after the backup.
@@ -966,6 +1020,20 @@ export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Pr
     console.error("baseline_step_failed", { error: e instanceof Error ? e.message : String(e) });
     return;
   }
+  // Intake (src/intake.ts): the titles the lists name and the catalog lacks, on
+  // every other minute. A run that stored any ends there, as the baseline walk's
+  // did: three resolves are most of a run's 50 queries. The even minutes are the
+  // walks' below, so a long catch-up never parks the sweep.
+  if (new Date(scheduledTime).getUTCMinutes() % 2 === 1) {
+    try {
+      const it = await runIntakeStep(env);
+      if (it && (it.stored || it.held || it.missing || it.failed || it.budget || it.full)) console.log("intake_step", it);
+      if (it && (it.stored || it.held || it.missing || it.failed)) return;
+    } catch (e) {
+      console.error("intake_step_failed", { error: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+  }
   try {
     const st = await runSteamTagsStep(env);
     if (st.tagged || st.empty || st.missing) console.log("steam_tags_step", st);
@@ -983,6 +1051,15 @@ export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Pr
     if (ss.stored || ss.empty || ss.failed) console.log("show_seasons_step", ss);
   } catch (e) {
     console.error("show_seasons_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  // The titles not out yet, the ones intake holds for a list included (freshness.ts):
+  // one more fetch a run on top of the ten-minute trigger's two, since there are
+  // several hundred of them now. One kv read while nothing is due.
+  try {
+    const up = await runUpcomingRefreshStep(env, 1);
+    if (up.refreshed || up.failed) console.log("upcoming_step", up);
+  } catch (e) {
+    console.error("upcoming_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
   // Hardcover's genres, tags and moods onto the Open Library books (hardcoverWalk.ts).
   // Behind its own share of Hardcover's day; parks for a day after each pass.
@@ -1014,6 +1091,13 @@ export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Pr
     if (rd && (rd.rederived || rd.skipped)) console.log("rederive_step", rd);
   } catch (e) {
     console.error("rederive_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  // The TMDB records stored before they were packed (compactWalk.ts), once asked for; otherwise one kv read a run.
+  try {
+    const cp = await runCompactStep(env);
+    if (cp && (cp.packed || cp.mismatch)) console.log("compact_step", cp);
+  } catch (e) {
+    console.error("compact_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
   // Every pool title once its copy is 90 days old, whatever the source (freshness.ts). One fetch a run.
   try {

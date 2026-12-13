@@ -30,7 +30,8 @@ import { currentMonth, monthLabel } from '~/lib/dates';
 import { usePageTitle } from '~/lib/pageTitle';
 import { onSearchQuery, takeWaitingQuery } from '~/lib/searchHandoff';
 import { boardgamesOn } from '~/lib/features';
-import { catalogCards } from '~/lib/db';
+import { catalogCards, catalogHas } from '~/lib/db';
+import { holdCards } from '~/lib/homeFeed';
 import { catalogSearchNames } from '~/lib/localTitles';
 import { useHiddenIds, withoutHidden } from '~/lib/hidden';
 import { drawPicks } from '~/lib/picks';
@@ -138,6 +139,20 @@ export default function DiscoverScreen() {
   const [feed, setFeed] = useState<Feed>(FEED_START);
   const feedBusy = useRef(false);
 
+  // A provider's cards are shown as they arrive, then asked about once: the
+  // ones Fandex holds come back with its id and, where the device's copy lacks
+  // the title, its stored facets, so they carry your state and a score
+  // (`holdCards`). Before 2026-12-13 a search never asked, and a title the
+  // server held showed no number here while its own page had one.
+  const held = useCallback((rows: CardItem[], land: (known: Map<string, CardItem>) => void) => {
+    if (!rows.length) return;
+    const copies = rows.map((c) => ({ ...c }));
+    void holdCards(copies, (ids) => catalogHas(db, ids)).then(() => {
+      const known = new Map(copies.filter((c) => c.id).map((c) => [c.key, c]));
+      if (known.size) land(known);
+    });
+  }, [db]);
+
   // One page of upcoming titles from each source. A source that fails is a
   // shorter page, never an empty feed: each answers on its own.
   const loadFeed = useCallback((page: number) => {
@@ -154,13 +169,14 @@ export default function DiscoverScreen() {
       settle(page === 1 ? boardgamesOn().then((on) => (on ? api.browseShelf('boardgames').then((r) => r.results, () => []) : [])) : Promise.resolve([])),
     ]).then((parts) => {
       const rows = parts.flatMap((part) => (part.v as ProviderCard[]).map(fromProvider));
+      held(rows, (known) => setFeed((f) => ({ ...f, rows: f.rows.map((c) => known.get(c.key) ?? c) })));
       setFeed((f) => ({
         rows: [...f.rows, ...rows], page, loading: false,
         done: page >= FEED_PAGES || rows.length === 0,
         failed: parts.every((part) => !part.ok),
       }));
     }).finally(() => { feedBusy.current = false; });
-  }, [auth.region]);
+  }, [auth.region, held]);
   // Another country has other dates: start the feed again.
   useEffect(() => setFeed(FEED_START), [auth.region]);
 
@@ -191,11 +207,16 @@ export default function DiscoverScreen() {
       setGames({ state: 'loading', rows: [] });
       setShelf({ state: 'loading', rows: [] });
       // Each source answers on its own: one of them being down must not empty the other.
+      const landed = (set: typeof setScreen) => (rows: CardItem[]) => {
+        if (!live) return;
+        set({ state: 'done', rows });
+        held(rows, (known) => { if (live) set((r) => ({ ...r, rows: r.rows.map((c) => known.get(c.key) ?? c) })); });
+      };
       searchTmdb(term, abort.signal, tmdbLanguage(auth.region))
-        .then((rows) => { if (live) setScreen({ state: 'done', rows: rows.map(fromProvider) }); })
+        .then((rows) => landed(setScreen)(rows.map(fromProvider)))
         .catch((e) => { if (live && e?.name !== 'AbortError') setScreen({ state: 'error', rows: [] }); });
       api.searchGames(term)
-        .then((res) => { if (live) setGames({ state: 'done', rows: res.results.map((g) => fromProvider({ ...g, votes: g.votes })) }); })
+        .then((res) => landed(setGames)(res.results.map((g) => fromProvider({ ...g, votes: g.votes }))))
         .catch(() => { if (live) setGames({ state: 'error', rows: [] }); });
       void Promise.all([
         api.searchShelf('books', term, auth.region).then((r) => ({ ok: true, rows: r.results }), () => ({ ok: false, rows: [] })),
@@ -204,11 +225,12 @@ export default function DiscoverScreen() {
           : { ok: true, rows: [] })),
       ]).then(([books, boardgames]) => {
         if (!live) return;
-        setShelf({ state: books.ok || boardgames.ok ? 'done' : 'error', rows: [...books.rows, ...boardgames.rows].map(fromProvider) });
+        if (books.ok || boardgames.ok) landed(setShelf)([...books.rows, ...boardgames.rows].map(fromProvider));
+        else setShelf({ state: 'error', rows: [] });
       });
     }, DEBOUNCE_MS);
     return () => { live = false; clearTimeout(timer); abort.abort(); };
-  }, [term, auth.region]);
+  }, [term, auth.region, held]);
 
   // searchKey, not normalizeName: an accent must not stop "pokemon" finding Pokémon (SM78).
   const norm = searchKey(term);

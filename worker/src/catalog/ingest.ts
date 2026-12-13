@@ -24,6 +24,7 @@
 // change: cross ids are diffed rather than deleted and re-inserted.
 
 import { projectRawData, PROJECTION_VERSION } from "@/lib/sources/project";
+import { parseStored, storedJson } from "@/lib/sources/compact";
 import { normalizeSource } from "@/lib/sources/normalize";
 import { normalizeName } from "@/lib/normalize";
 import { extractYear } from "@/lib/merge";
@@ -279,7 +280,7 @@ async function authorsOf(db: D1Database, ids: string[]): Promise<Map<string, Set
 
 function parseLink(l: LinkRow): ParsedLink {
   let data: any = {};
-  try { data = JSON.parse(l.raw_data); } catch { /* a corrupt blob derives as empty, like a missing one */ }
+  try { data = parseStored(l.raw_data); } catch { /* a corrupt blob derives as empty, like a missing one */ }
   return { source: l.source as Source, sourceId: l.source_id, releaseDate: l.release_date, lastSynced: l.last_synced, data };
 }
 
@@ -336,7 +337,7 @@ async function createItem(
       db,
       `INSERT INTO media_links (source, source_id, media_type, media_item_id, title, release_date, last_synced, projection_version, raw_data)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [item.source, item.sourceId, item.type, id, item.title, item.releaseDate, now, linkVersion(item), JSON.stringify(projected)],
+      [item.source, item.sourceId, item.type, id, item.title, item.releaseDate, now, linkVersion(item), storedJson(item.source, projected)],
     ),
     stmt(db, UPSERT_DOC_SQL, [
       id, JSON.stringify(vector), JSON.stringify(derived.facets), JSON.stringify(derived.merged), DERIVE_VERSION,
@@ -471,7 +472,7 @@ async function writeLinkAndRederiveOnce(
        ON CONFLICT(source, source_id, media_type) DO UPDATE SET
          title = excluded.title, release_date = excluded.release_date, last_synced = excluded.last_synced,
          projection_version = excluded.projection_version, raw_data = excluded.raw_data`,
-      [item.source, item.sourceId, item.type, mediaItemId, item.title, item.releaseDate, now, projectionVersion, JSON.stringify(projected)],
+      [item.source, item.sourceId, item.type, mediaItemId, item.title, item.releaseDate, now, projectionVersion, storedJson(item.source, projected)],
     ),
     ...rederiveStatements(db, row, links, extRes.results as { source: string; external_id: string }[]),
   ];

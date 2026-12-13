@@ -4,8 +4,10 @@
 // better-sqlite3, and nothing reachable from the Worker may.
 //
 // matcher.ts re-exports `extractCrossIds`, so every existing import still works.
-// ⚠️ Keep this file free of imports that are not type-only.
+// ⚠️ Keep this file free of imports that are not type-only, but for
+// sources/compact.ts, which is pure and imports nothing itself.
 import type { Source } from "@/types";
+import { parseStored } from "./sources/compact";
 
 // Preserve detail-only fields when a sparser payload re-syncs over a richer one
 // (D9). List endpoints (Steam owned-games = appid/name/playtime, RAWG played-list)
@@ -15,7 +17,8 @@ import type { Source } from "@/types";
 export function mergeRawData(prevJson: string | null | undefined, next: any): any {
   if (!prevJson) return next;
   let prev: any;
-  try { prev = JSON.parse(prevJson); } catch { return next; }
+  // The stored text may be a packed record (sources/compact.ts): merged as the provider's shape.
+  try { prev = parseStored(prevJson); } catch { return next; }
   const plain = (v: any) => v && typeof v === "object" && !Array.isArray(v);
   return plain(prev) && plain(next) ? { ...prev, ...next } : next;
 }

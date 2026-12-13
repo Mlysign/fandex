@@ -18,6 +18,7 @@ Everything here is imported by the Worker, the app or the website build, so a ch
 
 ## Projection and keys
 
+- **A stored record is read with `parseStored` and written with `storedJson`** (`sources/compact.ts`, 2026-12-13), never `JSON.parse` or `JSON.stringify` on `raw_data`: a TMDB record is stored packed. A change to a packed form changes the SQL paths exported beside it, and is proven on every live record before it ships (the round trip, key for key). → `docs/worker.md`
 - **Before a `PROJECTION_VERSION` bump** (`sources/project.ts`), check whether lazy self-heal already covers the change. A bump makes the Worker's cron re-derive the whole pool. → [[lazy-heal-vs-mass-reprojection]]
 - **A title's other names come from its normalizer (`titles` per language, `aka` to be found by), never from the app** (`titles.ts`, 2026-11-21). The merge compacts them: `""` means "the same as the title", a missing language means "not known". What the TMDB projection keeps and what `tmdbTitleNames` reads must stay the same set (`titles.test.ts`). → [[title-names-per-language]]
 - **`personKey`/`slugify`: NFD does not decompose `ø å æ ł ß`.** Never give `tagKey` the same fix. → [[unicode-normalization-lossy-slugs]]

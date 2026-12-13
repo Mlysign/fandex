@@ -69,6 +69,51 @@ export function genreFacets(genres: string[]): ScoreFacet[] {
 /** At most this many refs per facets lookup: the Worker's `LOOKUP_FACETS_MAX`. */
 export const LOOKUP_FACETS_MAX = 300;
 
+// ── The facets of titles the server holds and the copy does not ─────────────
+//
+// Kept on the device for three days (since 2026-12-13): the calendar, Home and
+// Search name the same few hundred titles on every visit, and each visit asked
+// the server for the same two kilobytes a title again. Three days, because a
+// title not out yet gains tags as its release nears and is refreshed daily on
+// the server. They are the same for everybody, so they are kept like any
+// shared answer (lib/keptAnswer.ts) and a sign-out leaves them.
+const HELD_FACETS_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+const HELD_FACETS_MAX = 600;
+const HELD_FACETS_NAME = 'held_facets';
+const heldFacets = new Map<string, { at: number; facets: ScoreFacet[] }>();
+let heldFacetsDb: SQLiteDatabase | null = null;
+let heldFacetsSave: ReturnType<typeof setTimeout> | null = null;
+
+/** Where the kept facets live. Called once at start (lib/ScoreProvider.tsx); what was kept is read back. */
+export async function keepHeldFacetsIn(db: SQLiteDatabase): Promise<void> {
+  if (heldFacetsDb === db) return;
+  heldFacetsDb = db;
+  const kept = await readKept<[string, number, ScoreFacet[]][]>(db, HELD_FACETS_NAME, 'v1', 30 * 24 * 60 * 60 * 1000);
+  const now = Date.now();
+  for (const [key, at, facets] of kept?.value ?? []) {
+    if (now - at < HELD_FACETS_AGE_MS && Array.isArray(facets) && !heldFacets.has(key)) heldFacets.set(key, { at, facets });
+  }
+}
+
+/** For a test: nothing kept. */
+export function forgetHeldFacets(): void {
+  heldFacets.clear();
+  heldFacetsDb = null;
+  if (heldFacetsSave) clearTimeout(heldFacetsSave);
+  heldFacetsSave = null;
+}
+
+function saveHeldFacetsSoon(): void {
+  const db = heldFacetsDb;
+  if (!db || heldFacetsSave) return;
+  heldFacetsSave = setTimeout(() => {
+    heldFacetsSave = null;
+    // The newest, up to the cap: an old one is nearly due again anyway.
+    const rows = [...heldFacets].sort((a, b) => b[1].at - a[1].at).slice(0, HELD_FACETS_MAX).map(([key, v]) => [key, v.at, v.facets] as [string, number, ScoreFacet[]]);
+    void writeKept(db, HELD_FACETS_NAME, 'v1', rows);
+  }, 2000);
+}
+
 /**
  * Fandex's full facets for the cards it holds that the device's catalog copy
  * lacks, written onto each card (`CardItem.heldFacets`), so such a card is scored
@@ -91,12 +136,24 @@ export async function attachFacets(
     const want = held.filter((c) => !have.has(c.id as string));
     const refs = new Map<string, { source: string; type: CardItem['type']; id: string }>();
     for (const c of want) refs.set(refKey(c.source as string, c.type, c.sourceId as string), { source: c.source as string, type: c.type, id: c.sourceId as string });
-    const list = [...refs.values()];
     const facets = new Map<string, ScoreFacet[]>();
+    // What the device kept is not asked for again.
+    const now = Date.now();
+    for (const key of [...refs.keys()]) {
+      const kept = heldFacets.get(key);
+      if (kept && now - kept.at < HELD_FACETS_AGE_MS) { facets.set(key, kept.facets); refs.delete(key); }
+    }
+    const list = [...refs.values()];
     for (let i = 0; i < list.length; i += LOOKUP_FACETS_MAX) {
       const res = await ask(list.slice(i, i + LOOKUP_FACETS_MAX));
-      for (const f of res.found) if (Array.isArray(f.facets) && f.facets.length) facets.set(refKey(f.source, f.type, f.id), f.facets);
+      for (const f of res.found) {
+        if (!Array.isArray(f.facets) || !f.facets.length) continue;
+        const key = refKey(f.source, f.type, f.id);
+        facets.set(key, f.facets);
+        heldFacets.set(key, { at: now, facets: f.facets });
+      }
     }
+    if (list.length) saveHeldFacetsSoon();
     for (const c of want) {
       const f = facets.get(refKey(c.source as string, c.type, c.sourceId as string));
       if (f) c.heldFacets = f;

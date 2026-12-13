@@ -18,7 +18,7 @@ import { api, type ScoreReport } from '~/lib/api';
 import { useAuth } from '~/lib/AuthProvider';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { API_URL } from '~/lib/config';
-import { getMeta, OWN_GAINS_KEY, ownGainsAccountKey, PULL_FIT_KEY, setMeta } from '~/lib/db';
+import { getMeta, KEPT_CALIBRATION_KEY, OWN_GAINS_KEY, ownGainsAccountKey, PULL_FIT_KEY, setMeta } from '~/lib/db';
 import { pageImpacts, type ImpactKind, type PageImpact } from '~/lib/facetImpact';
 import {
   buildProfile, buildPullModelSteps, computeFandexScore, prepareTaxonomy, WISHLIST_WEIGHT,
@@ -26,6 +26,7 @@ import {
 } from '~/lib/fandexScore';
 import { parseStoredFit, PULL_FIT_VERSION, storedFitOf, type PullModel, type StoredPullFit } from '~/lib/pullModel';
 import { calibrate, type MediumCalibration } from '~/lib/scoreCalibration';
+import { keepHeldFacetsIn } from '~/lib/homeFeed';
 import { MIN_CALIBRATION, PULL_SHOWN } from '~/lib/scoreReasons';
 import { runSliced, SliceCancelled } from '~/lib/timeSlice';
 
@@ -93,6 +94,8 @@ interface Scores {
   calibrationFor: (type?: string) => MediumCalibration | null;
   /** Bumped when the profile is rebuilt, so a list can re-score. */
   revision: number;
+  /** The profile's fingerprint (`profilePrint`): equal means every title scores the same. Null with no profile. */
+  print: string | null;
   /** What you follow or avoid, by facet id, as the profile last read it. */
   follows: ReadonlyMap<string, FollowMode>;
   /** Fetch the taxonomy again now. The Scoring admin calls it after a save, so its own edit shows at once. */
@@ -150,6 +153,34 @@ export function textPrint(text: string): string {
     b = Math.imul(b ^ c, 0x5bd1e995);
   }
   return `${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}.${text.length}`;
+}
+
+/**
+ * Everything a title's score reads from a profile, as one fingerprint: two
+ * profiles with the same print give every title the same number. A start
+ * builds the profile more than once (the stored rows, then the same rows
+ * arriving again, then the catalog's check), and each new one sent every list
+ * and the whole catalog copy through their titles again for nothing: the
+ * Pixel 8 spent 6.1 s computing on a start that changed no number
+ * (2026-12-13). Pull is left out: it is never in the number.
+ */
+export function profilePrint(p: Profile, tax: string | null): string {
+  const parts: (string | number)[] = [tax ?? '', p.baseline, p.ratedItemCount, p.ratingSum, p.rawSum, p.gains.up, p.gains.down];
+  for (const [k, v] of p.w) parts.push(k, v);
+  for (const [k, v] of p.ratings) parts.push(k, v);
+  for (const [k, v] of p.rawRatings) parts.push(k, v.rating, v.type ?? '');
+  for (const [k, v] of p.follows) parts.push(k, v);
+  return textPrint(parts.join('|'));
+}
+
+/** The kept check for this profile, or null: nothing kept, another profile's, or a row that does not parse. */
+async function keptCalibration(db: SQLiteDatabase, print: string): Promise<Map<string, MediumCalibration> | null> {
+  try {
+    const row = JSON.parse((await getMeta(db, KEPT_CALIBRATION_KEY)) ?? 'null') as { print?: string; media?: [string, MediumCalibration][] } | null;
+    return row && row.print === print && Array.isArray(row.media) ? new Map(row.media) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The fingerprint of a taxonomy this provider prepared, or null for one it did not. */
@@ -449,6 +480,12 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
   const [calibration, setCalibration] = useState<Map<string, MediumCalibration> | null>(null);
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);
+  // The fingerprint of the profile in use: a rebuild that comes out the same changes nothing.
+  const [print, setPrint] = useState<string | null>(null);
+  const printRef = useRef<string | null>(null);
+
+  // The facets of server-held titles the device kept (lib/homeFeed.ts): read back once.
+  useEffect(() => { void keepHeldFacetsIn(db).catch(() => undefined); }, [db]);
 
   // The baseline list: what is stored, then asked for again once a day. Only
   // its identity (the ETag) is kept in state; the model reads the stored list.
@@ -521,6 +558,8 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
     if (!signedIn || !taxonomy) {
       setProfile(null);
       setCalibration(null);
+      printRef.current = null;
+      setPrint(null);
       if (auth.status !== 'loading') setReady(true);
       return;
     }
@@ -568,11 +607,25 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
       console.log('fandex_profile', JSON.stringify({
         rated: rated.length, consumed: consumed.length, follows: follows.size, facets: built.w.size,
         pull: model ? { media: Object.fromEntries(model.media), facets: model.beta.size, sweeps: model.sweeps, ms: fitMs, reused } : null,
-        ms: Date.now() - started,
+        ms: Date.now() - started, same: profilePrint(built, gainsPrint) === printRef.current,
       }));
+      // The same profile again: what is in use stands, and nothing re-scores.
+      const builtPrint = profilePrint(built, gainsPrint);
+      if (builtPrint === printRef.current) { setReady(true); return; }
+      printRef.current = builtPrint;
       setProfile(built);
+      setPrint(builtPrint);
       setReady(true);
       setRevision((r) => r + 1);
+      // The check kept from exactly this profile is the answer: the pass is skipped.
+      const keptCal = await keptCalibration(db, builtPrint);
+      if (!live) return;
+      if (keptCal) {
+        setCalibration(keptCal);
+        console.log('fandex_calibration', JSON.stringify({ kept: true }));
+        void sendScoreReport(db, keptCal, rated.length, built.gains);
+        return;
+      }
       // The score's own check, after the profile is in use: every rated title
       // against what you gave, for the Why sheet's honesty lines; then the
       // goalpost report, about once a day. The last measurement stands until
@@ -586,7 +639,11 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
           // profile takes them when they moved enough to change a number, and
           // the next start begins with them.
           const moved = Math.abs(gains.up - built.gains.up) >= OWN_GAINS_STEP || Math.abs(gains.down - built.gains.down) >= OWN_GAINS_STEP;
-          if (moved) { setProfile({ ...built, gains }); setRevision((r) => r + 1); }
+          const inUse = moved ? { ...built, gains } : built;
+          const inUsePrint = moved ? profilePrint(inUse, gainsPrint) : builtPrint;
+          if (moved) { printRef.current = inUsePrint; setProfile(inUse); setPrint(inUsePrint); setRevision((r) => r + 1); }
+          // Kept under the profile now in use, on the same terms as the gains below.
+          if (rated.length > 0 && !rowsSyncingRef.current) void setMeta(db, KEPT_CALIBRATION_KEY, JSON.stringify({ print: inUsePrint, media: [...cal] })).catch(() => undefined);
           // Kept only from a fit on your whole library: right after a sign-in the profile is
           // built before your ratings arrive, and that fit (nothing rated, the shared gains)
           // overwrote the ones kept under your account, so every score moved once more when
@@ -638,7 +695,7 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
     // The same rounding the score itself uses, so the two never disagree by a tenth.
     const center = profile && profile.w.size > 0 && profile.ratedItemCount >= 3 ? Math.round(profile.baseline * 100) / 10 : null;
     return {
-      ready, center, score, scoresFor, impactsFor, profile, revision, taxonomy, reloadTaxonomy, adoptTaxonomy,
+      ready, center, score, scoresFor, impactsFor, profile, revision, print, taxonomy, reloadTaxonomy, adoptTaxonomy,
       follows: profile?.follows ?? NO_FOLLOWS,
       categoryLabel: (id) => (id ? taxonomy?.categories.get(id)?.label ?? null : null),
       calibrationFor: (type) => {
@@ -646,7 +703,7 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
         return (own && own.n >= MIN_CALIBRATION ? own : calibration?.get('all')) ?? null;
       },
     };
-  }, [ready, profile, taxonomy, calibration, score, scoresFor, impactsFor, revision, reloadTaxonomy, adoptTaxonomy]);
+  }, [ready, profile, taxonomy, calibration, score, scoresFor, impactsFor, revision, print, reloadTaxonomy, adoptTaxonomy]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

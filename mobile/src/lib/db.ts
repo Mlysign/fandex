@@ -268,6 +268,22 @@ export const TRAKT_PLAYS_SENT_KEY = 'trakt_plays_sent';
  * sign-out forgets it (stateSync.ts `clearState`).
  */
 export const KEPT_RECOMMENDED_KEY = 'kept_recommended';
+/**
+ * The catalog copy's scores as last worked out (CandidatePoolProvider.tsx), with
+ * what they were worked out from: the profile's fingerprint and the copy's. A
+ * start that changes neither reads them back instead of scoring every title
+ * again, which was 3.3 s of the phone's one thread on each start (2026-12-13).
+ * The account's, so a sign-out forgets it (stateSync.ts `clearState`).
+ */
+export const KEPT_POOL_KEY = 'kept_pool';
+/** The score's check against your own ratings (ScoreProvider.tsx), kept under the profile's fingerprint the same way. The account's. */
+export const KEPT_CALIBRATION_KEY = 'kept_calibration';
+
+/** What the catalog copy's scores depend on besides the profile: how many titles it holds and the size of their facets. One pass, no row parsed. */
+export async function catalogFacetsPrint(db: SQLiteDatabase): Promise<string> {
+  const row = await db.getFirstAsync<{ n: number; f: number | null }>('SELECT COUNT(*) AS n, SUM(LENGTH(facets)) AS f FROM catalog');
+  return `${row?.n ?? 0}.${row?.f ?? 0}`;
+}
 
 export async function getMeta(db: SQLiteDatabase, key: string): Promise<string | null> {
   const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', [key]);

@@ -17,6 +17,11 @@
 // on left both out). When the labels were not known yet as the pass ran, or
 // changed after it, the pool's titles are read once more for the cut-offs
 // alone: their facets, no score.
+//
+// The scores are kept between starts (since 2026-12-13, KEPT_POOL_KEY) under
+// what they were worked out from: the profile's fingerprint, the copy's, and
+// the titles themselves. A start that changes none of them reads the scores
+// back and goes through no title, and the cut-offs the device kept stand.
 
 import { useSQLiteContext } from 'expo-sqlite';
 import type { SQLiteDatabase } from 'expo-sqlite';
@@ -24,10 +29,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth } from '~/lib/AuthProvider';
 import { cardFromCatalog, type CardItem } from '~/lib/cards';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
-import { catalogCandidates } from '~/lib/db';
+import { catalogCandidates, catalogFacetsPrint, getMeta, KEPT_POOL_KEY, setMeta } from '~/lib/db';
 import { jsHeapMB } from '~/lib/jsHeap';
 import { useTitleCutsPlacer, type RateTitle } from '~/lib/RecommendProvider';
-import { readFacetRows, storedBaseline, useScores, type RowScore } from '~/lib/ScoreProvider';
+import { readFacetRows, storedBaseline, textPrint, useScores, type RowScore } from '~/lib/ScoreProvider';
+import type { ScoreBand } from '~/lib/fandexScore';
 
 /** The catalog copy's titles not in your library (no DLC or pack), each with the score its full facets earn. */
 export interface CandidatePool { cards: CardItem[]; scores: Map<string, RowScore> }
@@ -35,6 +41,24 @@ export interface CandidatePool { cards: CardItem[]; scores: Map<string, RowScore
 interface Value { pool: CandidatePool | null; retain: () => () => void }
 
 const Ctx = createContext<Value | null>(null);
+
+/** What a kept pool must have been scored from to stand in for a new pass. */
+export const poolTag = (profile: string, copy: string, ids: string[]): string => `${profile}/${copy}/${textPrint(ids.join(','))}`;
+
+/** The scores as a row keeps them: id, score, band. `labelled` says the title cut-offs were placed in the same pass. */
+export interface KeptPool { tag: string; labelled: boolean; scores: [string, number, ScoreBand][] }
+
+/** The kept row's scores when it was made from exactly this, else null. A row that does not parse is no row. */
+export function keptPoolScores(raw: string | null, tag: string): { scores: Map<string, RowScore>; labelled: boolean } | null {
+  if (!raw) return null;
+  try {
+    const row = JSON.parse(raw) as Partial<KeptPool> | null;
+    if (!row || row.tag !== tag || !Array.isArray(row.scores)) return null;
+    return { scores: new Map(row.scores.map(([id, score, band]) => [id, { score, band }])), labelled: row.labelled === true };
+  } catch {
+    return null;
+  }
+}
 
 /** The pool's titles the cut-offs are not placed over: what you wishlisted, and what only the baseline draw brought in. */
 async function setAside(db: SQLiteDatabase): Promise<Set<string>> {
@@ -47,7 +71,7 @@ export function CandidatePoolProvider({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
   const auth = useAuth();
   const catalog = useCatalogSync();
-  const { scoresFor, center, revision } = useScores();
+  const { scoresFor, center, revision, print } = useScores();
   const signedIn = auth.status === 'signedIn';
   const labels = useTitleCutsPlacer();
   // Read when a pass starts, never a reason to start one: the labels landing must not score the copy again.
@@ -56,6 +80,8 @@ export function CandidatePoolProvider({ children }: { children: ReactNode }) {
   /** The labels the cut-offs were last placed with, and the ones a pass under way will place them with. */
   const placedWith = useRef<RateTitle | null>(null);
   const placing = useRef<RateTitle | null>(null);
+  /** A kept pool stood in for the pass and its cut-offs were placed then: the labels that land first are the ones they were placed with. */
+  const keptCuts = useRef(false);
 
   const [users, setUsers] = useState(0);
   const retain = useCallback(() => {
@@ -84,10 +110,25 @@ export function CandidatePoolProvider({ children }: { children: ReactNode }) {
     (async () => {
       const started = Date.now();
       const cards = (await catalogCandidates(db)).map(cardFromCatalog);
+      const ids = cards.map((c) => c.id as string);
+      // Kept from exactly this profile, copy and set of titles: no title is read.
+      const tag = print ? poolTag(print, await catalogFacetsPrint(db), ids) : null;
+      const kept = tag ? keptPoolScores(await getMeta(db, KEPT_POOL_KEY).catch(() => null), tag) : null;
+      if (!live) return;
+      if (kept) {
+        if (kept.labelled) {
+          if (rate) placedWith.current = rate;
+          else keptCuts.current = true;
+        }
+        setPool({ cards, scores: kept.scores });
+        console.log('fandex_pool', JSON.stringify({ titles: cards.length, kept: true, ms: Date.now() - started, js: jsHeapMB() }));
+        return;
+      }
+      keptCuts.current = false;
       const aside = rate ? await setAside(db) : null;
       const recs: number[] = [];
       const found = await scoresFor(
-        cards.map((c) => c.id as string), () => live,
+        ids, () => live,
         rate && aside ? (row) => { if (!aside.has(row.id)) recs.push(rate(row.facets, row.id).score); } : undefined,
       );
       if (!live) return;
@@ -96,13 +137,17 @@ export function CandidatePoolProvider({ children }: { children: ReactNode }) {
         placedWith.current = rate;
       }
       setPool({ cards, scores: found });
+      if (tag) {
+        const row: KeptPool = { tag, labelled: !!rate, scores: [...found].map(([id, s]) => [id, s.score, s.band]) };
+        void setMeta(db, KEPT_POOL_KEY, JSON.stringify(row)).catch(() => undefined);
+      }
       console.log('fandex_pool', JSON.stringify({ titles: cards.length, labelled: rate ? recs.length : null, ms: Date.now() - started, js: jsHeapMB() }));
     })();
     return () => {
       live = false;
       if (placing.current === rate) placing.current = null;
     };
-  }, [db, signedIn, center, scoresFor, revision, catalog.revision, auth.rowsRevision, wanted]);
+  }, [db, signedIn, center, scoresFor, revision, print, catalog.revision, auth.rowsRevision, wanted]);
 
   // The labels landed after the pass, or changed since (a fresh pull fit): the
   // cut-offs are placed again over the same titles, from their facets alone.
@@ -110,6 +155,11 @@ export function CandidatePoolProvider({ children }: { children: ReactNode }) {
     if (!pool) return;
     const rate = labels.get().rateTitle;
     if (!rate || placedWith.current === rate || placing.current === rate) return;
+    if (keptCuts.current) {
+      keptCuts.current = false;
+      placedWith.current = rate;
+      return;
+    }
     let live = true;
     (async () => {
       const started = Date.now();

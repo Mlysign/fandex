@@ -210,3 +210,14 @@ export async function getTmdbCollection(id: number): Promise<{ name: string; par
   if (!data || !Array.isArray(data.parts)) return null;
   return { name: String(data.name ?? ""), parts: data.parts };
 }
+
+/**
+ * The ids of TMDB's most voted-on films or shows of all time, twenty a page:
+ * what the Worker's intake reads from the top down for the titles most people
+ * have seen (worker/src/intakeFeeds.ts). THROWS on a bad response, like every
+ * other tmdbGet caller: an empty page must mean the list ended, not an outage.
+ */
+export async function discoverTmdbByVotes(type: "movie" | "show", page: number): Promise<number[]> {
+  const data = await tmdbGet(`/discover/${type === "movie" ? "movie" : "tv"}`, { sort_by: "vote_count.desc", include_adult: "false", page: String(page) });
+  return Array.isArray(data?.results) ? data.results.map((r: any) => Number(r?.id)).filter((id: number) => Number.isInteger(id) && id > 0) : [];
+}

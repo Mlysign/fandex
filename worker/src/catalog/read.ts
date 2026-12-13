@@ -6,6 +6,7 @@
 import { DEFAULT_COUNTRY, normalizeCountry } from "@/lib/countries";
 import { mergeLinks, regionalReleaseDate } from "@/lib/merge";
 import { pickRegionalReleaseDate } from "@/lib/sources/normalize";
+import { parseStored, RELEASE_DATES_PACKED_PATH, unpackDateList, WATCH_PACKED_PROVIDERS_PATH, WATCH_PACKED_REGIONS_PATH } from "@/lib/sources/compact";
 import type { MediaLink, MediaType, Source } from "@/types";
 import { kvGet, kvSet } from "../budget";
 import { all, first, nowSeconds, run } from "../d1";
@@ -83,7 +84,7 @@ async function mergedForRegion(db: D1Database, id: string, type: MediaType, regi
   if (!stale && !rows.some((r) => r.source === "tmdb")) return null;
   const links: MediaLink[] = rows.map((r) => {
     let data: any = {};
-    try { data = JSON.parse(r.raw_data); } catch { /* derives as empty */ }
+    try { data = parseStored(r.raw_data); } catch { /* derives as empty */ }
     return {
       id: "", mediaItemId: id, source: r.source as Source, sourceId: r.source_id,
       title: null, releaseDate: r.release_date, rawData: data, lastSynced: r.last_synced,
@@ -112,9 +113,14 @@ const ITEM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 export const RELEASE_DATES_SQL = `
   SELECT mi.id, mi.release_date primary_date,
-         (SELECT e.value ->> 'release_dates'
-            FROM json_each(l.raw_data, '$.release_dates.results') e
-           WHERE e.value ->> 'iso_3166_1' = ?2 LIMIT 1) dates
+         -- A record's dates are stored in TMDB's shape or packed (sources/compact.ts): one of the two finds the country.
+         COALESCE(
+           (SELECT e.value ->> 'release_dates'
+              FROM json_each(l.raw_data, '$.release_dates.results') e
+             WHERE e.value ->> 'iso_3166_1' = ?2 LIMIT 1),
+           (SELECT e.value ->> 1
+              FROM json_each(l.raw_data, '${RELEASE_DATES_PACKED_PATH}') e
+             WHERE e.value ->> 0 = ?2 LIMIT 1)) dates
     FROM json_each(?1) j
    CROSS JOIN media_items mi ON mi.id = j.value
    CROSS JOIN media_links l INDEXED BY idx_links_item ON l.media_item_id = mi.id
@@ -156,7 +162,7 @@ export async function regionalReleaseDatesJson(db: D1Database, ids: string[], re
   for (const r of rows) {
     if (!r.dates) continue;
     let listed: { release_date?: string | null; type?: number }[] = [];
-    try { listed = JSON.parse(r.dates); } catch { continue; }
+    try { listed = unpackDateList(JSON.parse(r.dates)); } catch { continue; }
     if (!Array.isArray(listed)) continue;
     const date = regionalReleaseDate(r.primary_date, pickRegionalReleaseDate(listed));
     if (date && date !== r.primary_date) dates[r.id] = date;
@@ -306,9 +312,20 @@ export async function catalogPlatformsJson(
       // so it is safe inside a JSON path. A path cannot be a bound parameter's
       // value AND keep the query plan simple, so it is spelled in.
       const at = (code: string) => `json_extract(l.raw_data, '$."watch/providers".results.${code}')`;
+      // The same from a packed record (sources/compact.ts): a country is [bucket, [service ids]], and the names are in `p`.
+      const packedAt = (code: string) => `json_extract(l.raw_data, '${WATCH_PACKED_REGIONS_PATH}.${code}')`;
       streaming = (await first<{ j: string | null }>(
         db,
         `SELECT json_group_object(id, json(names)) j FROM (
+           SELECT t.id, json_group_array(json_extract(t.p, '$."' || o.value || '"[0]')) names
+             FROM (SELECT l.media_item_id id, json_extract(l.raw_data, '${WATCH_PACKED_PROVIDERS_PATH}') p,
+                          COALESCE(${packedAt(region)}, ${packedAt("US")}, ${packedAt("GB")}) entry
+                     FROM media_links l JOIN media_items m ON m.id = l.media_item_id
+                    WHERE l.source = 'tmdb' AND m.browsed = 0 AND json_valid(l.raw_data)) t,
+                  json_each(t.entry, '$[1]') o
+            WHERE t.entry IS NOT NULL
+            GROUP BY t.id
+           UNION ALL
            SELECT t.id, json_group_array(json_extract(o.value, '$.provider_name')) names
              FROM (SELECT l.media_item_id id, COALESCE(${at(region)}, ${at("US")}, ${at("GB")}) blob
                      FROM media_links l JOIN media_items m ON m.id = l.media_item_id

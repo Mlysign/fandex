@@ -57,6 +57,12 @@ export interface Env {
   DAILY_CALENDAR_CAP?: string;
   /** Baseline titles the walk may fetch per UTC day. Optional; baseline.ts has the default. */
   DAILY_BASELINE_CAP?: string;
+  /** Titles intake may store a day (src/intake.ts). */
+  DAILY_INTAKE_CAP?: string;
+  /** Sightings of a title the catalog lacks that are written a day (src/intake.ts, `noteSeen`). */
+  DAILY_SEEN_CAP?: string;
+  /** "1" parks intake and its feeders, read at call time: set with `wrangler secret put`, no deploy. */
+  INTAKE_OFF?: string;
 
   // Rate limiters (wrangler.jsonc `ratelimits`). Optional so a test or a local
   // run without them degrades to "allowed" rather than throwing.
