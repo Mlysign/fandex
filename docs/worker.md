@@ -574,7 +574,7 @@ Each of these is a way the Worker differs from the site, and each has a test.
 - **Intake stores the titles the server's own lists name, before anybody opens them**
   (`src/intake.ts`, `src/intakeFeeds.ts`, migration 0013, 2026-12-13; the reasoning is
   `docs/data-fetch/index.html`). Feeders put provider ids into `intake_queue` with a lane, and
-  `runIntakeStep` on the every-minute trigger (odd minutes) stores three a run (two when one is a
+  `runIntakeStep` on the every-minute trigger (odd minutes, and the even ones for lane 1 alone, so a title a screen lacks does not wait for the walks; about 110 an hour measured) stores three a run (two when one is a
   game) through `resolveItem` as HELD titles (`browsed = 1`, `media_items.intake_lane` set):
   answered by `/v1/lookup` with facets, on no phone, with no page on fandex.org.
 
