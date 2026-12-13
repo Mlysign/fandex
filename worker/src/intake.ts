@@ -113,7 +113,7 @@ export interface IntakeRun {
 }
 
 /** Null when switched off or resting; else what the run did. */
-export async function runIntakeStep(env: Env, perRun = INTAKE_PER_RUN, now = Math.floor(Date.now() / 1000)): Promise<IntakeRun | null> {
+export async function runIntakeStep(env: Env, perRun = INTAKE_PER_RUN, now = Math.floor(Date.now() / 1000), onlyTo?: Lane): Promise<IntakeRun | null> {
   if (env.INTAKE_OFF === "1") return null;
   if (await kvGet(env.DB, INTAKE_IDLE_KEY)) return null;
   const out: IntakeRun = { stored: 0, held: 0, missing: 0, failed: 0 };
@@ -127,10 +127,11 @@ export async function runIntakeStep(env: Env, perRun = INTAKE_PER_RUN, now = Mat
     env.DB,
     `SELECT source, source_id, media_type, lane, tries FROM intake_queue INDEXED BY idx_intake_next
       WHERE lane <= ?1 ORDER BY lane, rank LIMIT ?2`,
-    [ceiling, perRun],
+    [onlyTo ? Math.min(ceiling, onlyTo) : ceiling, perRun],
   );
   if (!due.length) {
-    await kvSet(env.DB, INTAKE_IDLE_KEY, "1", INTAKE_IDLE_SECONDS);
+    // An extra turn for the front lanes alone found nothing: the other lanes may still hold rows.
+    if (!onlyTo) await kvSet(env.DB, INTAKE_IDLE_KEY, "1", INTAKE_IDLE_SECONDS);
     return out;
   }
   // A game's resolve asks IGDB and stores more: one title fewer in a run that has one.

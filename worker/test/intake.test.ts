@@ -87,6 +87,18 @@ describe("the size budget", () => {
 });
 
 describe("the intake step", () => {
+  it("an extra turn for the screen lane takes that lane only and never sends intake to rest", async () => {
+    await enqueue(db, LANE.calendar, [ref(11)]);
+    expect(await runIntakeStep(env, undefined, undefined, LANE.screen)).toEqual({ stored: 0, held: 0, missing: 0, failed: 0 });
+    expect(await count("intake_queue")).toBe(1);
+    await enqueue(db, LANE.screen, [ref(12)]);
+    providers({ "/3/movie/11": movie(11, "Star Wars"), "/3/movie/12": movie(12, "Finding Nemo") });
+    expect(await runIntakeStep(env, undefined, undefined, LANE.screen)).toMatchObject({ stored: 1 });
+    // The ordinary turn still runs: the empty extra turn set no rest.
+    expect(await runIntakeStep(env)).toMatchObject({ stored: 1 });
+    expect(await count("intake_queue")).toBe(0);
+  });
+
   it("stores a title outside the pool, remembers its lane and takes it off the queue", async () => {
     await enqueue(db, LANE.calendar, [ref(11)]);
     providers({ "/3/movie/11": movie(11, "Star Wars") });

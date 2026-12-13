@@ -39,7 +39,7 @@ import { useSharedIgdbToken } from "./catalog/resolve";
 import { runBaselineStep } from "./baseline";
 import { runSweepStep, runUpcomingRefreshStep, runViewRefreshStep } from "./freshness";
 import { runHardcoverWalkStep } from "./hardcoverWalk";
-import { DB_SIZE_KEY, INTAKE_GAMES_KEY, intakeHousekeeping, runIntakeStep, seenHousekeeping } from "./intake";
+import { DB_SIZE_KEY, INTAKE_GAMES_KEY, intakeHousekeeping, LANE, runIntakeStep, seenHousekeeping } from "./intake";
 import { runDeepFeedStep, runPopularFeedStep, runSeriesFeedStep, runSeriesNamesFeedStep } from "./intakeFeeds";
 import { runCompactStep } from "./compactWalk";
 import { runOpenLibraryTitlesStep } from "./openLibraryTitles";
@@ -1037,9 +1037,13 @@ export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Pr
   // every other minute. A run that stored any ends there, as the baseline walk's
   // did: three resolves are most of a run's 50 queries. The even minutes are the
   // walks' below, so a long catch-up never parks the sweep.
-  if (new Date(scheduledTime).getUTCMinutes() % 2 === 1) {
+  // ⚠️ A title on a screen today (lane 1) does not wait for the odd minute: 320 calendar cards
+  // took four and a half hours at every other minute (2026-12-13). The even minute takes lane 1
+  // only, so the walks lose their turn just while a screen is missing titles.
+  const odd = new Date(scheduledTime).getUTCMinutes() % 2 === 1;
+  {
     try {
-      const it = await runIntakeStep(env);
+      const it = odd ? await runIntakeStep(env) : await runIntakeStep(env, undefined, undefined, LANE.screen);
       if (it && (it.stored || it.held || it.missing || it.failed || it.budget || it.full)) console.log("intake_step", it);
       if (it && (it.stored || it.held || it.missing || it.failed)) return;
     } catch (e) {
