@@ -159,7 +159,7 @@ function Dashboard() {
             <Heading>Server</Heading>
             <Panel
               title={`Rows written, share of the daily limit · ${covered}d`}
-              hint="One bar a UTC day: the rows the Worker wrote to the database, against Cloudflare's 100,000 a day, past which every query fails until midnight UTC. Coloured by requestor, as on the data fetch page. Cron: walks, refreshes and intake (type A). Build: the nightly site build. User and App: requests with a sign-in token, a tap and a sync together, since nothing in a request says which. No account: requests without a token. Counted by the Worker itself from 13 Dec 2026, so a day can read slightly under Cloudflare's own figure."
+              hint="One bar a UTC day: the rows the Worker wrote to the database, against Cloudflare's 100,000 a day, past which every query fails until midnight UTC. Coloured by requestor, as on the data fetch page. Cron: walks, refreshes and intake (type A). Build: the nightly site build. User and App: requests with a sign-in token, a tap and a sync together, since nothing in a request says which. No account: requests without a token. Counted by the Worker itself from 13 Dec 2026, so a day can read slightly under Cloudflare's own figure. Not split: the days before that, from Cloudflare's own daily totals, which do not say who asked."
             >
               {written.length ? <LimitBars days={written} limit={load?.limits.rowsWritten ?? 0} unit="rows written" /> : <Text style={devStyles.small}>{NO_DATA}</Text>}
             </Panel>

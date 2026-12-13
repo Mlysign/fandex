@@ -180,7 +180,7 @@ export function DaySeriesChart({ series, labelA, labelB, emptyNote }: { series: 
 }
 
 const REQUESTOR_COLOR: Record<Requestor, string> = {
-  cron: color.accent, build: color.success, user: color.scoreBaseline, other: color.neutral400,
+  past: color.neutral600, cron: color.accent, build: color.success, user: color.scoreBaseline, other: color.neutral400,
 };
 
 /**

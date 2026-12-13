@@ -14,7 +14,7 @@ describe('limitDays', () => {
 
   it('stacks the requestors of a day and reads the total against the limit', () => {
     const [d] = limitDays(snap([row('2026-12-13', 'cron', 30_000), row('2026-12-13', 'user', 10_000), row('2026-12-13', 'build', 500)]), 'rowsWritten');
-    expect(d.parts).toEqual({ cron: 30_000, build: 500, user: 10_000, other: 0 });
+    expect(d.parts).toEqual({ past: 0, cron: 30_000, build: 500, user: 10_000, other: 0 });
     expect(d.total).toBe(40_500);
     expect(d.pct).toBeCloseTo(40.5);
   });
@@ -35,7 +35,7 @@ describe('limitDays', () => {
 
 describe('chartTop and pctText', () => {
   it('picks the smallest top that holds the highest day', () => {
-    const at = (pct: number) => [{ day: 'd', parts: { cron: 0, build: 0, user: 0, other: 0 }, total: 0, pct, cut: false }];
+    const at = (pct: number) => [{ day: 'd', parts: { past: 0, cron: 0, build: 0, user: 0, other: 0 }, total: 0, pct, cut: false }];
     expect(chartTop(at(3))).toBe(5);
     expect(chartTop(at(31))).toBe(50);
     expect(chartTop(at(100))).toBe(100);

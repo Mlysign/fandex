@@ -4,9 +4,11 @@
 import type { LoadSnapshot } from '~/lib/api';
 
 /** The requestors, in the order a bar stacks them from the bottom. The names are docs/data-fetch's. */
-export const REQUESTORS = ['cron', 'build', 'user', 'other'] as const;
+export const REQUESTORS = ['past', 'cron', 'build', 'user', 'other'] as const;
 export type Requestor = (typeof REQUESTORS)[number];
 export const REQUESTOR_LABEL: Record<Requestor, string> = {
+  // Days before the Worker counted for itself (13 Dec 2026): Cloudflare's own daily total, which names nobody.
+  past: 'Not split',
   cron: 'Cron', build: 'Build', user: 'User and App', other: 'No account',
 };
 
@@ -35,7 +37,7 @@ export function limitDays(snap: LoadSnapshot, metric: LoadMetric): LimitDay[] {
   if (!snap.rows.length) return [];
   const limit = snap.limits[metric];
   const byDay = new Map<string, LimitDay>();
-  const blank = (day: string): LimitDay => ({ day, parts: { cron: 0, build: 0, user: 0, other: 0 }, total: 0, pct: 0, cut: false });
+  const blank = (day: string): LimitDay => ({ day, parts: { past: 0, cron: 0, build: 0, user: 0, other: 0 }, total: 0, pct: 0, cut: false });
   for (const r of snap.rows) {
     const d = byDay.get(r.day) ?? blank(r.day);
     // A name this page does not know is still somebody's rows.
