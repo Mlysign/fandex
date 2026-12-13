@@ -387,11 +387,17 @@ const PEOPLE_MIN_TITLES = 3;
 const PEOPLE_POOL = 150;
 /**
  * One medium's own pool, for a Home that shows only some media (the type
- * filter; Nils, 2026-12-13). Four hands of twenty. The catalog of 2026-12-13
- * held 89 game people and 70 book authors on three titles or more, so those
- * two pools come out shorter and the rail's cycle with them.
+ * filter; Nils, 2026-12-13). Four hands of twenty.
  */
 const PEOPLE_TYPE_POOL = 80;
+/**
+ * Two titles in the medium are enough for its own pool (Nils, 2026-12-13). At
+ * three, the first build wrote 17 book authors and 59 game people, counting
+ * only titles with a page: fewer authors than the rail holds, so Books showed
+ * the same faces every time. Such a person may have no static page; the link
+ * then opens the app's own person page.
+ */
+const PEOPLE_TYPE_MIN_TITLES = 2;
 
 export interface PopularPersonOut {
   key: string; name: string; href: string; portraitUrl: string | null; titleCount: number; topRole: string; score: number;
@@ -411,7 +417,7 @@ export interface PopularPersonOut {
  * The screen portraits come from the titles' cast lists, which the build
  * already holds, so neither the build nor the app asks TMDB per face.
  */
-export function popularPeople(pool: PoolTitle[], details: Iterable<ItemDetail>, now = new Date(), limit = PEOPLE_POOL): PopularPersonOut[] {
+export function popularPeople(pool: PoolTitle[], details: Iterable<ItemDetail>, now = new Date(), limit = PEOPLE_POOL, minTitles = PEOPLE_MIN_TITLES): PopularPersonOut[] {
   const thisYear = now.getUTCFullYear();
   const recency = (date: string | null) => {
     const age = thisYear - Number(date?.slice(0, 4));
@@ -443,7 +449,7 @@ export function popularPeople(pool: PoolTitle[], details: Iterable<ItemDetail>, 
   }
   const out: PopularPersonOut[] = [];
   for (const [key, a] of acc) {
-    if (a.items.size < PEOPLE_MIN_TITLES) continue;
+    if (a.items.size < minTitles) continue;
     const slug = keyToSlug(key);
     if (!SAFE_SLUG.test(slug)) continue;
     const topRole = [...a.roles.entries()].sort((x, y) => y[1] - x[1])[0][0];
@@ -455,7 +461,7 @@ export function popularPeople(pool: PoolTitle[], details: Iterable<ItemDetail>, 
 
 /**
  * The same ranking once per medium, over that medium's titles alone: a game's
- * directors and writers, a book's authors, a show's creators and cast. Three
+ * directors and writers, a book's authors, a show's creators and cast. Two
  * titles or more IN that medium, and the count on the card is that medium's.
  * Written to /catalog/people-by-type.json; the app deals the rail out of these
  * when the type filter leaves some media out (lib/popularPeople.ts). A medium
@@ -467,7 +473,7 @@ export function popularPeopleByType(pool: PoolTitle[], details: Iterable<ItemDet
   for (const p of pool) byType.set(p.vector.type, [...(byType.get(p.vector.type) ?? []), p]);
   const out: Record<string, PopularPersonOut[]> = {};
   for (const [type, titles] of byType) {
-    const ranked = popularPeople(titles, held, now, PEOPLE_TYPE_POOL);
+    const ranked = popularPeople(titles, held, now, PEOPLE_TYPE_POOL, PEOPLE_TYPE_MIN_TITLES);
     if (ranked.length) out[type] = ranked;
   }
   return out;
