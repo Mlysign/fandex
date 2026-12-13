@@ -10,7 +10,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '~/components/kit';
 import { Screen } from '~/components/ui';
 import { useAuth } from '~/lib/AuthProvider';
-import { chartTop, pctText, REQUESTOR_LABEL, REQUESTORS, type LimitDay, type Requestor } from '~/lib/loadReport';
+import { chartTop, mb, pctText, REQUESTOR_LABEL, REQUESTORS, SIZE_PART_LABEL, SIZE_PARTS, type LimitDay, type Requestor, type SizeDay, type SizePart } from '~/lib/loadReport';
 import { color, font, radius, type } from '~/theme';
 
 export function num(n: number): string {
@@ -235,6 +235,60 @@ export function LimitBars({ days, limit, unit }: { days: LimitDay[]; limit: numb
   );
 }
 
+const SIZE_PART_COLOR: Record<SizePart, string> = {
+  whole: color.neutral600, raw: color.accent, doc: color.scoreBaseline, rest: color.neutral400,
+};
+
+/**
+ * The database's size, one bar a day in megabytes, with the limit as a red
+ * line. The top edge sits a tenth above the limit (or the largest day, once
+ * one passes it), so the line is always on the chart.
+ */
+export function SizeBars({ days, limitBytes }: { days: SizeDay[]; limitBytes: number }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const last = days[days.length - 1];
+  const top = Math.max(limitBytes, ...days.map((d) => d.total)) * 1.1;
+  const shown = picked != null ? days[picked] : null;
+  const used = SIZE_PARTS.filter((p) => days.some((d) => d.parts[p] > 0));
+  return (
+    <View>
+      <View style={styles.limitHead}>
+        <Text style={styles.statValue}>{num(mb(last.total))} MB</Text>
+        <Text style={[styles.small, { flexShrink: 1 }]}>of {num(mb(limitBytes))} MB, {pctText((last.total / limitBytes) * 100)}, on {last.day}</Text>
+      </View>
+      <View style={[styles.chart, styles.limitChart]} accessibilityLabel={`Database size, ${days.length} days`}>
+        <View style={[styles.limitLine, { bottom: `${(limitBytes / top) * 100}%` }]} />
+        {days.map((d, i) => (
+          <Pressable key={d.day} onPress={() => setPicked(picked === i ? null : i)} onHoverIn={() => setPicked(i)} onHoverOut={() => setPicked(null)} style={styles.chartDay}>
+            {[...SIZE_PARTS].reverse().map((p) => (d.parts[p] > 0 ? (
+              <View key={p} style={{ height: `${(d.parts[p] / top) * 100}%`, minHeight: 1, backgroundColor: SIZE_PART_COLOR[p] }} />
+            ) : null))}
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.chartFoot}>
+        <Text style={styles.tiny}>{days[0]?.day}</Text>
+        <Text style={[styles.tiny, { color: color.danger }]}>Red line: {num(mb(limitBytes))} MB</Text>
+        <Text style={styles.tiny}>{last.day}</Text>
+      </View>
+      {shown ? (
+        <Text style={[styles.tiny, { color: color.textPrimary, marginTop: 6 }]}>
+          {shown.day}: {num(mb(shown.total))} MB
+          {SIZE_PARTS.filter((p) => p !== 'whole' && shown.parts[p] > 0).map((p) => ` · ${SIZE_PART_LABEL[p]} ${num(mb(shown.parts[p]))} MB`).join('')}
+        </Text>
+      ) : (
+        <View style={[styles.legend, { marginTop: 6, flexWrap: 'wrap' }]}>
+          {used.map((p) => (
+            <View key={p} style={[styles.legend, { marginRight: 8 }]}>
+              <View style={[styles.swatch, { backgroundColor: SIZE_PART_COLOR[p] }]} /><Text style={styles.tiny}>{SIZE_PART_LABEL[p]}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export function RankedBars({ rows, emptyNote, mono = true }: { rows: { label: string; count: number }[]; emptyNote: string; mono?: boolean }) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   if (rows.reduce((a, r) => a + r.count, 0) === 0) return <Text style={styles.small}>{emptyNote}</Text>;
@@ -372,7 +426,7 @@ const styles = StyleSheet.create({
   chartDay: { flex: 1, minWidth: 0, height: '100%', justifyContent: 'flex-end' },
   limitHead: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
   limitChart: { borderTopWidth: 1, borderTopColor: color.border, borderBottomWidth: 1, borderBottomColor: color.border },
-  limitLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: color.danger },
+  limitLine: { position: 'absolute', left: 0, right: 0, height: 2, backgroundColor: color.danger },
   chartFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6 },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   swatch: { width: 8, height: 8, borderRadius: 2 },

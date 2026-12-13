@@ -57,6 +57,36 @@ export function limitDays(snap: LoadSnapshot, metric: LoadMetric): LimitDay[] {
   return out;
 }
 
+// ── The database's size ──────────────────────────────────────────────────────
+
+/** What a size bar is made of, from the bottom. `whole` is a day whose parts were not measured. */
+export const SIZE_PARTS = ['whole', 'raw', 'doc', 'rest'] as const;
+export type SizePart = (typeof SIZE_PARTS)[number];
+export const SIZE_PART_LABEL: Record<SizePart, string> = {
+  whole: 'Not split', raw: 'Provider answers', doc: 'Title data', rest: 'Everything else',
+};
+
+export interface SizeDay { day: string; parts: Record<SizePart, number>; total: number }
+
+/** The size per day in bytes, a day with no row left out: a size is a reading, and a missing one is not zero. */
+export function sizeDays(snap: LoadSnapshot): SizeDay[] {
+  return (snap.size?.rows ?? []).map((r) => {
+    const split = r.rawBytes != null && r.docBytes != null;
+    const raw = split ? (r.rawBytes ?? 0) : 0;
+    const doc = split ? (r.docBytes ?? 0) : 0;
+    return {
+      day: r.day,
+      total: r.totalBytes,
+      parts: { whole: split ? 0 : r.totalBytes, raw, doc, rest: split ? Math.max(0, r.totalBytes - raw - doc) : 0 },
+    };
+  });
+}
+
+/** Bytes as whole megabytes, the unit the limit is given in. */
+export function mb(bytes: number): number {
+  return Math.round(bytes / 1_000_000);
+}
+
 /** What the chart's top edge stands for: the smallest of these that holds the highest day, so a quiet month is still readable. */
 export function chartTop(days: LimitDay[]): number {
   const max = Math.max(0, ...days.map((d) => d.pct));

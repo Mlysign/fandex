@@ -1,7 +1,7 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index";
-import { BUILD_AGENT, countInvocation, flushLoad, forgetLoad, loadSnapshot, meteredDb, whoAsks } from "../src/load";
+import { BUILD_AGENT, countInvocation, flushLoad, forgetLoad, loadSnapshot, meteredDb, recordDbSize, whoAsks } from "../src/load";
 import { db, env, wipe } from "./helpers";
 
 // The Worker's own count of rows read and written, by who asked. It must count
@@ -117,5 +117,17 @@ describe("writing it down", () => {
     expect(snap.limits).toEqual({ requests: 100_000, rowsRead: 5_000_000, rowsWritten: 100_000 });
     expect(snap.rows).toHaveLength(1);
     expect(snap.rows[0]).toMatchObject({ who: "cron", requests: 1 });
+  });
+
+  it("records the day's size once, with the two big columns measured, and the snapshot carries it", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    await recordDbSize(db, today, 1_000_000);
+    await recordDbSize(db, today, 2_000_000);
+    await db.prepare("INSERT INTO db_size_daily (day, total_bytes) VALUES ('2020-01-01', 5)").run();
+    const snap = await loadSnapshot(db, 30);
+    expect(snap.size.limitBytes).toBe(500_000_000);
+    expect(snap.size.rows).toEqual([{ day: today, totalBytes: 2_000_000, rawBytes: 0, docBytes: 0 }]);
+    await recordDbSize(db, "2020-01-02", 0);
+    expect((await db.prepare("SELECT COUNT(*) n FROM db_size_daily").first<{ n: number }>())?.n).toBe(2);
   });
 });

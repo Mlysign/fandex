@@ -28,7 +28,7 @@ import { getSteamStoreTags, getSteamTagMap } from "@/lib/sources/steam";
 import { getTmdbMovie, getTmdbShow, getTmdbShowSeasons } from "@/lib/sources/tmdb";
 import { peopleForGames, type WikidataGamePeople } from "@/lib/sources/wikidata";
 import { kvGet, kvSet } from "./budget";
-import { LOAD_KEEP_DAYS } from "./load";
+import { LOAD_KEEP_DAYS, recordDbSize } from "./load";
 import { monthKey, runCalendarStep, SERVABLE_MONTHS, shiftMonth } from "./calendar";
 import { all, nowSeconds, utcDay } from "./d1";
 import type { Env } from "./env";
@@ -801,6 +801,12 @@ export async function runHousekeepingStep(env: Env, now = Date.now()): Promise<{
   const dbBytes = dropped.meta.size_after ?? 0;
   if (dbBytes > DB_SIZE_WARN_BYTES) console.error("db_size_high", { dbBytes, warnAt: DB_SIZE_WARN_BYTES });
   await kvSet(env.DB, DB_SIZE_KEY, String(dbBytes), 2 * 86_400);
+  // The day's point on the size chart. Its own try: a chart must never stop the housekeeping.
+  try {
+    await recordDbSize(env.DB, day, dbBytes);
+  } catch (e) {
+    console.warn("db_size_record_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
   await kvSet(env.DB, HOUSEKEEPING_KEY, day, 2 * 86_400);
   return { budgetRows: budget.meta.changes ?? 0, months: months.meta.changes ?? 0, dropped: dropped.meta.changes ?? 0, dbBytes };
 }

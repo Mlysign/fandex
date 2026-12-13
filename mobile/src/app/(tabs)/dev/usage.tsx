@@ -7,10 +7,10 @@
 // the counters start the day they are switched on.
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { AdminOnly, DashHeader, DaySeriesChart, devStyles, Heading, LimitBars, num, Panel, RangeTabs, RankedBars } from '~/components/dev/parts';
+import { AdminOnly, DashHeader, DaySeriesChart, devStyles, Heading, LimitBars, num, Panel, RangeTabs, RankedBars, SizeBars } from '~/components/dev/parts';
 import { Screen } from '~/components/ui';
 import { api, type LoadSnapshot, type UsageSnapshot } from '~/lib/api';
-import { limitDays } from '~/lib/loadReport';
+import { limitDays, sizeDays } from '~/lib/loadReport';
 import { usePageTitle } from '~/lib/pageTitle';
 import { byPrefix, perDay, perWeek, retention, share, total } from '~/lib/usageReport';
 import { color, font, radius } from '~/theme';
@@ -66,6 +66,7 @@ function Dashboard() {
   const written = load ? limitDays(load, 'rowsWritten') : [];
   const read = load ? limitDays(load, 'rowsRead') : [];
   const asked = load ? limitDays(load, 'requests') : [];
+  const size = load ? sizeDays(load) : [];
 
   const c = data?.counters ?? [];
   const ret = retention(c);
@@ -157,6 +158,12 @@ function Dashboard() {
             </View>
 
             <Heading>Server</Heading>
+            <Panel
+              title={`Database size · ${covered}d`}
+              hint="The database's size in megabytes, one reading a UTC day, against Cloudflare's 500 MB for one free database. Past it, writes fail. Provider answers: the raw answers kept from TMDB, IGDB and the others for every title. Title data: the prepared record a page and the score read. Everything else: your rows, episodes, the calendar, indexes and unused space. Not split: the days before 13 Dec 2026, from Cloudflare's own figures. Measured once a day by the cron."
+            >
+              {size.length ? <SizeBars days={size} limitBytes={load?.size?.limitBytes ?? 0} /> : <Text style={devStyles.small}>{NO_DATA}</Text>}
+            </Panel>
             <Panel
               title={`Rows written, share of the daily limit · ${covered}d`}
               hint="One bar a UTC day: the rows the Worker wrote to the database, against Cloudflare's 100,000 a day, past which every query fails until midnight UTC. Coloured by requestor, as on the data fetch page. Cron: walks, refreshes and intake (type A). Build: the nightly site build. User and App: requests with a sign-in token, a tap and a sync together, since nothing in a request says which. No account: requests without a token. Counted by the Worker itself from 13 Dec 2026, so a day can read slightly under Cloudflare's own figure. Not split: the days before that, from Cloudflare's own daily totals, which do not say who asked."

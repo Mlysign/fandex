@@ -164,7 +164,16 @@ token: the data-fetch grammar's User and App together, which no request tells ap
 (no token). Tallies are written at most every five minutes, one row per requestor, at most 2,000
 times a day each (`MAX_FLUSHES_PER_DAY`), and kept 90 days. An evicted isolate loses up to five
 minutes, so a day can read slightly under Cloudflare's own figure. `GET /v1/admin/load?days=`
-(admin, read fresh) returns the rows and the three limits; the App page draws them.
+(admin, read fresh) returns the rows and the three limits; the App page draws them. Days before
+2026-12-13 are Cloudflare's own daily totals (`who = 'past'`, loaded once from its GraphQL
+analytics, which keeps 31 days and names no requestor).
+
+**The database's size is recorded once a day** (`recordDbSize` in `load.ts`, from the
+housekeeping step, migration `0012_db_size_daily.sql`, 2026-12-13): what D1 reports, plus the bytes
+in `media_links.raw_data` and in `item_doc`, which were 122 MB and 73 MB of 268 MB that day. The two
+sums read every row of both tables, 28,375 rows and under half a second, so nothing else may call
+it. D1 has no `dbstat`, so a size per table cannot be asked for. The same route answers it as
+`size`, against 500 MB (`DB_SIZE_LIMIT_BYTES`).
 
 **`GET /v1/admin/users` and `GET /v1/admin/usage` answer from a copy kept for an hour** (`keptAdminAnswer`
 in `index.ts`, `kv` keys `admin:*`, since 2026-11-22), and deleting an account removes the copies.

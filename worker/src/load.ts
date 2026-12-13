@@ -218,6 +218,31 @@ export async function flushLoad(given: D1Database): Promise<number> {
   return rows;
 }
 
+// ── The database's size ──────────────────────────────────────────────────────
+
+/** D1 Free's ceiling for one database (docs/worker.md, "Limits"). */
+export const DB_SIZE_LIMIT_BYTES = 500_000_000;
+
+/**
+ * One row for `day`: the size D1 reports, and the bytes in the two columns that
+ * hold most of it. The two sums read every row of `media_links` and `item_doc`
+ * once: 28,375 rows and under half a second on the live database (measured
+ * 2026-12-13), which is why this runs once a day and nowhere else.
+ */
+export async function recordDbSize(db: D1Database, day: string, totalBytes: number): Promise<void> {
+  if (!(totalBytes > 0)) return;
+  const [raw, doc] = await Promise.all([
+    db.prepare("SELECT SUM(LENGTH(CAST(raw_data AS BLOB))) AS b FROM media_links").first<{ b: number | null }>(),
+    db.prepare(
+      "SELECT SUM(LENGTH(CAST(vector AS BLOB)) + LENGTH(CAST(facets AS BLOB)) + LENGTH(CAST(merged AS BLOB))) AS b FROM item_doc",
+    ).first<{ b: number | null }>(),
+  ]);
+  await db.prepare(
+    `INSERT INTO db_size_daily (day, total_bytes, raw_bytes, doc_bytes) VALUES (?, ?, ?, ?)
+     ON CONFLICT(day) DO UPDATE SET total_bytes = excluded.total_bytes, raw_bytes = excluded.raw_bytes, doc_bytes = excluded.doc_bytes`,
+  ).bind(day, Math.floor(totalBytes), raw?.b ?? 0, doc?.b ?? 0).run();
+}
+
 // ── The admin page ───────────────────────────────────────────────────────────
 
 export type LoadSnapshot = {
@@ -227,6 +252,8 @@ export type LoadSnapshot = {
   maxFlushes: number;
   /** One row per day and caller that did anything, oldest day first. */
   rows: { day: string; who: string; requests: number; rowsRead: number; rowsWritten: number; flushes: number }[];
+  /** The database's size per day, oldest first. The parts are null for a day they were not measured on. */
+  size: { limitBytes: number; rows: { day: string; totalBytes: number; rawBytes: number | null; docBytes: number | null }[] };
 };
 
 export async function loadSnapshot(db: D1Database, days: number, now = Date.now()): Promise<LoadSnapshot> {
@@ -239,5 +266,10 @@ export async function loadSnapshot(db: D1Database, days: number, now = Date.now(
        FROM load_daily WHERE day >= ? ORDER BY day, who`,
     [since],
   );
-  return { days: range, limits: DAILY_LIMITS, maxFlushes: MAX_FLUSHES_PER_DAY, rows };
+  const size = await all<LoadSnapshot["size"]["rows"][number]>(
+    db,
+    "SELECT day, total_bytes AS totalBytes, raw_bytes AS rawBytes, doc_bytes AS docBytes FROM db_size_daily WHERE day >= ? ORDER BY day",
+    [since],
+  );
+  return { days: range, limits: DAILY_LIMITS, maxFlushes: MAX_FLUSHES_PER_DAY, rows, size: { limitBytes: DB_SIZE_LIMIT_BYTES, rows: size } };
 }

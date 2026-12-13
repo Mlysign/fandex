@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LoadSnapshot } from '~/lib/api';
-import { chartTop, limitDays, pctText } from './loadReport';
+import { chartTop, limitDays, mb, pctText, sizeDays } from './loadReport';
 
 const snap = (rows: LoadSnapshot['rows']): LoadSnapshot => ({
   days: 30, limits: { requests: 100_000, rowsRead: 5_000_000, rowsWritten: 100_000 }, maxFlushes: 2000, rows,
@@ -30,6 +30,23 @@ describe('limitDays', () => {
     expect(d.parts.other).toBe(150_000);
     expect(d.pct).toBe(150);
     expect(d.cut).toBe(true);
+  });
+});
+
+describe('sizeDays', () => {
+  it('splits a measured day into its parts and keeps an unmeasured one whole', () => {
+    const s = { ...snap([]), size: { limitBytes: 500_000_000, rows: [
+      { day: '2026-12-12', totalBytes: 267_000_000, rawBytes: null, docBytes: null },
+      { day: '2026-12-13', totalBytes: 268_000_000, rawBytes: 122_000_000, docBytes: 73_000_000 },
+    ] } };
+    const [a, b] = sizeDays(s);
+    expect(a.parts).toEqual({ whole: 267_000_000, raw: 0, doc: 0, rest: 0 });
+    expect(b.parts).toEqual({ whole: 0, raw: 122_000_000, doc: 73_000_000, rest: 73_000_000 });
+    expect(mb(b.total)).toBe(268);
+  });
+
+  it('is empty for an answer from a Worker that sends no size', () => {
+    expect(sizeDays(snap([]))).toEqual([]);
   });
 });
 
