@@ -18,7 +18,7 @@ import { RailFrame, StaticGrid, StaticRail, StaticSeeAll, STATIC_GRID_CSS } from
 import { StaticPersonCard, type PopularPerson } from '~/components/personCardFace';
 import { Eyebrow, Panel } from '~/components/kit';
 import { loadHomeFeed, upcomingRail } from '~/lib/homeFeed';
-import { PEOPLE_RAIL_SIZE } from '~/lib/popularPeople';
+import { PEOPLE_RAIL_SIZE, PEOPLE_ROTATION } from '~/lib/popularPeople';
 import { rotateRailFresh, rotationSlot, seedFor } from '@/lib/dailyRotation';
 import { backButtonStyle, FacetHeader, facetEyebrow, type FacetKind } from '~/components/FacetHeader';
 import { ScoreSeal } from '~/components/ScoreSeal';
@@ -486,7 +486,7 @@ export async function homePageData(people: PopularPersonOut[], playStoreUrl: str
   return {
     trending: feed.trending.map(plain),
     upcoming: upcomingRail(feed.candidates).map(plain),
-    people: rotateRailFresh(people, PEOPLE_RAIL_SIZE, (epoch) => seedFor('people', epoch), rotationSlot()),
+    people: rotateRailFresh(people, PEOPLE_RAIL_SIZE, (epoch) => seedFor('people', epoch), rotationSlot(), PEOPLE_ROTATION),
     playStoreUrl,
   };
 }

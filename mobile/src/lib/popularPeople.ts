@@ -9,8 +9,8 @@
 // and shows no rail.
 //
 // The rotation is `rotateRailFresh` (src/lib/dailyRotation.ts), a fresh hand
-// every six hours that shares nothing but the first face with the one before,
-// out of a pool of 150. The day-seeded draw of 20 from 60 it replaced showed
+// every six hours that shares nothing with the one before, out of a pool of
+// 150. The day-seeded draw of 20 from 60 it replaced showed
 // much the same people every day (Nils, 2026-10-18), for the reasons written
 // above that function.
 
@@ -20,6 +20,13 @@ import type { PopularPerson } from '~/components/PersonCard';
 import { CATALOG_FILES_URL } from '~/lib/config';
 
 export const PEOPLE_RAIL_SIZE = 20;
+/**
+ * Nobody is pinned. The rotation's default keeps the top-ranked face first in
+ * every hand, and the ranking barely moves between builds, so the same person
+ * led the rail for weeks (Stan Lee; Nils, 2026-12-13). The static home page
+ * deals with the same options (mobile/web/render.tsx, homePageData).
+ */
+export const PEOPLE_ROTATION = { keepTop: 0 };
 
 let pool: Promise<PopularPerson[]> | null = null;
 
@@ -37,7 +44,7 @@ export function usePopularPeople(): PopularPerson[] {
   const [people, setPeople] = useState<PopularPerson[]>([]);
   useEffect(() => {
     let live = true;
-    void loadPool().then((all) => { if (live) setPeople(rotateRailFresh(all, PEOPLE_RAIL_SIZE, (epoch) => seedFor('people', epoch), rotationSlot())); });
+    void loadPool().then((all) => { if (live) setPeople(rotateRailFresh(all, PEOPLE_RAIL_SIZE, (epoch) => seedFor('people', epoch), rotationSlot(), PEOPLE_ROTATION)); });
     return () => { live = false; };
   }, []);
   return people;
