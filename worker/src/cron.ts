@@ -28,6 +28,7 @@ import { getSteamStoreTags, getSteamTagMap } from "@/lib/sources/steam";
 import { getTmdbMovie, getTmdbShow, getTmdbShowSeasons } from "@/lib/sources/tmdb";
 import { peopleForGames, type WikidataGamePeople } from "@/lib/sources/wikidata";
 import { kvGet, kvSet } from "./budget";
+import { LOAD_KEEP_DAYS } from "./load";
 import { monthKey, runCalendarStep, SERVABLE_MONTHS, shiftMonth } from "./calendar";
 import { all, nowSeconds, utcDay } from "./d1";
 import type { Env } from "./env";
@@ -774,8 +775,9 @@ export async function runHousekeepingStep(env: Env, now = Date.now()): Promise<{
   const day = utcDay(now);
   if ((await kvGet(env.DB, HOUSEKEEPING_KEY)) === day) return null;
   const month = monthKey(new Date(now));
-  const [budget, months, dropped] = await env.DB.batch([
+  const [budget, , months, dropped] = await env.DB.batch([
     env.DB.prepare("DELETE FROM daily_budget WHERE day < ?").bind(utcDay(now - BUDGET_KEEP_DAYS * 86_400_000)),
+    env.DB.prepare("DELETE FROM load_daily WHERE day < ?").bind(utcDay(now - LOAD_KEEP_DAYS * 86_400_000)),
     // Outside what a request may ask for, so nobody can be served it again.
     env.DB.prepare("DELETE FROM calendar_month WHERE month < ? OR month > ?")
       .bind(shiftMonth(month, -SERVABLE_MONTHS), shiftMonth(month, SERVABLE_MONTHS)),

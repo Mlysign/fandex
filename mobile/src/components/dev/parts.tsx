@@ -10,6 +10,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '~/components/kit';
 import { Screen } from '~/components/ui';
 import { useAuth } from '~/lib/AuthProvider';
+import { chartTop, pctText, REQUESTOR_LABEL, REQUESTORS, type LimitDay, type Requestor } from '~/lib/loadReport';
 import { color, font, radius, type } from '~/theme';
 
 export function num(n: number): string {
@@ -178,6 +179,62 @@ export function DaySeriesChart({ series, labelA, labelB, emptyNote }: { series: 
   );
 }
 
+const REQUESTOR_COLOR: Record<Requestor, string> = {
+  cron: color.accent, build: color.success, user: color.scoreBaseline, other: color.neutral400,
+};
+
+/**
+ * One bar a day, as a percent of a daily limit, in one segment per requestor.
+ * The chart's top edge is `chartTop`, printed beside it, so a month far under
+ * the limit still shows its segments; the limit itself is a line once the top
+ * edge reaches it.
+ */
+export function LimitBars({ days, limit, unit }: { days: LimitDay[]; limit: number; unit: string }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const top = chartTop(days);
+  const peak = days.reduce((a, d) => (d.pct > a.pct ? d : a), days[0]);
+  const shown = picked != null ? days[picked] : null;
+  const used = REQUESTORS.filter((w) => days.some((d) => d.parts[w] > 0));
+  return (
+    <View>
+      <View style={styles.limitHead}>
+        <Text style={styles.statValue}>{pctText(peak.pct)}</Text>
+        <Text style={[styles.small, { flexShrink: 1 }]}>of {num(limit)} {unit} on the highest day, {peak.day}</Text>
+      </View>
+      <Text style={[styles.tiny, { marginBottom: 2 }]}>{top}% of the limit</Text>
+      <View style={[styles.chart, styles.limitChart]} accessibilityLabel={`Share of the daily limit, ${days.length} days`}>
+        {top >= 100 ? <View style={[styles.limitLine, { bottom: `${(100 / top) * 100}%` }]} /> : null}
+        {days.map((d, i) => (
+          <Pressable key={d.day} onPress={() => setPicked(picked === i ? null : i)} onHoverIn={() => setPicked(i)} onHoverOut={() => setPicked(null)} style={styles.chartDay}>
+            {[...REQUESTORS].reverse().map((w) => (d.parts[w] > 0 ? (
+              <View key={w} style={{ height: `${(d.parts[w] / limit) * 100 * (100 / top)}%`, minHeight: 1, backgroundColor: REQUESTOR_COLOR[w] }} />
+            ) : null))}
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.chartFoot}>
+        <Text style={styles.tiny}>{days[0]?.day}</Text>
+        <Text style={styles.tiny}>{days[days.length - 1]?.day}</Text>
+      </View>
+      {shown ? (
+        <Text style={[styles.tiny, { color: color.textPrimary, marginTop: 6 }]}>
+          {shown.day}: {pctText(shown.pct)}, {num(shown.total)} {unit}
+          {REQUESTORS.filter((w) => shown.parts[w] > 0).map((w) => ` · ${REQUESTOR_LABEL[w]} ${num(shown.parts[w])}`).join('')}
+          {shown.cut ? ' · counting stopped early that day' : ''}
+        </Text>
+      ) : (
+        <View style={[styles.legend, { marginTop: 6, flexWrap: 'wrap' }]}>
+          {used.map((w) => (
+            <View key={w} style={[styles.legend, { marginRight: 8 }]}>
+              <View style={[styles.swatch, { backgroundColor: REQUESTOR_COLOR[w] }]} /><Text style={styles.tiny}>{REQUESTOR_LABEL[w]}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export function RankedBars({ rows, emptyNote, mono = true }: { rows: { label: string; count: number }[]; emptyNote: string; mono?: boolean }) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   if (rows.reduce((a, r) => a + r.count, 0) === 0) return <Text style={styles.small}>{emptyNote}</Text>;
@@ -313,6 +370,9 @@ const styles = StyleSheet.create({
   panelHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
   chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 1, height: 160 },
   chartDay: { flex: 1, minWidth: 0, height: '100%', justifyContent: 'flex-end' },
+  limitHead: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
+  limitChart: { borderTopWidth: 1, borderTopColor: color.border, borderBottomWidth: 1, borderBottomColor: color.border },
+  limitLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: color.danger },
   chartFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6 },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   swatch: { width: 8, height: 8, borderRadius: 2 },

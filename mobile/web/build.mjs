@@ -155,7 +155,8 @@ async function getJson(url, tries = 5) {
     let refused = false;
     try {
       await slot();
-      const res = await fetch(url);
+      // The name the API counts the build's rows under (worker/src/load.ts, BUILD_AGENT).
+      const res = await fetch(url, { headers: { 'User-Agent': 'fandex-build' } });
       if (res.status === 404) return null;
       refused = res.status === 429;
       if (!res.ok) throw new Error(`${res.status} from ${url}`);

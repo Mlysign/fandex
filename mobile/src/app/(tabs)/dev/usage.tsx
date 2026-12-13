@@ -7,9 +7,10 @@
 // the counters start the day they are switched on.
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { AdminOnly, DashHeader, DaySeriesChart, devStyles, Heading, num, Panel, RangeTabs, RankedBars } from '~/components/dev/parts';
+import { AdminOnly, DashHeader, DaySeriesChart, devStyles, Heading, LimitBars, num, Panel, RangeTabs, RankedBars } from '~/components/dev/parts';
 import { Screen } from '~/components/ui';
-import { api, type UsageSnapshot } from '~/lib/api';
+import { api, type LoadSnapshot, type UsageSnapshot } from '~/lib/api';
+import { limitDays } from '~/lib/loadReport';
 import { usePageTitle } from '~/lib/pageTitle';
 import { byPrefix, perDay, perWeek, retention, share, total } from '~/lib/usageReport';
 import { color, font, radius } from '~/theme';
@@ -43,10 +44,11 @@ function Table({ head, rows }: { head: string[]; rows: { key: string; cells: (st
 function Dashboard() {
   const [days, setDays] = useState<number>(30);
   const [data, setData] = useState<UsageSnapshot | null>(null);
+  const [load, setLoad] = useState<LoadSnapshot | null>(null);
   const [error, setError] = useState<{ days: number; message: string } | null>(null);
   const failed = error?.days === days;
 
-  const load = useCallback(async (d: number) => {
+  const fetchCounts = useCallback(async (d: number) => {
     try {
       setData(await api.adminUsage(d));
       setError(null);
@@ -54,7 +56,16 @@ function Dashboard() {
       setError({ days: d, message: e instanceof Error ? e.message : String(e) });
     }
   }, []);
-  useEffect(() => { void load(days); }, [days, load]);
+  useEffect(() => { void fetchCounts(days); }, [days, fetchCounts]);
+  // Its own request: the limits are counted whether or not the usage counters are on.
+  useEffect(() => {
+    let live = true;
+    api.adminLoad(days).then((l) => { if (live) setLoad(l); }, () => { if (live) setLoad(null); });
+    return () => { live = false; };
+  }, [days]);
+  const written = load ? limitDays(load, 'rowsWritten') : [];
+  const read = load ? limitDays(load, 'rowsRead') : [];
+  const asked = load ? limitDays(load, 'requests') : [];
 
   const c = data?.counters ?? [];
   const ret = retention(c);
@@ -146,6 +157,20 @@ function Dashboard() {
             </View>
 
             <Heading>Server</Heading>
+            <Panel
+              title={`Rows written, share of the daily limit · ${covered}d`}
+              hint="One bar a UTC day: the rows the Worker wrote to the database, against Cloudflare's 100,000 a day, past which every query fails until midnight UTC. Coloured by requestor, as on the data fetch page. Cron: walks, refreshes and intake (type A). Build: the nightly site build. User and App: requests with a sign-in token, a tap and a sync together, since nothing in a request says which. No account: requests without a token. Counted by the Worker itself from 13 Dec 2026, so a day can read slightly under Cloudflare's own figure."
+            >
+              {written.length ? <LimitBars days={written} limit={load?.limits.rowsWritten ?? 0} unit="rows written" /> : <Text style={devStyles.small}>{NO_DATA}</Text>}
+            </Panel>
+            <View style={devStyles.grid}>
+              <Panel title={`Rows read · ${covered}d`} hint="The rows the Worker's queries read, against Cloudflare's 5 million a day. Same colours and the same count as the rows written.">
+                {read.length ? <LimitBars days={read} limit={load?.limits.rowsRead ?? 0} unit="rows read" /> : <Text style={devStyles.small}>{NO_DATA}</Text>}
+              </Panel>
+              <Panel title={`Requests · ${covered}d`} hint="Requests the Worker answered and cron runs it made, against Cloudflare's 100,000 requests a day. A request Cloudflare's cache or rate limit answered never reaches the Worker and is not here.">
+                {asked.length ? <LimitBars days={asked} limit={load?.limits.requests ?? 0} unit="requests" /> : <Text style={devStyles.small}>{NO_DATA}</Text>}
+              </Panel>
+            </View>
             <View style={devStyles.grid}>
               <Panel title={`Requests per kind · ${covered}d`} hint="Every API request by the kind of route. Health checks, the counters and the admin pages are left out.">
                 <RankedBars rows={byPrefix(c, 'req:')} emptyNote={NO_DATA} />

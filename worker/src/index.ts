@@ -70,6 +70,7 @@ import {
   itemStateJson, parsePrefs, parseStateWrite, profileJson, writePrefs, type RowsOut,
 } from "./me";
 import { stateCounts } from "./keptCounts";
+import { countInvocation, flushLoad, loadFlushDue, loadSnapshot, meteredDb, whoAsks } from "./load";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,120}$/;
@@ -105,6 +106,9 @@ type Ctx = { env: Env; request: Request; url: URL; defer: (p: Promise<unknown>) 
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Who this run is charged to, and a database that counts its rows for them (load.ts).
+    const who = whoAsks(request);
+    countInvocation(who);
     if (request.method === "OPTIONS") return preflight(env, request);
     const c: Ctx = { env, request, url: new URL(request.url), defer: (p) => ctx.waitUntil(p) };
     // Who is asking, for the caps that keep a share for accounts and the cron
@@ -113,6 +117,7 @@ export default {
     let anonymous: Promise<boolean> | null = null;
     c.env = {
       ...env,
+      DB: meteredDb(env.DB, who),
       anonymousCaller: () => (anonymous ??= request.headers.has("Authorization")
         ? actingSession(c).then((s) => !s, () => true)
         : Promise.resolve(true)),
@@ -131,12 +136,18 @@ export default {
       }
     }
     // After the answer is decided, and never able to change it (usage.ts).
-    countRequest(env, request.method, c.url.pathname.split("/").filter(Boolean), response.status, c.defer);
+    countRequest(c.env, request.method, c.url.pathname.split("/").filter(Boolean), response.status, c.defer);
+    if (loadFlushDue()) c.defer(flushLoad(env.DB));
     return withCors(env, request, response);
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(controller.cron === FAST_CRON ? runFastScheduled(env, controller.scheduledTime) : runScheduled(env));
+    countInvocation("cron");
+    const counted: Env = { ...env, DB: meteredDb(env.DB, "cron") };
+    ctx.waitUntil(
+      (controller.cron === FAST_CRON ? runFastScheduled(counted, controller.scheduledTime) : runScheduled(counted))
+        .finally(() => (loadFlushDue() ? flushLoad(env.DB) : 0)),
+    );
   },
 } satisfies ExportedHandler<Env>;
 
@@ -791,6 +802,12 @@ async function admin(c: Ctx, method: string, b?: string, d?: string): Promise<Re
       await flushUsage(c.env);
       return usageSnapshot(c.env, days);
     }), 200, PRIVATE);
+  }
+  // The App page's limits charts (load.ts). A few rows, so read fresh, after
+  // what this isolate still holds is written.
+  if (b === "load" && method === "GET" && !d) {
+    await flushLoad(c.env.DB);
+    return json(await loadSnapshot(c.env.DB, parseDays(c.url.searchParams.get("days"))), 200, PRIVATE);
   }
   // The Score page: every user's score report summed (scoreReport.ts).
   if (b === "score" && method === "GET" && !d) {

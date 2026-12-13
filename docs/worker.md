@@ -156,6 +156,16 @@ one batch adds at most 200 to a count. It answers 200 whatever it decided, and i
 plus three figures worked out from rows the accounts already hold: the media-type mix, each
 signup week's share with five ratings in seven days, and first entries in a new media type.
 
+**The Worker counts what it spends of Cloudflare's daily limits, by requestor** (`src/load.ts`,
+migration `0011_load_daily.sql`, 2026-12-13). The database an entry point hands on is wrapped
+(`meteredDb`), so every query's `rows_read` and `rows_written` are added to a tally for `cron`,
+`build` (the site build, by its User-Agent `fandex-build`), `user` (a request with a sign-in
+token: the data-fetch grammar's User and App together, which no request tells apart) or `other`
+(no token). Tallies are written at most every five minutes, one row per requestor, at most 2,000
+times a day each (`MAX_FLUSHES_PER_DAY`), and kept 90 days. An evicted isolate loses up to five
+minutes, so a day can read slightly under Cloudflare's own figure. `GET /v1/admin/load?days=`
+(admin, read fresh) returns the rows and the three limits; the App page draws them.
+
 **`GET /v1/admin/users` and `GET /v1/admin/usage` answer from a copy kept for an hour** (`keptAdminAnswer`
 in `index.ts`, `kv` keys `admin:*`, since 2026-11-22), and deleting an account removes the copies.
 

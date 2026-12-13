@@ -495,6 +495,7 @@ export const api = {
     request<{ ok: boolean }>('/v1/t/usage', { ...json('POST', { counts }), keepalive: true }, { anonymous: true }),
   /** The admin Usage page's numbers (worker/src/usage.ts, UsageSnapshot). */
   adminUsage: (days: number) => request<UsageSnapshot>(`/v1/admin/usage${q({ days })}`),
+  adminLoad: (days: number) => request<LoadSnapshot>(`/v1/admin/load${q({ days })}`),
   /** How your match compares with your own ratings, as counts per medium (lib/ScoreProvider.tsx). No title and no rating leaves the device. */
   scoreReport: (reports: ScoreReport[]) => request<{ ok: boolean; saved: number }>('/v1/me/score-report', json('PUT', { reports })),
   /** Every user's score report summed, for the admin Score page. */
@@ -614,6 +615,16 @@ export interface AccountDetail {
   follows: { label: string; mode: string }[];
   facets: { tags: AccountFacet[]; people: AccountFacet[]; companies: AccountFacet[]; franchises: AccountFacet[] };
   generatedAt: string;
+}
+
+/** /v1/admin/load: what the Worker spent of Cloudflare's daily limits, by who asked (worker/src/load.ts). */
+export interface LoadSnapshot {
+  days: number;
+  limits: { requests: number; rowsRead: number; rowsWritten: number };
+  /** Tallies one kind of caller may write per day. A row at it stopped counting that day. */
+  maxFlushes: number;
+  /** One row per day and caller that did anything, oldest day first. `who` is cron, build, user or other. */
+  rows: { day: string; who: string; requests: number; rowsRead: number; rowsWritten: number; flushes: number }[];
 }
 
 /** /v1/admin/usage. The Worker's src/usage.ts is where each number is defined. */
