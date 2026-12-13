@@ -385,6 +385,13 @@ const PEOPLE_MIN_TITLES = 3;
  * six hours (`rotateRailFresh`), and 150 is room for a day's four hands.
  */
 const PEOPLE_POOL = 150;
+/**
+ * One medium's own pool, for a Home that shows only some media (the type
+ * filter; Nils, 2026-12-13). Four hands of twenty. The catalog of 2026-12-13
+ * held 89 game people and 70 book authors on three titles or more, so those
+ * two pools come out shorter and the rail's cycle with them.
+ */
+const PEOPLE_TYPE_POOL = 80;
 
 export interface PopularPersonOut {
   key: string; name: string; href: string; portraitUrl: string | null; titleCount: number; topRole: string; score: number;
@@ -404,7 +411,7 @@ export interface PopularPersonOut {
  * The screen portraits come from the titles' cast lists, which the build
  * already holds, so neither the build nor the app asks TMDB per face.
  */
-export function popularPeople(pool: PoolTitle[], details: Iterable<ItemDetail>, now = new Date()): PopularPersonOut[] {
+export function popularPeople(pool: PoolTitle[], details: Iterable<ItemDetail>, now = new Date(), limit = PEOPLE_POOL): PopularPersonOut[] {
   const thisYear = now.getUTCFullYear();
   const recency = (date: string | null) => {
     const age = thisYear - Number(date?.slice(0, 4));
@@ -443,7 +450,27 @@ export function popularPeople(pool: PoolTitle[], details: Iterable<ItemDetail>, 
     const topType = [...a.types.entries()].sort((x, y) => y[1] - x[1])[0][0];
     out.push({ key, name: a.name, href: `/person/${slug}`, portraitUrl: portraits.get(key) ?? null, titleCount: a.items.size, topRole, topType, score: a.score });
   }
-  return out.sort((x, y) => y.score - x.score).slice(0, PEOPLE_POOL);
+  return out.sort((x, y) => y.score - x.score).slice(0, limit);
+}
+
+/**
+ * The same ranking once per medium, over that medium's titles alone: a game's
+ * directors and writers, a book's authors, a show's creators and cast. Three
+ * titles or more IN that medium, and the count on the card is that medium's.
+ * Written to /catalog/people-by-type.json; the app deals the rail out of these
+ * when the type filter leaves some media out (lib/popularPeople.ts). A medium
+ * with no credited people (board games) has no entry.
+ */
+export function popularPeopleByType(pool: PoolTitle[], details: Iterable<ItemDetail>, now = new Date()): Record<string, PopularPersonOut[]> {
+  const held = [...details];
+  const byType = new Map<string, PoolTitle[]>();
+  for (const p of pool) byType.set(p.vector.type, [...(byType.get(p.vector.type) ?? []), p]);
+  const out: Record<string, PopularPersonOut[]> = {};
+  for (const [type, titles] of byType) {
+    const ranked = popularPeople(titles, held, now, PEOPLE_TYPE_POOL);
+    if (ranked.length) out[type] = ranked;
+  }
+  return out;
 }
 
 /** Both rails for every pool title, picked as the app picks them (lib/related.ts). Build once, ask per title. */

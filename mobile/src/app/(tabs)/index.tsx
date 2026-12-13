@@ -67,7 +67,7 @@ export default function HomeScreen() {
   const { width } = useWindowDimensions();
   const roomy = width >= breakpoint.md;
   const { feed, failed, load, recommendation, upcoming, trending, withoutHidden, signedIn, personalPending } = useHomeRails();
-  const people = usePopularPeople();
+  const { people, noneForTypes } = usePopularPeople(types.shown);
 
   const rail = (title: string, items: CardItem[] | null | undefined, seeAllHref: string, forYou = false) => {
     if (!items?.length) return null;
@@ -141,12 +141,19 @@ export default function HomeScreen() {
             {personalPending ? <RailSkeleton title="Recommended for you" /> : rail('Recommended for you', recommendation, '/recommendations', true)}
             {rail('Popular right now', trending ?? feed.trending, '/discover')}
             {rail('Upcoming', upcoming?.length ? upcoming : feed.upcoming, '/calendar')}
-            {/* Not filtered by media type, as on the site: a director is not a movie,
-                and hiding the rail because somebody ticked Games would be a dead control. */}
+            {/* Follows the type filter since 2026-12-13 (Nils): only Games showing is game
+                directors and writers, only Books is authors (lib/popularPeople.ts). The old
+                site left it unfiltered. */}
             {people.length ? (
               <Section key="people">
                 <Rail title="Popular people" seeAllHref="/discover">
                   {people.map((person) => <PersonCard key={person.key} person={person} />)}
+                </Rail>
+              </Section>
+            ) : noneForTypes ? (
+              <Section key="people:none">
+                <Rail title="Popular people" seeAllHref="/discover">
+                  <Text style={[type.bodySm, { paddingVertical: 24 }]}>Nobody is credited for the types you are showing.</Text>
                 </Rail>
               </Section>
             ) : null}

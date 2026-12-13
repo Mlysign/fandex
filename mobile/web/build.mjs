@@ -130,7 +130,7 @@ await esbuild.build({
 // code (lib/tmdb.ts), which reads the public key when the renderer is loaded.
 process.env.EXPO_PUBLIC_TMDB_API_KEY ??= fs.readFileSync(path.join(mobile, '.env'), 'utf8').match(/^EXPO_PUBLIC_TMDB_API_KEY=(.+)$/m)?.[1]?.trim();
 const {
-  renderItem, itemHead, legalDocuments, ITEM_PAGE_CSS, STATIC_GRID_CSS, renderFacet, facetHead, facetPages, relatedPicker, tagCrumbs, popularPeople, renderCalendarMonth, calendarHead,
+  renderItem, itemHead, legalDocuments, ITEM_PAGE_CSS, STATIC_GRID_CSS, renderFacet, facetHead, facetPages, relatedPicker, tagCrumbs, popularPeople, popularPeopleByType,renderCalendarMonth, calendarHead,
   renderLaunchPage, LAUNCH_HEAD, LAUNCH_PAGES, LAUNCHED, PLAY_STORE_URL, hasPlayStore, homePageData, renderHome, HOME_REGION,
 } = await import(`${pathToFileURL(path.join(DIST, 'render.mjs')).href}?t=${started}`);
 
@@ -662,10 +662,14 @@ if (!limit) {
   // Home's "Popular people", ranked here because the build holds every title's
   // cast with its portrait; the app would otherwise ask TMDB for each face.
   const people = popularPeople(poolTitles, details.values());
+  // The same ranking per medium, for a Home whose type filter leaves media out.
+  const peopleByType = popularPeopleByType(poolTitles, details.values());
+  const everyPerson = [...people, ...Object.values(peopleByType).flat()];
   // Directors and writers are not in a title's cast list, so most of the rail
   // had no face. They are looked up at TMDB here, once, and the answer kept in
-  // dist/cache (a "none" too, for a week): about forty calls on the first
-  // build and almost none after. The key is the app's own public one.
+  // dist/cache (a "none" too, for a week): a few hundred calls on the first
+  // build with the per-medium pools and almost none after. The key is the
+  // app's own public one.
   const tmdbKey = process.env.EXPO_PUBLIC_TMDB_API_KEY
     ?? fs.readFileSync(path.join(mobile, '.env'), 'utf8').match(/^EXPO_PUBLIC_TMDB_API_KEY=(.+)$/m)?.[1]?.trim();
   const portraitFile = path.join(DIST, 'cache', 'portraits.json');
@@ -673,7 +677,7 @@ if (!limit) {
   try { portraits = JSON.parse(fs.readFileSync(portraitFile, 'utf8')); } catch { /* first build */ }
   const WEEK = 7 * 86_400_000;
   let asked = 0;
-  for (const p of people) {
+  for (const p of everyPerson) {
     if (p.portraitUrl || !tmdbKey) continue;
     const kept = portraits[p.key];
     if (kept && (kept.url || Date.now() - kept.at < WEEK)) { p.portraitUrl = kept.url; continue; }
@@ -699,7 +703,11 @@ if (!limit) {
   fs.mkdirSync(path.dirname(portraitFile), { recursive: true });
   fs.writeFileSync(portraitFile, JSON.stringify(portraits));
   fs.writeFileSync(path.join(STAGE, 'catalog', 'people.json'), JSON.stringify({ version: 1, builtAt: new Date().toISOString(), people }));
+  // Its own file and address: a device keeps people.json for as long as its
+  // headers say, and an app that reads the pools must not get the old answer.
+  fs.writeFileSync(path.join(STAGE, 'catalog', 'people-by-type.json'), JSON.stringify({ version: 1, builtAt: new Date().toISOString(), byType: peopleByType }));
   step(`${people.length} popular people, ${people.filter((p) => p.portraitUrl).length} with a portrait (${asked} asked of TMDB)`);
+  step(`people per medium: ${Object.entries(peopleByType).map(([t, l]) => `${t} ${l.length} (${l.filter((p) => p.portraitUrl).length} with a portrait)`).join(', ')}`);
   // The reference population file that stood here (2026-10-25) is gone: the
   // pull axis compares against the baseline titles in the pool now (§3.7).
   homePeople = people;
