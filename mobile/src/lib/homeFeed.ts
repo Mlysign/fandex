@@ -22,7 +22,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { dayISO, rotateRail, rotateRailFresh, rotationSlot, seedFor } from '@/lib/dailyRotation';
 import { tagKey } from '@/lib/facets';
 import { boardgamesOn } from '~/lib/features';
-import { api, type CalendarCard } from '~/lib/api';
+import { api, type CalendarCard, type HomeAnswer, type LookupResult } from '~/lib/api';
 import type { CardItem } from '~/lib/cards';
 import { currentMonth, shiftMonth, todayIso } from '~/lib/dates';
 import { readKept, writeKept } from '~/lib/keptAnswer';
@@ -183,10 +183,12 @@ export async function holdCards(
   const refKey = (source: string, type: string, id: string) => `${source}:${type}:${id}`;
   const asked = cards.filter((c) => c.source && c.sourceId).slice(0, LOOKUP_MAX);
   if (!asked.length) return;
-  try {
-    const res = await ask.lookup(asked.map((c) => ({ source: c.source as string, type: c.type, id: c.sourceId as string })));
+  // A card that already carries its id (its list came with them) is not asked about again.
+  const unknown = asked.filter((c) => !c.id);
+  if (unknown.length) try {
+    const res = await ask.lookup(unknown.map((c) => ({ source: c.source as string, type: c.type, id: c.sourceId as string })));
     const held = new Map(res.found.map((f) => [refKey(f.source, f.type, f.id), f]));
-    for (const c of asked) {
+    for (const c of unknown) {
       const f = held.get(refKey(c.source as string, c.type, c.sourceId as string));
       if (f) { c.id = f.mediaItemId; c.slug = f.slug ?? null; }
     }
@@ -202,8 +204,13 @@ export const cardFacets = (c: { heldFacets?: ScoreFacet[]; genres?: string[] }):
  * card can show your bookmark and your real score. One request, and it never
  * makes the Worker fetch. A failure is an empty answer: the cards still open.
  */
-export async function lookupHeld(cards: CalendarCard[]): Promise<Map<string, Held>> {
+export async function lookupHeld(cards: CalendarCard[], known?: LookupResult['found']): Promise<Map<string, Held>> {
   const held = new Map<string, Held>();
+  // The list came with its ids (a calendar month, Home's answer, since 2026-12-13): nothing to ask.
+  if (known) {
+    for (const f of known) held.set(`${f.source}:${f.type}:${f.id}`, { id: f.mediaItemId, slug: f.slug ?? null });
+    return held;
+  }
   if (!cards.length) return held;
   try {
     const res = await api.lookup(cards.map((c) => ({ source: c.source, type: c.type, id: c.sourceId })));
@@ -218,7 +225,7 @@ export async function lookupHeld(cards: CalendarCard[]): Promise<Map<string, Hel
  * sources by each one's median (popularMonth.ts); taking turns is the same
  * idea without a number the three do not share. Null when nothing answered.
  */
-async function trendingPool(region: string): Promise<{ cards: FeedCard[] | null; late: boolean }> {
+async function trendingPool(region: string, home?: Promise<HomeAnswer | null>): Promise<{ cards: FeedCard[] | null; late: boolean }> {
   const settle = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
   // A source slower than this is left out of the rail, and the feed is then not
   // kept (`late`), so the next start asks again. Open Library's trending takes
@@ -230,9 +237,13 @@ async function trendingPool(region: string): Promise<{ cards: FeedCard[] | null;
     settle(p),
     new Promise<T[]>((resolve) => setTimeout(() => { late = true; resolve([]); }, TRENDING_WAIT_MS)),
   ]);
+  // A list Home's one answer carries is not asked for again (worker/src/home.ts); one it lacks is, as before.
+  const given = home ? home.then((h) => h?.lists ?? null) : Promise.resolve(null);
+  const orAsk = <T,>(name: 'films1' | 'films2' | 'shows' | 'games', ask: () => Promise<T[]>): Promise<T[]> =>
+    given.then((lists) => (lists?.[name]?.length ? (lists[name] as unknown as T[]) : settle(ask())));
   const [films1, films2, shows, games, books, boardgames] = await Promise.all([
-    settle(tmdbTrending('movie', 1)), settle(tmdbTrending('movie', 2)), settle(tmdbTrending('show', 1)),
-    settle(api.browseGames(1, 'recent').then((r) => r.results.filter((g) => g.posterUrl))),
+    orAsk('films1', () => tmdbTrending('movie', 1)), orAsk('films2', () => tmdbTrending('movie', 2)), orAsk('shows', () => tmdbTrending('show', 1)),
+    orAsk('games', () => api.browseGames(1, 'recent').then((r) => r.results.filter((g) => g.posterUrl))),
     // Open Library's weekly trending and BGG's hot list (2026-10-17). Board games
     // answer "not switched on" without a BGG token: an empty list, as a failure is.
     inTime(api.browseShelf('books', region).then((r) => r.results.filter((b) => b.posterUrl))),
@@ -258,7 +269,19 @@ async function trendingPool(region: string): Promise<{ cards: FeedCard[] | null;
     }
   }
   // Ids only: the facets are asked for once, with the upcoming cards (`loadHomeFeed`).
-  await holdCards(out);
+  // The one answer names the held ones among its own lists; only the rest (books, board games) are asked about.
+  const known = (await (home ?? Promise.resolve(null)))?.held;
+  if (known) {
+    const byKey = new Map(known.map((f) => [`${f.source}:${f.type}:${f.id}`, f]));
+    for (const c of out) {
+      const f = byKey.get(c.key);
+      if (f) { c.id = f.mediaItemId; c.slug = f.slug ?? null; }
+    }
+    const fromLists = new Set(['tmdb', 'igdb']);
+    await holdCards(out.filter((c) => !c.id && !fromLists.has(c.source as string)));
+  } else {
+    await holdCards(out);
+  }
   return { cards: out, late };
 }
 
@@ -293,8 +316,15 @@ export async function loadHomeFeed(region: string, inCopy?: (ids: string[]) => P
   const now = currentMonth();
   const months = [shiftMonth(now, -1), now, shiftMonth(now, 1), shiftMonth(now, 2)];
   // A month that fails is a shorter rail, not an empty home page.
-  const trendingAsked = trendingPool(region);
-  const answers = await Promise.all(months.map((m) => api.calendar(m, region).catch(() => null)));
+  // One request for the four months, the popular lists and which of their cards are held
+  // (worker/src/home.ts). Whatever it lacks, or all of it when it fails, is asked for as before.
+  const home = api.home(now, region).catch(() => null);
+  const trendingAsked = trendingPool(region, home);
+  const one = await home;
+  const answers = await Promise.all(months.map((m) => {
+    const stored = one?.months?.[m];
+    return stored ? Promise.resolve({ data: stored.data }) : api.calendar(m, region).catch(() => null);
+  }));
   if (answers.every((a) => a === null)) throw new Error('The calendar did not answer');
 
   const today = todayIso();
@@ -307,7 +337,9 @@ export async function loadHomeFeed(region: string, inCopy?: (ids: string[]) => P
   seen.clear();
   const future = unique([...byMonth[1], ...byMonth[2], ...byMonth[3]].filter((c) => (c.releaseDate as string) > today));
 
-  const held = await lookupHeld([...released, ...future]);
+  // With the one answer every month's held cards are known. A month it lacked came with its own (`held` on a calendar month).
+  const knownHeld = one?.held ? [...one.held, ...answers.flatMap((a) => (a && 'held' in a && Array.isArray(a.held) ? a.held : []))] : undefined;
+  const held = await lookupHeld([...released, ...future], knownHeld);
 
   const day = dayISO();
   const candidates = future.map((c) => toCard(c, held));

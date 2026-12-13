@@ -40,7 +40,7 @@ import { runBaselineStep } from "./baseline";
 import { runSweepStep, runUpcomingRefreshStep, runViewRefreshStep } from "./freshness";
 import { runHardcoverWalkStep } from "./hardcoverWalk";
 import { DB_SIZE_KEY, INTAKE_GAMES_KEY, intakeHousekeeping, runIntakeStep, seenHousekeeping } from "./intake";
-import { runDeepFeedStep, runPopularFeedStep, runSeriesFeedStep } from "./intakeFeeds";
+import { runDeepFeedStep, runPopularFeedStep, runSeriesFeedStep, runSeriesNamesFeedStep } from "./intakeFeeds";
 import { runCompactStep } from "./compactWalk";
 import { runOpenLibraryTitlesStep } from "./openLibraryTitles";
 
@@ -923,6 +923,12 @@ export async function runScheduled(env: Env): Promise<void> {
     if (sf && (sf.asked || sf.done)) console.log("series_feed_step", sf);
   } catch (e) {
     console.error("series_feed_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  try {
+    const sn = await runSeriesNamesFeedStep(env);
+    if (sn && (sn.asked || sn.done || sn.wait)) console.log("series_names_step", sn);
+  } catch (e) {
+    console.error("series_names_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
   try {
     const df = await runDeepFeedStep(env);

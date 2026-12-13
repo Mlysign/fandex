@@ -227,3 +227,34 @@ describe('the one lookup for provider cards (2026-11-26)', () => {
     expect(calls).toBe(0);
   });
 });
+
+describe('a list that came with its ids', () => {
+  const shown = (sourceId: string, id: string | null = null) => ({ ...card('k' + sourceId, id), source: 'tmdb', sourceId });
+  it('holdCards asks only about the cards that carry no id yet', async () => {
+    const cards = [shown('1', 'held-a'), shown('2')];
+    const asked: string[][] = [];
+    await holdCards(cards, undefined, {
+      lookup: async (refs) => { asked.push(refs.map((r) => r.id)); return { found: [{ source: 'tmdb', type: 'movie', id: '2', mediaItemId: 'held-b', slug: 'b' }], missing: [] }; },
+      lookupFacets: async () => ({ found: [], missing: [] }),
+    });
+    expect(asked).toEqual([['2']]);
+    expect(cards.map((c) => c.id)).toEqual(['held-a', 'held-b']);
+  });
+
+  it('holdCards makes no request when every card carries its id', async () => {
+    let calls = 0;
+    await holdCards(
+      [shown('1', 'held-a')],
+      undefined,
+      { lookup: async () => { calls++; return { found: [], missing: [] }; }, lookupFacets: async () => ({ found: [], missing: [] }) },
+    );
+    expect(calls).toBe(0);
+  });
+
+  it('lookupHeld reads the ids the answer carried and asks nothing', async () => {
+    const { lookupHeld } = await import('~/lib/homeFeed');
+    const month = { source: 'tmdb' as const, sourceId: '1', type: 'movie' as const, title: 'A', releaseDate: '2026-12-20', posterUrl: null, genres: [], voteCount: 0, voteAverage: null, popularity: null };
+    const held = await lookupHeld([month, { ...month, sourceId: '2' }], [{ source: 'tmdb', type: 'movie', id: '1', mediaItemId: 'm1', slug: 's1' }]);
+    expect([...held.entries()]).toEqual([['tmdb:movie:1', { id: 'm1', slug: 's1' }]]);
+  });
+});

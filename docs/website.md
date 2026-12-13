@@ -51,7 +51,10 @@ The build already downloads every pool title, so it also writes them out the way
 have answered: `catalog/index.json` (`{version, pages}`) and one `pNNN.json` per 150 titles, each
 `{items, next}` with the cursor to continue from. `startFromFiles` in
 `mobile/src/lib/catalogSync.ts` reads them when a device's cursor is at zero, stores each page the
-way a delta page is stored, and leaves the cursor at the last file's `next`. The ordinary sync then
+way a delta page is stored, and leaves the cursor at the last file's `next`. Since 2026-12-13 the
+files hold the titles people acted on first and the baseline draw after (`mobile/web/catalogFiles.mjs`),
+each title once. Out of the Worker's order a cursor from the middle would skip titles, so every file
+but the last carries the START cursor and an interrupted fill reads the files again. The ordinary sync then
 asks the API once for what changed since.
 
 - **Why:** a first visit was 31 API requests and 9,122 D1 rows read, so about 550 new visitors in

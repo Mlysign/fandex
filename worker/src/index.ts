@@ -54,7 +54,9 @@ import {
   catalogDeltaJson, catalogPlatformsJson, itemDetailJson, parseCursor, parseItemIds, regionalReleaseDatesJson, RELEASE_DATES_MAX, seasonPremieresJson,
   keepTaxonomy, keptTaxonomy, keptTaxonomyEtag, showEpisodesJson,
 } from "./catalog/read";
-import { noteSeen } from "./intake";
+import { noteSeen, SEEN_LOOKUP_MAX } from "./intake";
+import { gameCard } from "./gameCard";
+import { homeJson } from "./home";
 import { LOOKUP_FACETS_MAX, LOOKUP_MAX, lookupRefsJson, parseRefs, resolveItem, useSharedIgdbToken } from "./catalog/resolve";
 import { DB_SIZE_KEY, runFastScheduled, runScheduled } from "./cron";
 import { noteItemViewed } from "./freshness";
@@ -90,6 +92,8 @@ const STATE_BODY_MAX = 2 * 1024 * 1024;
  */
 const DEFAULT_DAILY_DELTA_CAP = 4000;
 const DEFAULT_DAILY_LOOKUP_CAP = 300_000;
+/** What building one Home answer counts for against the same cap: about the cards it looks up. */
+const HOME_BUILD_UNITS = 500;
 
 /** A short client-side cache for catalog reads. The data changes on the scale of days. */
 const CATALOG_CACHE = { "Cache-Control": "public, max-age=300" };
@@ -277,9 +281,11 @@ async function route(c: Ctx): Promise<Response> {
     if (!spendSoftShared(c.env.DB, "lookup_refs", capFrom(c.env.DAILY_LOOKUP_CAP, DEFAULT_DAILY_LOOKUP_CAP), Math.max(refs.length, LOOKUP_MIN_UNITS), c.defer, await c.env.anonymousCaller!())) {
       return error(503, "budget-exhausted", "Fandex cannot look up more titles until tomorrow (UTC).");
     }
-    // A card lookup names what a screen showed. The ids the catalog lacks are noted, with the day
-    // and nothing of the caller, so a title seen on two days is stored (intake.ts, lane 4).
-    if (facets) c.defer(noteSeen(c.env, refs).catch((e) => console.warn("note_seen_failed", { error: e instanceof Error ? e.message : String(e) })));
+    // A lookup the size of a screen names the cards a screen showed. The ids the catalog lacks are
+    // noted, with the day and nothing of the caller, so a title seen on two days is stored
+    // (intake.ts, lane 4). ⚠️ Not the facets lookup: the app sends that one only for cards it
+    // already knows are held, so it never names a title the catalog lacks.
+    if (refs.length <= SEEN_LOOKUP_MAX) c.defer(noteSeen(c.env, refs).catch((e) => console.warn("note_seen_failed", { error: e instanceof Error ? e.message : String(e) })));
     return json(await lookupRefsJson(c.env.DB, refs, { facets }), 200, { "Cache-Control": "no-store" });
   }
 
@@ -327,6 +333,25 @@ async function route(c: Ctx): Promise<Response> {
       case "budget": return error(503, "budget-exhausted");
       case "provider": return error(502, "provider-unavailable");
     }
+  }
+
+  // Home's months, popular lists and which of their cards are held, in one answer (home.ts).
+  // Built from stored rows only; the edge keeps it ten minutes a country, so a build is rare.
+  if (a === "home" && method === "GET" && !b) {
+    const region = url.searchParams.get("region");
+    const month = url.searchParams.get("month");
+    const cacheKey = new Request(`https://cache.fandex.internal/home?v=1&region=${encodeURIComponent((region ?? "").toUpperCase())}&month=${encodeURIComponent(month ?? "")}`);
+    const hit = await caches.default.match(cacheKey);
+    if (hit) return cachedAnswer(hit, "public, max-age=600");
+    if (!(await allow(c.env.RL_READ, `home:${clientIp(request)}`))) return error(429, "rate-limited");
+    if (!spendSoftShared(c.env.DB, "lookup_refs", capFrom(c.env.DAILY_LOOKUP_CAP, DEFAULT_DAILY_LOOKUP_CAP), HOME_BUILD_UNITS, c.defer, await c.env.anonymousCaller!())) {
+      return error(503, "budget-exhausted");
+    }
+    const body = await homeJson(c.env, region, month);
+    if (!body) return error(400, "bad-request", "Expected /v1/home?month=YYYY-MM within two years of today");
+    const response = json(body, 200, { "Cache-Control": "public, max-age=600" });
+    c.defer(caches.default.put(cacheKey, response.clone()));
+    return response;
   }
 
   if (a === "auth" && method === "POST") {
@@ -402,6 +427,7 @@ const PUBLIC_ROUTES: [RegExp, string][] = [
   [/^items\/[^/]+(\/[^/]+)?$/, "GET"],
   [/^resolve\/[^/]+\/[^/]+\/[^/]+$/, "GET"],
   [/^lookup$/, "POST"],
+  [/^home$/, "GET"],
   [/^shows\/[^/]+\/episodes$/, "GET"],
   [/^search\/(games|books|boardgames)$/, "GET"],
   [/^browse\/(games|books|boardgames)$/, "GET"],
@@ -502,25 +528,6 @@ async function searchGames(c: Ctx): Promise<Response> {
  * and search re-ranked, 2026-10-23).
  */
 const GAME_CARD_VERSION = 4;
-
-/** An IGDB game as the app's provider card, the shape /v1/search/games answers with. */
-function gameCard(g: any) {
-  return {
-    source: "igdb",
-    sourceId: String(g.id),
-    type: "game",
-    title: String(g.name),
-    releaseDate: igdbReleaseDate(g),
-    posterUrl: igdbImageUrl(g.cover?.image_id) ?? igdbImageUrl(g.artworks?.[0]?.image_id, "t_720p") ?? igdbImageUrl(g.screenshots?.[0]?.image_id, "t_720p"),
-    votes: typeof g.total_rating_count === "number" ? g.total_rating_count : 0,
-    rating: typeof g.total_rating === "number" ? Math.round(g.total_rating) : null,
-    // Genres and themes, which IGDB already sends with the card fields: what the
-    // app estimates a Fandex Score from for a game nobody holds (2026-10-18).
-    genres: [...(g.genres ?? []), ...(g.themes ?? [])].map((x: { name?: unknown }) => x?.name).filter((n: unknown): n is string => typeof n === "string").slice(0, 8),
-    // A DLC, bundle, mod, season or pack: the app keeps it out of rails and ranks it last (2026-10-23).
-    ...(isIgdbAddon(g) ? { addon: true } : {}),
-  };
-}
 
 /** Pages of upcoming games a browse asks for. The old site's feed went ten pages deep at most. */
 const BROWSE_GAME_PAGES = 10;

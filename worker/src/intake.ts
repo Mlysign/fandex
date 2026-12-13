@@ -198,7 +198,8 @@ export async function intakeCounts(db: D1Database): Promise<Record<string, numbe
 // ── Lane 4: seen by people ───────────────────────────────────────────────────
 //
 // A card the app shows and the server does not hold is asked about through
-// /v1/lookup, so the server already hears of it. `noteSeen` keeps the
+// /v1/lookup (`holdCards` in the app: search results, tag, person and studio
+// pages), so the server already hears of it. `noteSeen` keeps the
 // provider's id of such a title and the day, and nothing else: no account, no
 // device, no address, and no search term (a lookup carries none). A
 // title seen on two different days moves into lane 4 and is stored like any
@@ -211,6 +212,8 @@ export async function intakeCounts(db: D1Database): Promise<Record<string, numbe
 /** A title seen on one day so far. Never read by the step: every ceiling is below it. */
 export const SEEN_ONCE = 50;
 export const SEEN_ONCE_DAYS = 30;
+/** A lookup of at most this many refs is a screen's; a longer one is a library being synced, which is stored by the sync itself. */
+export const SEEN_LOOKUP_MAX = 100;
 /** Refs of one lookup that are looked at: a screen of cards. */
 export const SEEN_PER_CALL = 40;
 /** Sightings written a day, first and second together: two row writes each. */

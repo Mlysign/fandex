@@ -210,6 +210,24 @@ export interface CalendarMonth {
   builtAt: number;
   stale: boolean;
   data: { partial: boolean; items: CalendarCard[] };
+  /** Which of the cards Fandex holds, as /v1/lookup would answer. Absent from a Worker before 2026-12-13, and then the app asks. */
+  held?: LookupResult['found'];
+}
+
+/** A popular list's card in /v1/home: the shape the app's own provider calls make. */
+export interface HomeListCard {
+  source: string; sourceId: string; type: 'movie' | 'show' | 'game'; title: string;
+  releaseDate: string | null; posterUrl: string | null; votes: number;
+  score?: number | null; rating?: number | null; genres?: string[];
+}
+
+/** Home's months, popular lists and held cards in one answer (worker/src/home.ts). A month or list the Worker has not stored is null. */
+export interface HomeAnswer {
+  region: string;
+  month: string;
+  months: Record<string, { builtAt: number; data: CalendarMonth['data'] } | null>;
+  lists: Record<'films1' | 'films2' | 'shows' | 'games', HomeListCard[] | null>;
+  held: LookupResult['found'];
 }
 
 /**
@@ -377,6 +395,8 @@ export const api = {
   catalogDelta: (cursor: DeltaCursor, limit?: number, count = false) =>
     request<DeltaPage>(`/v1/catalog/delta${q({ since: cursor.since, after: cursor.after, limit, count: count ? 1 : undefined })}`),
 
+  /** Everything Home draws from, for the month the device is in. */
+  home: (month: string, region?: string) => request<HomeAnswer>(`/v1/home${q({ month, region })}`),
   calendar: (month: string, region?: string) => request<CalendarMonth>(`/v1/calendar/${encodeURIComponent(month)}${q({ region })}`),
 
   /** Which of these films open on another day in `region` than the one date the device holds. At most 200 ids. */

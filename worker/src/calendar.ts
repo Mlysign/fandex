@@ -24,6 +24,7 @@ import {
 } from "@/lib/discoverFeed";
 import { rankCrossSourcePopularity } from "@/lib/popularMonth";
 import { DEFAULT_COUNTRY, normalizeCountry } from "@/lib/countries";
+import { heldJson } from "./home";
 import { capFrom, kvGet, kvSet, spendShared } from "./budget";
 import { all, first, run } from "./d1";
 import type { Env } from "./env";
@@ -250,9 +251,22 @@ export type MonthResult =
   | { ok: true; body: string }
   | { ok: false; reason: "bad-request" | "rate-limited" | "budget" | "provider" };
 
-function envelope(month: string, region: string, builtAt: number, payload: string, stale: boolean): string {
-  // `payload` is the stored JSON object. Spliced in, not parsed.
-  return `{"month":${JSON.stringify(month)},"region":${JSON.stringify(region)},"builtAt":${builtAt},"stale":${stale},"data":${payload}}`;
+function envelope(month: string, region: string, builtAt: number, payload: string, stale: boolean, held: string): string {
+  // `payload` is the stored JSON object and `held` a JSON list. Spliced in, not parsed.
+  return `{"month":${JSON.stringify(month)},"region":${JSON.stringify(region)},"builtAt":${builtAt},"stale":${stale},"data":${payload},"held":${held}}`;
+}
+
+/**
+ * Which of a stored month's cards the catalog holds, so the app need not ask
+ * (home.ts). A failure is an empty list: the app then looks them up itself.
+ */
+async function heldOf(db: D1Database, region: string, month: string): Promise<string> {
+  try {
+    return await heldJson(db, region, [month]);
+  } catch (e) {
+    console.warn("calendar_held_failed", { region, month, error: e instanceof Error ? e.message : String(e) });
+    return "[]";
+  }
 }
 
 /**
@@ -299,7 +313,7 @@ export async function calendarMonth(
         if (built) await storeMonth(env.DB, region, monthRaw, built, new Date());
       })().catch((e) => console.warn("calendar_rebuild_failed", { region, month: monthRaw, error: e instanceof Error ? e.message : String(e) })));
     }
-    return { ok: true, body: envelope(monthRaw, region, row.built_at, row.payload, stale) };
+    return { ok: true, body: envelope(monthRaw, region, row.built_at, row.payload, stale, await heldOf(env.DB, region, monthRaw)) };
   }
 
   if (mayFetch && !(await mayFetch())) return { ok: false, reason: "rate-limited" };
@@ -309,7 +323,7 @@ export async function calendarMonth(
   const built = await buildMonth(env, monthRaw, region);
   if (!built) return { ok: false, reason: "provider" };
   await storeMonth(env.DB, region, monthRaw, built, now);
-  return { ok: true, body: envelope(monthRaw, region, seconds(now), JSON.stringify(built), false) };
+  return { ok: true, body: envelope(monthRaw, region, seconds(now), JSON.stringify(built), false, await heldOf(env.DB, region, monthRaw)) };
 }
 
 // ── The cron's half ──────────────────────────────────────────────────────────

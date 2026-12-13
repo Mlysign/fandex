@@ -14,13 +14,17 @@
 
 import { fetchTmdbTrending } from "@/lib/discoverFeed";
 import { ENGLISH_ONLY } from "@/lib/sources/bookPure";
-import { discoverIgdbUpcoming } from "@/lib/sources/igdb";
+import { discoverIgdbFacetCards, discoverIgdbUpcoming } from "@/lib/sources/igdb";
+import { hardcoverConfigured, SERIES_HARDCOVER_REQUESTS, seriesHardcover } from "@/lib/sources/hardcover";
 import { discoverTmdbByVotes, getTmdbCollection } from "@/lib/sources/tmdb";
-import { trendingOpenLibrary } from "@/lib/sources/openlibrary";
+import { mostReadOpenLibrary, trendingOpenLibrary } from "@/lib/sources/openlibrary";
+import { spendHardcover, useHardcover } from "./hardcover";
 import { kvGet, kvSet } from "./budget";
 import { useSharedIgdbToken } from "./catalog/resolve";
 import { all, first, utcDay } from "./d1";
 import type { Env } from "./env";
+import { gameCard } from "./gameCard";
+import { keepHomeList, type HomeCard, type HomeList } from "./home";
 import { DB_SIZE_KEY, enqueue, LANE, laneCeiling, type IntakeRef, type Lane } from "./intake";
 
 const POPULAR_FEED_KEY = "popular_feed";
@@ -31,27 +35,42 @@ const RECENT_GAME_DAYS = 60;
 const UPCOMING_GAME_DAYS = 180;
 const TRIES_PER_LIST = 3;
 
-type Feed = { name: string; lane: Lane; fetch: (env: Env, now: number) => Promise<IntakeRef[]> };
+/** `home`: the list is also one of Home's, kept as cards for /v1/home (home.ts). */
+type Fetched = { refs: IntakeRef[]; cards?: HomeCard[] };
+type Feed = { name: string; lane: Lane; home?: HomeList; fetch: (env: Env, now: number) => Promise<Fetched> };
 
-const tmdb = (type: "movie" | "show", page: number) => async (): Promise<IntakeRef[]> =>
-  (await fetchTmdbTrending(type, page)).map((c) => ({ source: "tmdb", id: String(c.rawId), type }));
+const tmdb = (type: "movie" | "show", page: number) => async (): Promise<Fetched> => {
+  const list = await fetchTmdbTrending(type, page);
+  return {
+    refs: list.map((c) => ({ source: "tmdb", id: String(c.rawId), type })),
+    // The card the app made of TMDB's answer itself (mobile/src/lib/tmdb.ts, tmdbTrending): only a title with a poster.
+    cards: list.filter((c) => c.posterUrl).map((c) => ({
+      source: "tmdb", sourceId: String(c.rawId), type, title: c.title, releaseDate: c.releaseDate || null, posterUrl: c.posterUrl,
+      votes: c.voteCount ?? 0, score: c.voteAverage != null && c.voteAverage > 0 ? Math.round(c.voteAverage * 10) : null, genres: c.genreNames ?? [],
+    })),
+  };
+};
 
-const games = (from: number, to: number, sort: "total_rating_count" | "hypes") => async (env: Env, now: number): Promise<IntakeRef[]> => {
+const games = (from: number, to: number, sort: "total_rating_count" | "hypes") => async (env: Env, now: number): Promise<Fetched> => {
   useSharedIgdbToken(env);
   const rows = await discoverIgdbUpcoming(now + from * DAY, now + to * DAY, 40, 0, sort, "card");
-  return rows.filter((g) => g?.id).map((g) => ({ source: "igdb", id: String(g.id), type: "game" }));
+  return {
+    refs: rows.filter((g) => g?.id).map((g) => ({ source: "igdb", id: String(g.id), type: "game" })),
+    // As /v1/browse/games answers them, and Home takes only those with a cover.
+    cards: rows.filter((g) => g?.id && g?.name).map(gameCard).filter((g) => g.posterUrl),
+  };
 };
 
 /** In this order, one a run. */
 export const POPULAR_FEEDS: Feed[] = [
-  { name: "tmdb_movies_1", lane: LANE.screen, fetch: tmdb("movie", 1) },
-  { name: "tmdb_shows_1", lane: LANE.screen, fetch: tmdb("show", 1) },
-  { name: "igdb_recent", lane: LANE.screen, fetch: games(-RECENT_GAME_DAYS, 0, "total_rating_count") },
+  { name: "tmdb_movies_1", lane: LANE.screen, home: "films1", fetch: tmdb("movie", 1) },
+  { name: "tmdb_shows_1", lane: LANE.screen, home: "shows", fetch: tmdb("show", 1) },
+  { name: "igdb_recent", lane: LANE.screen, home: "games", fetch: games(-RECENT_GAME_DAYS, 0, "total_rating_count") },
   {
     name: "openlibrary_trending", lane: LANE.screen,
-    fetch: async () => (await trendingOpenLibrary("weekly", 40, ENGLISH_ONLY)).map((b) => ({ source: b.source, id: b.sourceId, type: "book" })),
+    fetch: async () => ({ refs: (await trendingOpenLibrary("weekly", 40, ENGLISH_ONLY)).map((b) => ({ source: b.source, id: b.sourceId, type: "book" })) }),
   },
-  { name: "tmdb_movies_2", lane: LANE.popular, fetch: tmdb("movie", 2) },
+  { name: "tmdb_movies_2", lane: LANE.popular, home: "films2", fetch: tmdb("movie", 2) },
   { name: "tmdb_shows_2", lane: LANE.popular, fetch: tmdb("show", 2) },
   { name: "igdb_awaited", lane: LANE.popular, fetch: games(0, UPCOMING_GAME_DAYS, "hypes") },
 ];
@@ -72,7 +91,9 @@ export async function runPopularFeedStep(env: Env, now = Date.now()): Promise<{ 
 
   let refs: IntakeRef[] = [];
   try {
-    refs = await feed.fetch(env, Math.floor(now / 1000));
+    const got = await feed.fetch(env, Math.floor(now / 1000));
+    refs = got.refs;
+    if (feed.home && got.cards?.length) await keepHomeList(env.DB, feed.home, got.cards);
   } catch (e) {
     console.warn("popular_feed_failed", { list: feed.name, error: e instanceof Error ? e.message : String(e) });
   }
@@ -94,20 +115,20 @@ export async function runPopularFeedStep(env: Env, now = Date.now()): Promise<{ 
 // It stops by itself: the lane is closed once the database passes
 // `SIZE_STOP_DEEP`, and each medium's list ends at `DEEP_PAGES`.
 //
-// Films, games and shows share the runs 7 : 6 : 4 (35, 30 and 20 of the plan's
-// hundred). Books are not here: Open Library has no list of its most read
-// books that this code has seen the shape of, and a guessed shape proves
-// nothing (src/CLAUDE.md).
+// Films, games, shows and books share the runs 7 : 6 : 4 : 3 (35, 30, 20 and
+// 15 of the plan's hundred). Books are Open Library's most read, by its
+// reading log, the list the baseline draw read (`mostReadOpenLibrary`).
 
 const DEEP_KEY = "deep_feed";
 /** The lane is topped up while fewer than this many titles wait in it. */
 const DEEP_LOW_WATER = 200;
-/** Pages of a medium: 500 is where TMDB's lists end; 250 pages of 40 games is 10,000. */
-const DEEP_PAGES = { movie: 500, show: 500, game: 250 } as const;
-/** The order the media take their turns in: 7 films, 6 games, 4 shows in every 17 runs. */
-const DEEP_TURNS = ["movie", "game", "show", "movie", "game", "movie", "show", "game", "movie", "game", "show", "movie", "game", "movie", "show", "game", "movie"] as const;
+/** Pages of a medium: 500 is where TMDB's lists end; 250 pages of 40 games or books is 10,000. */
+const DEEP_PAGES = { movie: 500, show: 500, game: 250, book: 250 } as const;
+/** The order the media take their turns in: 7 films, 6 games, 4 shows and 3 books in every 20 runs. */
+const DEEP_TURNS = ["movie", "game", "show", "book", "movie", "game", "movie", "show", "game", "movie", "book", "game", "show", "movie", "game", "movie", "show", "book", "game", "movie"] as const;
+type DeepMedium = keyof typeof DEEP_PAGES;
 
-type DeepPlace = { turn: number; movie: number; show: number; game: number };
+type DeepPlace = { turn: number } & Record<DeepMedium, number>;
 
 /** Null when resting (switched off, the lane full, the database past its size, every list read); else what the run queued. */
 export async function runDeepFeedStep(env: Env, now = Date.now()): Promise<{ medium: string; page: number; queued: number } | null> {
@@ -117,13 +138,13 @@ export async function runDeepFeedStep(env: Env, now = Date.now()): Promise<{ med
   const waiting = await first<{ n: number }>(env.DB, `SELECT COUNT(*) n FROM (SELECT 1 FROM intake_queue INDEXED BY idx_intake_next WHERE lane = ?1 LIMIT ?2)`, [LANE.deep, DEEP_LOW_WATER]);
   if ((waiting?.n ?? 0) >= DEEP_LOW_WATER) return null;
 
-  let place: DeepPlace = { turn: 0, movie: 0, show: 0, game: 0 };
+  let place: DeepPlace = { turn: 0, movie: 0, show: 0, game: 0, book: 0 };
   try {
     const kept = JSON.parse((await kvGet(env.DB, DEEP_KEY)) ?? "null") as DeepPlace | null;
     if (kept && typeof kept.turn === "number") place = { ...place, ...kept };
   } catch { /* from the top */ }
   // The next medium whose list has pages left.
-  let medium: "movie" | "show" | "game" | null = null;
+  let medium: DeepMedium | null = null;
   for (let i = 0; i < DEEP_TURNS.length && !medium; i++) {
     const m = DEEP_TURNS[(place.turn + i) % DEEP_TURNS.length];
     if (place[m] < DEEP_PAGES[m]) { medium = m; place.turn = (place.turn + i + 1) % DEEP_TURNS.length; }
@@ -138,9 +159,14 @@ export async function runDeepFeedStep(env: Env, now = Date.now()): Promise<{ med
     refs = rows.filter((g) => g?.id).map((g) => ({ source: "igdb", id: String(g.id), type: "game" }));
     // IGDB answers [] for a failure too: asked again next time, the page not counted.
     if (!refs.length) return { medium, page, queued: 0 };
-  } else {
+  } else if (medium === "book") {
     // Throws on a failure, so an empty page here is the end of the list.
-    refs = (await discoverTmdbByVotes(medium, page)).map((id) => ({ source: "tmdb", id: String(id), type: medium as string }));
+    refs = (await mostReadOpenLibrary(page)).map((id) => ({ source: "openlibrary", id, type: "book" }));
+    if (!refs.length) place.book = DEEP_PAGES.book;
+  } else {
+    // Throws on a failure too.
+    const type = medium;
+    refs = (await discoverTmdbByVotes(type, page)).map((id) => ({ source: "tmdb", id: String(id), type }));
     if (!refs.length) place[medium] = DEEP_PAGES[medium];
   }
   const queued = refs.length ? await enqueue(env.DB, LANE.deep, refs, page * 100) : 0;
@@ -221,4 +247,96 @@ export async function runSeriesFeedStep(env: Env): Promise<{ read: number; asked
   }
   await kvSet(env.DB, SERIES_KEY, JSON.stringify({ after: last, seen: [...seen].slice(-SERIES_SEEN_MAX) }));
   return { read: rows.length, asked, queued };
+}
+
+// ── Lane 5, games and books: the rest of a series by its name ────────────────
+//
+// A pool game or book names its series in its stored facets (the `ip` facet: a
+// game's IGDB franchise, a book's Hardcover series). This walk
+// goes through the pool's games and books in key order and asks the provider
+// for each series it meets the first time:
+//   • a game series: IGDB's twelve most rated games of that franchise or
+//     collection, ports and editions left out. Twelve, because IGDB's
+//     collections average 78 entries and the tail is bundles;
+//   • a book series: Hardcover's books in reading order, at most twenty, three
+//     requests out of Hardcover's own daily budget. With the budget spent the
+//     walk waits at that book.
+// Then it rests a week, like the film walk above.
+
+const NAMES_KEY = "series_names_feed";
+const NAMES_IDLE_KEY = "series_names_idle";
+const NAMES_PAGE = 30;
+const NAMES_ASK_PER_RUN = 2;
+/** Series remembered as asked this lap, by their facet key. */
+const NAMES_SEEN_MAX = 1500;
+export const GAME_SERIES_SIZE = 12;
+export const BOOK_SERIES_SIZE = 20;
+
+type NamesPlace = { after: string; seen: string[] };
+
+export async function runSeriesNamesFeedStep(env: Env): Promise<{ read: number; asked: number; queued: number; done?: boolean; wait?: boolean } | null> {
+  if (env.INTAKE_OFF === "1") return null;
+  if (await kvGet(env.DB, NAMES_IDLE_KEY)) return null;
+  if (laneCeiling(Number((await kvGet(env.DB, DB_SIZE_KEY)) ?? 0)) < LANE.series) return null;
+  let place: NamesPlace = { after: "", seen: [] };
+  try {
+    const kept = JSON.parse((await kvGet(env.DB, NAMES_KEY)) ?? "null") as NamesPlace | null;
+    if (kept && typeof kept.after === "string" && Array.isArray(kept.seen)) place = kept;
+  } catch { /* from the start */ }
+
+  // The pool's games and books from the cursor on, each with the first series
+  // its facets name. Read out in SQL: no doc leaves the database.
+  const rows = await all<{ id: string; type: string; key: string | null; label: string | null }>(
+    env.DB,
+    `SELECT m.id, m.type,
+            (SELECT f.value ->> 'key' FROM json_each(d.facets) f WHERE f.value ->> 'kind' = 'ip' LIMIT 1) key,
+            (SELECT f.value ->> 'label' FROM json_each(d.facets) f WHERE f.value ->> 'kind' = 'ip' LIMIT 1) label
+       FROM media_items m CROSS JOIN item_doc d ON d.media_item_id = m.id
+      WHERE m.id > ?1 AND m.browsed = 0 AND m.type IN ('game', 'book')
+      ORDER BY m.id LIMIT ?2`,
+    [place.after, NAMES_PAGE],
+  );
+  if (!rows.length) {
+    await kvSet(env.DB, NAMES_IDLE_KEY, "1", SERIES_REST_SECONDS);
+    await env.DB.prepare("DELETE FROM kv WHERE key = ?").bind(NAMES_KEY).run();
+    return { read: 0, asked: 0, queued: 0, done: true };
+  }
+  const seen = new Set(place.seen);
+  let asked = 0;
+  let queued = 0;
+  let wait = false;
+  let last = place.after;
+  for (const row of rows) {
+    const mark = row.key ? `${row.type}:${row.key}` : null;
+    if (mark && row.label && !seen.has(mark)) {
+      if (asked >= NAMES_ASK_PER_RUN) break;
+      let refs: IntakeRef[] = [];
+      try {
+        if (row.type === "game") {
+          useSharedIgdbToken(env);
+          asked++;
+          const games = await discoverIgdbFacetCards("franchise", row.label, GAME_SERIES_SIZE);
+          refs = games.filter((g) => Number.isInteger(g?.id)).map((g) => ({ source: "igdb", id: String(g.id), type: "game" }));
+        } else {
+          useHardcover(env);
+          // Without Hardcover there is no series to ask for: passed over, as a book in no series is.
+          if (hardcoverConfigured()) {
+            if (!(await spendHardcover(env, SERIES_HARDCOVER_REQUESTS))) { wait = true; break; }
+            asked++;
+            const books = await seriesHardcover(row.label, BOOK_SERIES_SIZE);
+            refs = books.map((b) => ({ source: b.source, id: b.sourceId, type: "book" }));
+          }
+        }
+      } catch (e) {
+        // The provider failed: the walk stops before this title and asks again next run.
+        console.warn("series_names_failed", { type: row.type, series: row.key, error: e instanceof Error ? e.message : String(e) });
+        break;
+      }
+      if (refs.length) queued += await enqueue(env.DB, LANE.series, refs, 0);
+      seen.add(mark);
+    }
+    last = row.id;
+  }
+  await kvSet(env.DB, NAMES_KEY, JSON.stringify({ after: last, seen: [...seen].slice(-NAMES_SEEN_MAX) }));
+  return { read: rows.length, asked, queued, ...(wait ? { wait } : {}) };
 }

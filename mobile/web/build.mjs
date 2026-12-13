@@ -28,6 +28,7 @@
 // build, and the output folder is only moved into place at the very end.
 
 import { execSync } from 'node:child_process';
+import { catalogFilePages } from './catalogFiles.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -628,9 +629,17 @@ fs.writeFileSync(path.join(STAGE, 'robots.txt'), [
 // out, a first sync costs the Worker nothing: the app reads these, then asks the
 // Worker only for what changed since (mobile/src/lib/catalogSync.ts).
 //
-// Each file is one page of the delta exactly as the Worker answered it, so the
-// device stores it with the code that stores a page from the Worker, and the
-// last page's cursor is the one a walk of the Worker would have ended on.
+// Each file has the shape of a page of the delta, so the device stores it with
+// the code that stores a page from the Worker. Since 2026-12-13 the titles are
+// dealt into the files in another order than the Worker sent them: the titles
+// people acted on first, the score's baseline draw after (more than half the
+// pool, and no screen shows one), so a new device has every title it can show
+// at about 40% of the fill. Each title is in once, its newest row.
+// ⚠️ The cursor. A device stores a file's cursor with the file and asks the
+// Worker from there. Out of the Worker's order, a cursor from the middle would
+// skip whatever the later files hold, so every file but the last carries the
+// START cursor (an interrupted fill reads the files again, which only writes
+// the same rows twice) and the last one carries the cursor the walk ended on.
 // ⚠️ Not when a limit is set: a short catalog under the real name would be a
 // device's whole pool.
 // The status file the app reads before it asks the API for more (mobile/src/lib/siteStatus.ts).
@@ -640,7 +649,7 @@ fs.copyFileSync(path.join(here, 'status.json'), path.join(STAGE, 'catalog', 'sta
 /** Home's people rail is dealt out of this; a --limit build writes no people file and gets none. */
 let homePeople = [];
 if (!limit) {
-  const names = deltaPages.map((page, i) => {
+  const names = catalogFilePages(deltaPages, drawnOnly).map((page, i) => {
     const name = `p${String(i).padStart(3, '0')}.json`;
     fs.writeFileSync(path.join(STAGE, 'catalog', name), JSON.stringify(page));
     return name;

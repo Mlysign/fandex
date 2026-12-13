@@ -453,11 +453,21 @@
 <tr><td>3 Kept scores</td><td>In the app, 0.3.87</td><td>A start with nothing changed reads the kept scores and the kept calibration. Timed on the Pixel 8 over three cold starts: the scoring took 5.6 s on the first (profile 1.4, calibration 0.4, pool 3.9) and 1.2 s on the second and third (profile 0.5 to 0.7, pool 0.6). The profile is still built each start</td></tr>
 <tr><td>4 Intake</td><td>Live</td><td>Three titles a run on every other minute, so the 90-day refresh is never parked. Tried on this PC first: 30 titles stored in 14 runs, none failed</td></tr>
 <tr><td>5 Held titles kept fresh</td><td>Live</td><td>Dropped after 120 days without a fetch, not "a year after release". It has to stay under TMDB's 150-day refresh, or a title would be fetched again just to be dropped. Lanes 5 and 6 are never dropped</td></tr>
-<tr><td>6 Phone</td><td>In the app, 0.3.87</td><td>The phone keeps held facets three days, and stores a catalog page in one statement instead of 150. Not built: "lists carry their ids" (it would parse on the server for a 0.1 s background request) and reordering the first-fill files (they are pages in cursor order, and reordering breaks the cursor)</td></tr>
+<tr><td>6 Phone</td><td>In the app, 0.3.87</td><td>The phone keeps held facets three days, and stores a catalog page in one statement instead of 150. "Lists carry their ids" and the reordered first-fill files followed the same day, below</td></tr>
 <tr><td>7 Compact records</td><td>Live, rewrite running</td><td>Every one of the 5,482 live TMDB records was packed, unpacked and compared: all identical. 85.0 MB becomes 46.4 MB, so it saves 38.6 MB, not the 55 MB estimated in section 7. Each record names its own services, which costs about 1.8 KB a record and means no record depends on another</td></tr>
-<tr><td>8 Series and classics</td><td>Live</td><td>Film series through TMDB collections. Films, games and shows by vote count from the top down. Not built: game and book series, and a most-read list for books, which has no source I have seen the shape of</td></tr>
-<tr><td>9 Seen by people</td><td>Live</td><td>No new request from the app: the lookup a screen already makes names the titles. The server keeps the provider id and the day of one it lacks, and stores it on the second day. The privacy text has the paragraph, in both languages. Not built: Home's feed as one answer. It is already kept three hours on the phone, so it is a server route for a small gain</td></tr>
+<tr><td>8 Series and classics</td><td>Live</td><td>Film series through TMDB collections. Films, games and shows by vote count from the top down. Game and book series and most-read books followed the same day, below</td></tr>
+<tr><td>9 Seen by people</td><td>Live</td><td>No new request from the app: the lookup a screen already makes names the titles. The server keeps the provider id and the day of one it lacks, and stores it on the second day. The privacy text has the paragraph, in both languages. Home's feed as one answer followed the same day, below</td></tr>
 </table>
+<h3>The parts first left out, built the same day</h3>
+<table>
+<tr><th>Part</th><th>What it does now</th><th>Checked how</th></tr>
+<tr><td>Most-read books</td><td>Lane 6 takes books too, from Open Library's reading log, most read first. It is the query the baseline draw already used, so its answer's shape was known</td><td>Local run against Open Library: 11 new books queued from page 1</td></tr>
+<tr><td>Game and book series</td><td>Lane 5 asks IGDB for a game series' twelve most rated games and Hardcover for a book series' first twenty books</td><td>Local run: 28 games queued over six runs. Books wait on Hardcover's own daily budget</td></tr>
+<tr><td>Lists carry their ids</td><td>A calendar month and Home's answer say which cards Fandex holds. The app no longer asks</td><td>Under 400 database rows read for 80 cards</td></tr>
+<tr><td>Home as one answer</td><td>One request brings the four months, the popular films, shows and games, and the held ids. Books still come from their own request, since they differ by country</td><td>In a browser on the local stack: 3 Worker requests a country where there were about 9, none to TMDB</td></tr>
+<tr><td>First-fill files</td><td>The titles people acted on come first, the baseline draw after. Every file but the last tells an interrupted device to start over, so no title can be skipped</td><td>Tests. Not timed in a browser</td></tr>
+</table>
+<p><strong>A fault found while building these:</strong> lane 4 as deployed that morning listened to the wrong request and noted nothing. It now listens to the lookup a search or tag page makes.</p>
 <p>With the saving measured at 38.6 MB, the capacity table in section 7 is about 2,000 titles too generous in each row.</p>
 
 <h2>9. Decided</h2>

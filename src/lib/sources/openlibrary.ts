@@ -282,3 +282,18 @@ export async function upcomingOpenLibrary(month: string, pages = 3, accepted: re
       .catch(() => null)));
   return answers.flatMap((a) => cards(a?.docs, accepted)).filter((c) => !!c.releaseDate?.startsWith(month));
 }
+
+/**
+ * The work ids of Open Library's most read books in English, most reading-log
+ * entries first, forty a page: what the Worker's intake reads from the top
+ * down (worker/src/intakeFeeds.ts). The same query the baseline draw listed
+ * its books with (scripts/baseline-draw.mjs), so its answer's shape is one
+ * this project has read before. THROWS on a bad response or a missing list:
+ * an empty page must mean the list ended, not an outage.
+ */
+export async function mostReadOpenLibrary(page: number, perPage = 40, floor = 100): Promise<string[]> {
+  const q = encodeURIComponent(`readinglog_count:[${Math.max(1, Math.floor(floor))} TO *] language:eng`);
+  const data = await getJson(`/search.json?q=${q}&fields=key&sort=readinglog&limit=${Math.min(100, Math.max(1, Math.floor(perPage)))}&page=${Math.max(1, Math.floor(page))}`);
+  if (!Array.isArray(data?.docs)) throw new Error("Open Library error: no docs in the most-read list");
+  return (data.docs as { key?: unknown }[]).map((d) => (typeof d?.key === "string" ? d.key.replace(/^\/works\//, "") : "")).filter((id) => /^OL\d{1,12}W$/.test(id));
+}

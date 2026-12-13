@@ -113,3 +113,50 @@ describe("the rest of a film series", () => {
     expect(await count("intake_queue")).toBe(0);
   });
 });
+
+describe("most read books, and the series of games and books", () => {
+  it("books take their turn in the most-seen lane, from Open Library's reading log", async () => {
+    await kvSet(db, "deep_feed", JSON.stringify({ turn: 3, movie: 0, show: 0, game: 0, book: 4 }));
+    const calls = providers({ "openlibrary.org/search.json": () => Response.json({ docs: [{ key: "/works/OL1W" }, { key: "/works/OL22W" }, { key: "/authors/OL3A" }] }) });
+    expect(await runDeepFeedStep(env)).toEqual({ medium: "book", page: 5, queued: 2 });
+    expect(calls[0]).toContain("sort=readinglog");
+    expect(calls[0]).toContain("page=5");
+    expect(await queued()).toEqual([{ source_id: "OL1W", media_type: "book", lane: LANE.deep }, { source_id: "OL22W", media_type: "book", lane: LANE.deep }]);
+  });
+
+  it("an answer without a list is a failure, never the end of the list", async () => {
+    await kvSet(db, "deep_feed", JSON.stringify({ turn: 3, movie: 0, show: 0, game: 0, book: 4 }));
+    providers({ "openlibrary.org/search.json": () => Response.json({ error: "busy" }) });
+    await expect(runDeepFeedStep(env)).rejects.toThrow();
+    expect(JSON.parse((await kvGet(db, "deep_feed"))!).book).toBe(4);
+  });
+
+  it("asks IGDB once for each series a pool game names and queues its most rated games", async () => {
+    const { runSeriesNamesFeedStep } = await import("../src/intakeFeeds");
+    const game = (id: number, series: string | null) => upsertMediaItem(db, {
+      source: "igdb" as const, sourceId: String(id), type: "game" as const, title: `Game ${id}`, releaseDate: "2015-05-19",
+      rawData: { id, name: `Game ${id}`, first_release_date: 1432000000, collections: [], franchises: series ? [{ name: series }] : [] },
+    });
+    await game(1, "The Witcher");
+    await game(2, "The Witcher");
+    await game(3, null);
+    const calls = providers({
+      "id.twitch.tv": () => Response.json({ access_token: "t", expires_in: 5000 }),
+      "/v4/games": () => Response.json([{ id: 1 }, { id: 2 }, { id: 80 }, { id: 81 }]),
+    });
+    const run = await runSeriesNamesFeedStep(env);
+    expect(run).toMatchObject({ read: 3, asked: 1, queued: 2 });
+    expect(calls.filter((u) => u.includes("/v4/games"))).toHaveLength(1);
+    expect(await queued()).toEqual([{ source_id: "80", media_type: "game", lane: LANE.series }, { source_id: "81", media_type: "game", lane: LANE.series }]);
+    expect(await runSeriesNamesFeedStep(env)).toMatchObject({ done: true });
+    expect(await runSeriesNamesFeedStep(env)).toBeNull();
+  });
+
+  it("stops before a series the provider failed on", async () => {
+    const { runSeriesNamesFeedStep } = await import("../src/intakeFeeds");
+    await upsertMediaItem(db, { source: "igdb" as const, sourceId: "1", type: "game" as const, title: "Game 1", releaseDate: "2015-05-19", rawData: { id: 1, name: "Game 1", collections: [], franchises: [{ name: "The Witcher" }] } });
+    providers({ "id.twitch.tv": () => Response.json({ access_token: "t", expires_in: 5000 }), "/v4/games": () => new Response("down", { status: 500 }) });
+    expect(await runSeriesNamesFeedStep(env)).toMatchObject({ read: 1, queued: 0 });
+    expect(JSON.parse((await kvGet(db, "series_names_feed"))!)).toEqual({ after: "", seen: [] });
+  });
+});

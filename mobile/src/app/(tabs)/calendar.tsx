@@ -230,7 +230,7 @@ export default function CalendarScreen() {
       try {
         const res = await api.calendar(month, region);
         const cards = res.data.items.filter((c) => c.releaseDate?.startsWith(month));
-        const held = await lookupHeld(cards);
+        const held = await lookupHeld(cards, res.held);
         if (wanted.current !== key) return;
         const shown = cards.map((c) => toCard(c, held));
         // A popular title outside the pool is scored from Fandex's facets, as its page is.
