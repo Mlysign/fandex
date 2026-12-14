@@ -18,6 +18,7 @@ import { TMDB_API_KEY, tmdbConfigured } from '~/lib/config';
 import { creditLine, creditWithParts, tmdbRole } from '~/lib/creditLine';
 import { holdCards } from '~/lib/homeFeed';
 import { bookPart, numberedPart, releaseOrderNumbers } from '~/lib/seriesParts';
+import { byPopularity } from '~/lib/sortCards';
 
 const BASE = 'https://api.themoviedb.org/3';
 
@@ -314,7 +315,14 @@ export async function providerFacet(
     // A provider can list a title under a tag its stored facets dropped (Open Library files The
     // Windup Girl under steampunk as its 22nd subject; eight are kept). Such a card is scored from
     // what Fandex stores, as its own page is, never from this page's facet.
-    if (all.length) await holdCards(all, inCopy);
+    // A person's or a studio's page also names its most popular titles, the way the page opens
+    // (each medium's best known in turn): the Worker stores the ones it lacks for somebody signed
+    // in, so they carry a real score on the next visit (2026-12-14). A tag's top is what the
+    // Worker's own walks already take, and a franchise's parts are its series lane's.
+    const top = kind === 'person' || kind === 'studio'
+      ? byPopularity(out.cards, (c) => ({ type: c.type, score: c.communityScore ?? null, votes: c.communityVotes ?? 0 }), true)
+      : undefined;
+    if (all.length) await holdCards(all, inCopy, undefined, top);
     return { ...out, failed, ...(rails?.length ? { series: rails } : {}) };
   };
   if (!tmdbConfigured()) return held({ cards: unique(await books), person: await author });

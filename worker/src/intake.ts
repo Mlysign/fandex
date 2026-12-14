@@ -252,6 +252,53 @@ export async function noteSeen(env: Env, refs: IntakeRef[], now = Date.now()): P
   return res.meta.changes ?? 0;
 }
 
+// ── Lane 4, asked for: the top of a person's or a studio's page ──────────────
+//
+// A director's page lists a filmography the catalog holds four titles of, and
+// the rest showed an estimate until somebody opened each (Ti West, Nils,
+// 2026-12-14). The app names the page's most popular titles with its lookup
+// (`want`), and a signed-in open puts the ones the catalog lacks straight into
+// lane 4: no second day. Signed in only, because the website is public and a
+// crawler walking person pages would otherwise choose what Fandex stores; a
+// signed-out open keeps the two-day rule above. Twenty a page and a daily
+// budget of its own, since a full filmography of everybody opened would use up
+// the database (about 19 KB a title, measured 2026-12-14). What is written is
+// the same row a sighting writes: a provider's id and nothing of the caller.
+
+/** Titles one page may ask for. */
+export const WANT_PER_CALL = 20;
+/** Titles asked for a day: thirty pages' worth, well under the day's intake of 1,600. */
+export const DEFAULT_DAILY_WANT_CAP = 600;
+
+/**
+ * Queue the titles a page asked for that the catalog lacks, in lane 4. A read
+ * first, as `noteSeen` does, so a page whose top is held or already waiting
+ * writes nothing and spends nothing. Returns the rows written.
+ */
+export async function wantTitles(env: Env, refs: IntakeRef[], now = Date.now()): Promise<number> {
+  if (env.INTAKE_OFF === "1") return 0;
+  const list: [string, string, string][] = [];
+  for (const r of refs.slice(0, WANT_PER_CALL)) if (validResolveTarget(r.source, r.type, r.id)) list.push([r.source, r.id, r.type]);
+  if (!list.length) return 0;
+  // Past the size where lane 4 stops, a row would only wait: the queue must not grow there.
+  if (laneCeiling(Number((await kvGet(env.DB, DB_SIZE_KEY)) ?? 0)) < LANE.seen) return 0;
+  // Primary-key probes only: not held, and not waiting in lane 4 or a more urgent one, nor parked.
+  const fresh = await env.DB.prepare(
+    `SELECT json_group_array(json(j.value)) list, COUNT(*) n
+       FROM json_each(?1) j
+      WHERE NOT EXISTS (SELECT 1 FROM media_links l
+                         WHERE l.source = j.value ->> 0 AND l.source_id = j.value ->> 1 AND l.media_type = j.value ->> 2)
+        AND NOT EXISTS (SELECT 1 FROM intake_queue q
+                         WHERE q.source = j.value ->> 0 AND q.source_id = j.value ->> 1 AND q.media_type = j.value ->> 2
+                           AND (q.lane <= ${LANE.seen} OR q.lane >= ${PARKED}))`,
+  ).bind(JSON.stringify(list)).first<{ list: string; n: number }>();
+  if (!fresh?.n) return 0;
+  if (!(await spend(env.DB, "want", capFrom(env.DAILY_WANT_CAP, DEFAULT_DAILY_WANT_CAP), fresh.n))) return 0;
+  const asked = (JSON.parse(fresh.list) as [string, string, string][]).map(([source, id, type]) => ({ source, id, type }));
+  // Ranked by the second, in the page's order: behind what waits in the lane, the page's best known first.
+  return enqueue(env.DB, LANE.seen, asked, Math.floor(now / 1000));
+}
+
 /** For the housekeeping batch: a single sighting that got no second one is forgotten. */
 export function seenHousekeeping(db: D1Database, now: number): D1PreparedStatement {
   return stmt(db, `DELETE FROM intake_queue WHERE lane = ${SEEN_ONCE} AND rank < ?`, [Math.floor(now / 86_400) - SEEN_ONCE_DAYS]);

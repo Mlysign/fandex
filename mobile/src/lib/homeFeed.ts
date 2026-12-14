@@ -163,6 +163,8 @@ export async function attachFacets(
 
 /** At most this many refs per lookup: the Worker's `LOOKUP_MAX`. */
 export const LOOKUP_MAX = 2000;
+/** Titles a page may ask Fandex to hold: the Worker's `WANT_PER_CALL`. */
+export const WANT_TOP = 20;
 
 /**
  * Which of these provider cards Fandex holds, written onto each: its id and
@@ -179,14 +181,20 @@ export async function holdCards(
   cards: CardItem[],
   inCopy?: (ids: string[]) => Promise<Set<string>>,
   ask: Pick<typeof api, 'lookup' | 'lookupFacets'> = api,
+  /**
+   * The page's best known cards, which it would like Fandex to hold (a person's or a studio's page,
+   * `WANT_TOP`). They ride on the lookup; the Worker leaves out the ones it holds.
+   */
+  want?: CardItem[],
 ): Promise<void> {
   const refKey = (source: string, type: string, id: string) => `${source}:${type}:${id}`;
   const asked = cards.filter((c) => c.source && c.sourceId).slice(0, LOOKUP_MAX);
   if (!asked.length) return;
+  const refOf = (c: CardItem) => ({ source: c.source as string, type: c.type, id: c.sourceId as string });
   // A card that already carries its id (its list came with them) is not asked about again.
   const unknown = asked.filter((c) => !c.id);
   if (unknown.length) try {
-    const res = await ask.lookup(unknown.map((c) => ({ source: c.source as string, type: c.type, id: c.sourceId as string })));
+    const res = await ask.lookup(unknown.map(refOf), want?.filter((c) => !c.id && c.source && c.sourceId).slice(0, WANT_TOP).map(refOf));
     const held = new Map(res.found.map((f) => [refKey(f.source, f.type, f.id), f]));
     for (const c of unknown) {
       const f = held.get(refKey(c.source as string, c.type, c.sourceId as string));

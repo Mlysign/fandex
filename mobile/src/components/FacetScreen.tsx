@@ -47,7 +47,7 @@ import { tagTitle } from '~/lib/tagLabel';
 import { usePageTitle } from '~/lib/pageTitle';
 import { dropFacetPrerender } from '~/lib/prerender';
 import { byPopularity, byRating } from '~/lib/sortCards';
-import { longDate } from '~/lib/dates';
+import { longDate, todayIso } from '~/lib/dates';
 import { providerFacet, type FacetPerson, type ProviderFacet, type ProviderHalf } from '~/lib/facetProviders';
 import { PROVIDER_LINKS_COLUMN, titleIndex } from '~/lib/titleIdentity';
 import { PhotoGallery } from '~/components/PhotoGallery';
@@ -113,8 +113,9 @@ function CountsSheet({ open, onClose, name, what, yours, usual, listed }: {
   open: boolean; onClose: () => void; name: string; what: (name: string) => string;
   /** How many titles the page lists, the providers' included. */
   listed: number;
-  yours: { held: number; wished: number; all: number; rated: number; avg: number | null }; usual: number | null;
+  yours: { held: number; wished: number; all: number; rated: number; avg: number | null; full: boolean }; usual: number | null;
 }) {
+  const mine = `${yours.held === 0 ? 'none of them is' : `${yours.held} of them ${yours.held === 1 ? 'is' : 'are'}`} in your library${yours.wished ? `, with ${yours.wished} more on your wishlist` : ''}`;
   const share = yours.all ? Math.round((100 * yours.held) / yours.all) : 0;
   const titles = (n: number) => count(n, 'title');
   const against = yours.avg == null || usual == null ? ''
@@ -135,7 +136,9 @@ function CountsSheet({ open, onClose, name, what, yours, usual, listed }: {
       <View style={styles.countsBody}>
         {line('Completion', `${share}%`,
           yours.all
-            ? `Fandex's catalog has ${titles(yours.all)} ${what(name)}, and ${yours.held === 0 ? 'none of them is' : `${yours.held} of them ${yours.held === 1 ? 'is' : 'are'}`} in your library${yours.wished ? `, with ${yours.wished} more on your wishlist` : ''}. That is ${share}% of them.${listed > yours.all ? ' The list below also shows titles from other sources that are not in the catalog yet.' : ''}`
+            ? yours.full
+              ? `${titles(yours.all)} ${what(name)} ${yours.all === 1 ? 'is' : 'are'} out so far, counting every film and show TMDB lists, and ${mine}. That is ${share}% of them.${listed > yours.all ? ' The list below also shows titles that are not counted: ones still to come, and books from other sources.' : ''}`
+              : `Fandex's catalog has ${titles(yours.all)} ${what(name)}, and ${mine}. That is ${share}% of them.${listed > yours.all ? ' The list below also shows titles from other sources that are not in the catalog yet.' : ''}`
             : `Fandex holds no titles ${what(name)} on this device yet.`)}
         {line('Your average', yours.avg != null ? yours.avg.toFixed(1) : '-',
           yours.avg != null
@@ -453,15 +456,30 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
   // titles (above), which is also what an Insights row counts. Your average is the one the label goes
   // by (each rating moved by its medium's average, lib/recommend.ts), so the circle and the seal beside
   // it never disagree; the plain mean stands in where the label has no entry for this page.
+  //
+  // A person's completion counts the whole filmography once TMDB has answered (2026-12-14, Nils: Ti West
+  // read 100%, 4 of 4, over a list of twenty). The catalog copy holds what somebody acted on, so for one
+  // person's library "all" was close to "mine" by construction. TMDB's credits are that person's films
+  // and shows by id, so they join the count: the released ones, since nobody can have seen the rest.
+  // Only there. A studio's or a tag's provider cards are the first pages of a search, not a full list,
+  // and a provider's tag can be one the stored facets dropped. What you RATED stays over the device's own.
   const yours = useMemo(() => {
     const own = found?.cards ?? [];
     const ratings = own.map((c) => stateOf(c.id).rating).filter((r): r is number => r != null && r > 0);
+    const full = kind === 'person' && !!more && !more.failed.includes('tmdb') && !!cards;
+    const today = todayIso();
+    const mine = new Set(own.map((c) => c.key));
+    const counted = full
+      ? (cards ?? []).filter((c) => mine.has(c.key) || (c.source === 'tmdb' && !!c.releaseDate && c.releaseDate <= today))
+      : own;
     return {
-      held: own.filter((c) => stateOf(c.id).inLibrary).length, all: own.length, rated: rec?.n ?? ratings.length,
-      wished: own.filter((c) => !stateOf(c.id).inLibrary && stateOf(c.id).wishlisted).length,
+      held: counted.filter((c) => stateOf(c.id).inLibrary).length, all: counted.length, rated: rec?.n ?? ratings.length,
+      wished: counted.filter((c) => !stateOf(c.id).inLibrary && stateOf(c.id).wishlisted).length,
       avg: rec?.avg ?? (ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null),
+      /** The count is over the provider's whole list, not the catalog's part of it. */
+      full,
     };
-  }, [found, stateOf, rec]);
+  }, [found, stateOf, rec, kind, more, cards]);
 
   // No "you score X 1.4 lower than the crowd" line any more (Nils, Miro board, 2026-11-05):
   // it compared the crowd on YOUR titles, the tiles compare it on all of them,
@@ -518,7 +536,8 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
         <Pressable
           onPress={() => { haptics.tap(); setCountsOpen(true); }} accessibilityRole="button" accessibilityLabel="What these two numbers mean" hitSlop={6}
           style={({ pressed }) => [styles.circles, pressed && { opacity: 0.7 }]}>
-          {yours.all ? <CompletionRing mine={yours.held} all={yours.all} /> : null}
+          {/* A person's ring waits for the filmography: it would read 100% first and drop a second later. */}
+          {yours.all && (kind !== 'person' || more) ? <CompletionRing mine={yours.held} all={yours.all} /> : null}
           <YouCircle avg={yours.avg} rated={yours.rated} />
         </Pressable>
       ) : undefined}

@@ -251,6 +251,19 @@ describe('a list that came with its ids', () => {
     expect(calls).toBe(0);
   });
 
+  it('holdCards sends the cards a page wants held with its lookup, twenty at most and none it knows are held', async () => {
+    const { holdCards, WANT_TOP } = await import('~/lib/homeFeed');
+    const card = (n: number, id: string | null = null) => ({ key: `tmdb:movie:${n}`, id, source: 'tmdb', sourceId: String(n), type: 'movie' as const, title: `F${n}`, releaseDate: null, posterUrl: null, communityScore: null });
+    const cards = [card(0, 'held'), ...Array.from({ length: 30 }, (_, i) => card(i + 1))];
+    const sent: { refs: number; want: string[] | undefined }[] = [];
+    const lookup = async (refs: { id: string }[], want?: { id: string }[]) => { sent.push({ refs: refs.length, want: want?.map((w) => w.id) }); return { found: [], missing: [] }; };
+    await holdCards(cards, undefined, { lookup, lookupFacets: async () => ({ found: [], missing: [] }) }, cards);
+    expect(sent).toEqual([{ refs: 30, want: Array.from({ length: WANT_TOP }, (_, i) => String(i + 1)) }]);
+    // A page that wants nothing sends none.
+    await holdCards([card(40)], undefined, { lookup, lookupFacets: async () => ({ found: [], missing: [] }) });
+    expect(sent[1]).toEqual({ refs: 1, want: undefined });
+  });
+
   it('lookupHeld reads the ids the answer carried and asks nothing', async () => {
     const { lookupHeld } = await import('~/lib/homeFeed');
     const month = { source: 'tmdb' as const, sourceId: '1', type: 'movie' as const, title: 'A', releaseDate: '2026-12-20', posterUrl: null, genres: [], voteCount: 0, voteAverage: null, popularity: null };

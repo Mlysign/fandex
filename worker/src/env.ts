@@ -61,6 +61,8 @@ export interface Env {
   DAILY_INTAKE_CAP?: string;
   /** Sightings of a title the catalog lacks that are written a day (src/intake.ts, `noteSeen`). */
   DAILY_SEEN_CAP?: string;
+  /** Titles a signed-in page open may queue a day (src/intake.ts, `wantTitles`). */
+  DAILY_WANT_CAP?: string;
   /** "1" parks intake and its feeders, read at call time: set with `wrangler secret put`, no deploy. */
   INTAKE_OFF?: string;
 

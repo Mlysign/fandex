@@ -277,6 +277,39 @@ describe("seen by people (lane 4)", () => {
     expect(await noteSeen({ ...env, INTAKE_OFF: "1" }, [{ source: "tmdb", type: "movie", id: "904" }], day1)).toBe(0);
   });
 
+  it("a page's asked-for titles go straight into lane 4, the held and the waiting left out", async () => {
+    const { noteSeen, wantTitles, WANT_PER_CALL } = await import("../src/intake");
+    await kvSet(db, DB_SIZE_KEY, "1000");
+    // 901 is held, 902 waits in a more urgent lane, 903 was sighted once, 904 waits in a later lane, 905 is new.
+    await upsertMediaItem(db, movieItem({ id: 901 }));
+    await enqueue(db, LANE.popular, [refs[1]]);
+    await noteSeen(env, [{ source: "tmdb", type: "movie", id: "903" }], day1);
+    await enqueue(db, LANE.deep, [{ source: "tmdb", type: "movie", id: "904" }]);
+    const asked = [...refs, ...["903", "904", "905"].map((id) => ({ source: "tmdb", type: "movie", id }))];
+    expect(await wantTitles(env, asked, day1)).toBe(3);
+    expect(await spent(db, "want")).toBe(3);
+    expect((await rows()).map((r) => [r.source_id, r.lane])).toEqual([["902", LANE.popular], ["903", LANE.seen], ["904", LANE.seen], ["905", LANE.seen]]);
+    // In the page's order, behind a title seen on two days (its rank is a day, these a second).
+    expect((await rows()).slice(1).map((r) => r.rank)).toEqual([0, 1, 2].map((i) => Math.floor(day1 / 1000) + i));
+    // Asked again: nothing written, nothing spent.
+    expect(await wantTitles(env, asked, day1)).toBe(0);
+    expect(await spent(db, "want")).toBe(3);
+    // Twenty a call, whatever the page sends.
+    const many = Array.from({ length: 30 }, (_, i) => ({ source: "tmdb", type: "movie", id: String(2000 + i) }));
+    expect(await wantTitles(env, many, day1)).toBe(WANT_PER_CALL);
+  });
+
+  it("asks for nothing past its day's budget, past the size where lane 4 stops, or switched off", async () => {
+    const { wantTitles } = await import("../src/intake");
+    const one = [{ source: "tmdb", type: "movie", id: "910" }];
+    await kvSet(db, DB_SIZE_KEY, "1000");
+    expect(await wantTitles({ ...env, INTAKE_OFF: "1" }, one, day1)).toBe(0);
+    expect(await wantTitles({ ...env, DAILY_WANT_CAP: "0" }, one, day1)).toBe(0);
+    await kvSet(db, DB_SIZE_KEY, String(SIZE_STOP_SEEN));
+    expect(await wantTitles(env, [{ source: "tmdb", type: "movie", id: "911" }], day1)).toBe(0);
+    expect(await count("intake_queue")).toBe(0);
+  });
+
   it("a lone sighting is forgotten after thirty days", async () => {
     const { noteSeen, seenHousekeeping, SEEN_ONCE_DAYS } = await import("../src/intake");
     await noteSeen(env, refs, day1);

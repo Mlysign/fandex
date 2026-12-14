@@ -465,6 +465,21 @@ describe("looking up many provider ids at once", () => {
     expect((await lookup(refs)).status).toBe(200);
   });
 
+  it("queues the titles a page asks for only for somebody signed in", async () => {
+    const refs = Array.from({ length: 150 }, (_, i) => ({ source: "tmdb", type: "movie", id: String(7000 + i) }));
+    const body = jsonBody({ refs, want: refs.slice(0, 3) });
+    const waiting = () => db.prepare("SELECT source_id, lane FROM intake_queue ORDER BY source_id").all<{ source_id: string; lane: number }>().then((r) => r.results);
+    // Signed out, and with a token that is nobody's: the answer is the same and nothing waits.
+    expect((await call("/v1/lookup", { method: "POST", ...body })).status).toBe(200);
+    expect((await call("/v1/lookup", { method: "POST", ...body, headers: { ...body.headers, ...auth("nobody") } })).status).toBe(200);
+    expect(await waiting()).toEqual([]);
+    const signedIn = await call("/v1/lookup", { method: "POST", ...body, headers: { ...body.headers, ...auth(await session()) } });
+    expect(signedIn.status).toBe(200);
+    expect(await waiting()).toEqual(["7000", "7001", "7002"].map((source_id) => ({ source_id, lane: 4 })));
+    // A `want` that is not a list of refs is left alone, never a 400: the lookup is what was asked.
+    expect((await call("/v1/lookup", { method: "POST", ...jsonBody({ refs, want: "nope" }) })).status).toBe(200);
+  });
+
   it("rejects a body that is not a list of refs", async () => {
     expect((await lookup([])).status).toBe(400);
     expect((await lookup("nope")).status).toBe(400);

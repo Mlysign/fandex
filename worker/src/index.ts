@@ -54,7 +54,7 @@ import {
   catalogDeltaJson, catalogPlatformsJson, itemDetailJson, parseCursor, parseItemIds, regionalReleaseDatesJson, RELEASE_DATES_MAX, seasonPremieresJson,
   keepTaxonomy, keptTaxonomy, keptTaxonomyEtag, showEpisodesJson,
 } from "./catalog/read";
-import { noteSeen, SEEN_LOOKUP_MAX } from "./intake";
+import { noteSeen, SEEN_LOOKUP_MAX, wantTitles } from "./intake";
 import { gameCard } from "./gameCard";
 import { homeJson } from "./home";
 import { LOOKUP_FACETS_MAX, LOOKUP_MAX, lookupRefsJson, parseRefs, resolveItem, useSharedIgdbToken } from "./catalog/resolve";
@@ -286,6 +286,14 @@ async function route(c: Ctx): Promise<Response> {
     // (intake.ts, lane 4). ⚠️ Not the facets lookup: the app sends that one only for cards it
     // already knows are held, so it never names a title the catalog lacks.
     if (refs.length <= SEEN_LOOKUP_MAX) c.defer(noteSeen(c.env, refs).catch((e) => console.warn("note_seen_failed", { error: e instanceof Error ? e.message : String(e) })));
+    // A person's or a studio's page names its most popular titles (`want`): a signed-in open queues
+    // the ones the catalog lacks at once (intake.ts, `wantTitles`). The session is only asked
+    // whether there is one, after the answer has gone out, and nothing of it is written.
+    const want = parseRefs({ refs: (body as { want?: unknown } | null)?.want });
+    if (want) {
+      c.defer(actingSession(c).then((s) => (s ? wantTitles(c.env, want) : 0))
+        .catch((e) => console.warn("want_titles_failed", { error: e instanceof Error ? e.message : String(e) })));
+    }
     return json(await lookupRefsJson(c.env.DB, refs, { facets }), 200, { "Cache-Control": "no-store" });
   }
 

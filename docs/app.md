@@ -229,6 +229,15 @@ write nothing; that is how the sync was proven before it was allowed to delete.
   the device for the rest (a filmography, or discover by company, genre or keyword) and gives each title the Worker
   already knows its Fandex id through `/v1/lookup`. A title without one opens through `/open/tmdb/…`, which is what
   creates it. Films and shows only.
+  - **A person's completion ring counts the whole filmography** (0.3.90, 2026-12-14; Nils: Ti West read 100%, 4 of 4,
+    over a list of twenty). Once TMDB has answered, `yours` in `FacetScreen.tsx` counts the device's own cards plus
+    TMDB's released films and shows, and the sheet behind the ring says so; with TMDB down it counts the device's
+    own as before. A studio's and a tag's ring stay on the device's own cards: their provider cards are the first
+    pages of a search, not a full list. ⚠️ An Insights row still counts the device's own (`completionOf`), so a
+    person's row there can read higher than the page. What you rated is counted as before.
+  - **The page asks Fandex to hold its top 20** (0.3.90): a person's or a studio's page sends its most popular cards
+    as `want` on its lookup (`holdCards`, `WANT_TOP`), and the Worker stores the ones it lacks for somebody signed
+    in ([worker.md](worker.md), lane 4), so they carry a real score on a later visit.
 - **A show's episodes come from two places.** The Worker's `/v1/shows/{id}/episodes` holds the
   seasons (stored from TMDB at ingest and by a cron walk since 2026-10-30, `docs/worker.md`), and
   episode lists only for seasons somebody opened on the old site. For the rest the

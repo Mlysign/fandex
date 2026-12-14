@@ -528,7 +528,11 @@ export const api = {
     request<{ ok: true; removedRows: number; token: string; user: SessionUser }>(`/v1/me/identities/${encodeURIComponent(provider)}`, { method: 'DELETE' }),
 
   /** Which of these provider ids the catalog holds. Never fetches. At most 2,000 refs. */
-  lookup: (refs: ProviderRef[]) => request<LookupResult>('/v1/lookup', json('POST', { refs })),
+  /**
+   * `want` names a person's or a studio's page's most popular titles: the Worker stores the ones it
+   * lacks when somebody signed in asks (its `wantTitles`), so they have a score on the next visit.
+   */
+  lookup: (refs: ProviderRef[], want?: ProviderRef[]) => request<LookupResult>('/v1/lookup', json('POST', want?.length ? { refs, want } : { refs })),
   /** The same, with each held title's raw facets; at most `LOOKUP_FACETS_MAX` refs (lib/homeFeed.ts `attachFacets`). */
   lookupFacets: (refs: ProviderRef[]) => request<LookupResult>('/v1/lookup', json('POST', { refs, facets: true })),
 
