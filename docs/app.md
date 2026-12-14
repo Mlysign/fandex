@@ -233,8 +233,14 @@ write nothing; that is how the sync was proven before it was allowed to delete.
     over a list of twenty). Once TMDB has answered, `yours` in `FacetScreen.tsx` counts the device's own cards plus
     TMDB's released films and shows, and the sheet behind the ring says so; with TMDB down it counts the device's
     own as before. A studio's and a tag's ring stay on the device's own cards: their provider cards are the first
-    pages of a search, not a full list. ⚠️ An Insights row still counts the device's own (`completionOf`), so a
-    person's row there can read higher than the page. What you rated is counted as before.
+    pages of a search, not a full list. What you rated is counted as before.
+  - **A person's Insights row counts the same** (0.3.91): both go through `beyondOwn` (`lib/filmography.ts`).
+    Insights asks TMDB for the people its list is showing, at most 200 (those on the most of your titles), two
+    requests a person and four at a time (`lib/useFilmographyCounts.ts`); the credits are kept a week per person and
+    a visit to the person's page refreshes them. A row shows "…" until its answer is in, and the device's own count
+    where TMDB could not say or the person is past the 200. The kept credits are deleted at sign-out, since which
+    people were kept follows from the library. Seen on the local stack: Stanley Kubrick 5 of 24 on both. One gap:
+    a library title the device's catalog copy lacks is counted as yours on the page and not on the row.
   - **The page asks Fandex to hold its top 20** (0.3.90): a person's or a studio's page sends its most popular cards
     as `want` on its lookup (`holdCards`, `WANT_TOP`), and the Worker stores the ones it lacks for somebody signed
     in ([worker.md](worker.md), lane 4), so they carry a real score on a later visit.

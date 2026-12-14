@@ -15,6 +15,7 @@
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { api, stateWritesSentSoFar, type EpisodeStateRow, type ItemStateRow, type StateCounts, type StateWrite } from '~/lib/api';
+import { KEPT_FILMOGRAPHY_LIKE } from '~/lib/filmography';
 import { getMeta, setMeta, inTransaction, OWN_GAINS_KEY, PULL_FIT_KEY, KEPT_RECOMMENDED_KEY, KEPT_POOL_KEY, KEPT_CALIBRATION_KEY, REC_TITLE_CUTS_KEY, TRAKT_PLAYS_SENT_KEY } from '~/lib/db';
 
 /**
@@ -273,5 +274,7 @@ export async function clearState(db: SQLiteDatabase): Promise<void> {
     await db.runAsync('DELETE FROM hidden_item');
     await db.runAsync('DELETE FROM facet_follow');
     for (const key of [OLD_SIGNATURE_KEY, PULL_FIT_KEY, REC_TITLE_CUTS_KEY, KEPT_RECOMMENDED_KEY, KEPT_POOL_KEY, KEPT_CALIBRATION_KEY, OWN_GAINS_KEY, TRAKT_PLAYS_SENT_KEY, ...KINDS.map(signatureKey)]) await db.runAsync('DELETE FROM meta WHERE key = ?', [key]);
+    // Whose filmographies were kept follows from the library that just left (lib/filmography.ts).
+    await db.runAsync('DELETE FROM meta WHERE key LIKE ?', [KEPT_FILMOGRAPHY_LIKE]);
   });
 }

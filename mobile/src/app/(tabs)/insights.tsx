@@ -45,6 +45,7 @@ import { completionOf, REC_NAME, type FacetRec, type FacetRecs } from '~/lib/rec
 import { useRecommend, type Recommend } from '~/lib/RecommendProvider';
 import { facetIndex, type FacetIndex } from '~/lib/related';
 import { useScores } from '~/lib/ScoreProvider';
+import { peopleToAsk, useFilmographyCounts } from '~/lib/useFilmographyCounts';
 import { color, font, radius, type, TYPE_PLURAL } from '~/theme';
 
 interface Rated extends CardItem { rating: number }
@@ -275,7 +276,9 @@ function MinCount({ value, onChange }: { value: number; onChange: (n: number) =>
   );
 }
 
-function FacetList({ rec, baseline, taxonomy, completion }: { rec: Recommend; baseline: number; taxonomy: Taxonomy | null; completion: Completion }) {
+const NO_PEOPLE: FacetRec[] = [];
+
+function FacetList({ rec, baseline, taxonomy, completion, onPeople }: { rec: Recommend; baseline: number; taxonomy: Taxonomy | null; completion: Completion; onPeople: (people: FacetRec[]) => void }) {
   const router = useRouter();
   const [kind, setKind] = useState<Kind>('tag');
   const [group, setGroup] = useState<string | null>(null);
@@ -292,6 +295,11 @@ function FacetList({ rec, baseline, taxonomy, completion }: { rec: Recommend; ba
   const ofKind = useMemo(() => (recs?.list ?? []).filter((f) => (searching
     ? searchKey(f.label).includes(q)
     : f.kind === kind && (f.n >= minCount || (f.pull > 0 && f.picked >= minCount)))), [recs, kind, minCount, searching, q]);
+  // The people in this list are the ones whose filmography the screen asks TMDB for (lib/useFilmographyCounts.ts).
+  useEffect(() => {
+    const people = peopleToAsk(ofKind);
+    onPeople(people.length ? people : NO_PEOPLE);
+  }, [ofKind, onPeople]);
   const labelOf = useCallback((k: Kind, id: string) => (k === 'tag' ? taxonomy?.categories.get(id)?.label ?? id : ROLE_LABEL[id] ?? id), [taxonomy]);
   const groupLabel = useCallback((id: string) => labelOf(kind, id), [kind, labelOf]);
   /** A row's second line: what it is filed under, and while searching what kind of thing it is. */
@@ -475,15 +483,27 @@ export default function InsightsScreen() {
       .catch((e: unknown) => console.warn('fandex_insights_index_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e)));
     return () => { live = false; };
   }, [db, wantsIndex, taxonomy, sync.revision]);
+  // A person's row counts the filmography, as the person's page does (2026-12-14): the device's own
+  // titles plus the released films and shows TMDB lists beyond them. Asked for the people the list
+  // is showing; until TMDB has answered the row shows "…", never the device's count first, which read
+  // 100% and then dropped. Where TMDB cannot say, the device's count stands.
+  const [people, setPeople] = useState<FacetRec[]>(NO_PEOPLE);
+  const beyond = useFilmographyCounts(db, index, focused ? people : NO_PEOPLE);
+  const asked = useMemo(() => new Set(people.map((p) => p.id)), [people]);
   const completion = useMemo<Completion>(() => {
-    const done = new Map<string, { mine: number; all: number }>();
+    const done = new Map<string, { mine: number; all: number } | null>();
     return (f) => {
       if (!index) return null;
       let c = done.get(f.id);
-      if (!c) { c = completionOf(f, index, held); done.set(f.id, c); }
+      if (c === undefined) {
+        const own = completionOf(f, index, held);
+        const more = asked.has(f.id) ? beyond.get(f.id) : null;
+        c = more === undefined ? null : more == null ? own : { mine: own.mine, all: own.all + more };
+        done.set(f.id, c);
+      }
       return c;
     };
-  }, [index, held]);
+  }, [index, held, beyond, asked]);
 
   const data = useMemo(() => {
     if (!rated?.length) return null;
@@ -597,7 +617,7 @@ export default function InsightsScreen() {
 
         <View style={styles.rule} />
 
-        <FacetList rec={rec} baseline={data.baseline} taxonomy={taxonomy} completion={completion} />
+        <FacetList rec={rec} baseline={data.baseline} taxonomy={taxonomy} completion={completion} onPeople={setPeople} />
 
         <View style={styles.rule} />
 

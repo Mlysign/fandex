@@ -313,11 +313,17 @@ export function completionOf(
   rec: Pick<FacetRec, 'kind' | 'key' | 'id' | 'facetIds'>,
   index: { ids: string[]; byFacet: ReadonlyMap<string, number[]> }, held: ReadonlySet<string>,
 ): { mine: number; all: number } {
-  const at = new Set<number>();
-  for (const id of recFacetIds(rec)) for (const i of index.byFacet.get(id) ?? []) at.add(i);
+  const at = carriersOf(rec, index);
   let mine = 0;
   for (const i of at) if (held.has(index.ids[i])) mine++;
-  return { mine, all: at.size };
+  return { mine, all: at.length };
+}
+
+/** Where in the facet index the titles carrying an entry are, each once. */
+export function carriersOf(rec: Pick<FacetRec, 'kind' | 'key' | 'id' | 'facetIds'>, index: { byFacet: ReadonlyMap<string, number[]> }): number[] {
+  const at = new Set<number>();
+  for (const id of recFacetIds(rec)) for (const i of index.byFacet.get(id) ?? []) at.add(i);
+  return [...at];
 }
 
 // ── A title ──────────────────────────────────────────────────────────────────

@@ -26,6 +26,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from '
 import Svg, { Circle } from 'react-native-svg';
 import { ipDisplayLabel } from '@/lib/facets';
 import { slugToKey } from '@/lib/facetUrl';
+import { beyondOwn, keepFilmography, slimCredit } from '~/lib/filmography';
 import type { MediaType } from '@/types';
 import { CardRail, PosterGrid, RailHeader } from '~/components/cards';
 import { countActive, FilterSheet, FiltersButton, noFilters, useFiltered } from '~/components/Filters';
@@ -467,11 +468,8 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
     const own = found?.cards ?? [];
     const ratings = own.map((c) => stateOf(c.id).rating).filter((r): r is number => r != null && r > 0);
     const full = kind === 'person' && !!more && !more.failed.includes('tmdb') && !!cards;
-    const today = todayIso();
-    const mine = new Set(own.map((c) => c.key));
-    const counted = full
-      ? (cards ?? []).filter((c) => mine.has(c.key) || (c.source === 'tmdb' && !!c.releaseDate && c.releaseDate <= today))
-      : own;
+    // The same rule an Insights row counts by (lib/filmography.ts), so the two never disagree.
+    const counted = full ? [...own, ...beyondOwn(own, more.cards, todayIso())] : own;
     return {
       held: counted.filter((c) => stateOf(c.id).inLibrary).length, all: counted.length, rated: rec?.n ?? ratings.length,
       wished: counted.filter((c) => !stateOf(c.id).inLibrary && stateOf(c.id).wishlisted).length,
@@ -480,6 +478,11 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
       full,
     };
   }, [found, stateOf, rec, kind, more, cards]);
+  // What TMDB just said is what the person's Insights row counts by until it is a week old.
+  useEffect(() => {
+    if (kind !== 'person' || auth.status !== 'signedIn' || !more || more.failed.includes('tmdb')) return;
+    void keepFilmography(db, key, more.cards.filter((c) => c.source === 'tmdb').map(slimCredit));
+  }, [db, kind, key, more, auth.status]);
 
   // No "you score X 1.4 lower than the crowd" line any more (Nils, Miro board, 2026-11-05):
   // it compared the crowd on YOUR titles, the tiles compare it on all of them,

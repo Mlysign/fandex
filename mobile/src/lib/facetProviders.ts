@@ -16,6 +16,7 @@ import { api, type GameSearchResult, type ProviderResult } from '~/lib/api';
 import type { CardItem } from '~/lib/cards';
 import { TMDB_API_KEY, tmdbConfigured } from '~/lib/config';
 import { creditLine, creditWithParts, tmdbRole } from '~/lib/creditLine';
+import { slimCredit, type FilmCredit } from '~/lib/filmography';
 import { holdCards } from '~/lib/homeFeed';
 import { bookPart, numberedPart, releaseOrderNumbers } from '~/lib/seriesParts';
 import { byPopularity } from '~/lib/sortCards';
@@ -168,6 +169,19 @@ async function personId(key: string, signal?: AbortSignal): Promise<number | nul
   return (exact[0] ?? [...results].sort(byPopularity)[0])?.id ?? null;
 }
 
+/**
+ * A person's films and shows at TMDB, as the little a count needs: the same credits their page
+ * lists, by the same rules (`creditCards`). For Insights, which counts a row against the
+ * filmography as the page's ring does (lib/filmography.ts). Null when TMDB may not be asked.
+ * Throws when TMDB fails: a failure is never "no films".
+ */
+export async function personCredits(key: string, signal?: AbortSignal): Promise<FilmCredit[] | null> {
+  if (!tmdbConfigured()) return null;
+  const id = await personId(key, signal);
+  if (id == null) return [];
+  return creditCards(await tmdb(`/person/${id}/combined_credits`, signal)).map(slimCredit);
+}
+
 async function person(key: string, signal?: AbortSignal): Promise<Omit<ProviderFacet, 'failed'>> {
   const id = await personId(key, signal);
   if (id == null) return { cards: [], person: null };
@@ -176,31 +190,8 @@ async function person(key: string, signal?: AbortSignal): Promise<Omit<ProviderF
     // The photos behind the portrait (tap it on the person page). A failure costs the gallery, not the page.
     tmdb(`/person/${id}/images`, signal).catch(() => null),
   ]);
-  const cards: CardItem[] = [];
-  // What they did on each title, across its credits: a part played, a job held, or both.
-  const credit = new Map<string, { roles: string[]; characters: string[] }>();
-  const take = (c: any, note: (p: { roles: string[]; characters: string[] }) => void) => {
-    if (!(c.media_type === 'movie' || c.media_type === 'tv') || c.id == null) return;
-    // No votes and no poster is an entry nobody filled in.
-    if ((c.vote_count ?? 0) === 0 && !c.poster_path) return;
-    const made = card(c);
-    cards.push(made);
-    const p = credit.get(made.key) ?? { roles: [], characters: [] };
-    note(p);
-    credit.set(made.key, p);
-  };
-  for (const c of credits?.cast ?? []) {
-    if (CAST_SELF_RE.test(String(c.character ?? ''))) continue;
-    take(c, (p) => (typeof c.character === 'string' && c.character.trim() ? p.characters.push(c.character) : p.roles.push('cast')));
-  }
-  for (const c of credits?.crew ?? []) if (isAuthorCredit(c)) take(c, (p) => p.roles.push(tmdbRole(c.job)));
   return {
-    cards: unique(cards).map((c) => {
-      const p = credit.get(c.key);
-      // The roles as keys too: what a Fandex Score can be estimated from for a title nobody holds.
-      const roles = p ? [...new Set([...p.roles, ...(p.characters.length ? ['cast'] : [])])] : undefined;
-      return p ? { ...c, role: creditWithParts(c.type, p.roles, p.characters), roles } : c;
-    }),
+    cards: creditCards(credits),
     person: {
       name: meta?.name ?? key,
       biography: meta?.biography || null,
@@ -220,6 +211,34 @@ async function person(key: string, signal?: AbortSignal): Promise<Omit<ProviderF
         })),
     },
   };
+}
+
+/** TMDB's combined credits as the cards of somebody's body of work, each with what they did on it. Exported for the test. */
+export function creditCards(credits: any): CardItem[] {
+  const cards: CardItem[] = [];
+  // What they did on each title, across its credits: a part played, a job held, or both.
+  const credit = new Map<string, { roles: string[]; characters: string[] }>();
+  const take = (c: any, note: (p: { roles: string[]; characters: string[] }) => void) => {
+    if (!(c.media_type === 'movie' || c.media_type === 'tv') || c.id == null) return;
+    // No votes and no poster is an entry nobody filled in.
+    if ((c.vote_count ?? 0) === 0 && !c.poster_path) return;
+    const made = card(c);
+    cards.push(made);
+    const p = credit.get(made.key) ?? { roles: [], characters: [] };
+    note(p);
+    credit.set(made.key, p);
+  };
+  for (const c of credits?.cast ?? []) {
+    if (CAST_SELF_RE.test(String(c.character ?? ''))) continue;
+    take(c, (p) => (typeof c.character === 'string' && c.character.trim() ? p.characters.push(c.character) : p.roles.push('cast')));
+  }
+  for (const c of credits?.crew ?? []) if (isAuthorCredit(c)) take(c, (p) => p.roles.push(tmdbRole(c.job)));
+  return unique(cards).map((c) => {
+    const p = credit.get(c.key);
+    // The roles as keys too: what a Fandex Score can be estimated from for a title nobody holds.
+    const roles = p ? [...new Set([...p.roles, ...(p.characters.length ? ['cast'] : [])])] : undefined;
+    return p ? { ...c, role: creditWithParts(c.type, p.roles, p.characters), roles } : c;
+  });
 }
 
 // ── Studio and tag: TMDB's discover, by popularity and by date ───────────────
