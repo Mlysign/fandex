@@ -9,7 +9,8 @@
 //                         Score puts above your usual (lib/useHomeRails.ts).
 //   Because you like X    one per tag, person, studio or franchise Fandex
 //                         highly or very highly recommends (lib/recommend.ts),
-//                         strongest first: the titles carrying it that you
+//                         stronger ones higher in a daily weighted shuffle:
+//                         the titles carrying it that you
 //                         have not been through. The page scrolls on through
 //                         all of them, each rail built as it comes near
 //                         (`railFeed`, lib/seekOut.ts; Nils, 2026-12-20).
@@ -231,7 +232,7 @@ export default function DiscoveryScreen() {
           <View style={styles.note}><ActivityIndicator color={color.accent} /></View>
         ) : (
           <Text style={[type.caption, styles.foot]}>
-            That is every rail for now. Each one is something Fandex highly recommends for you, the strongest first. A rail holds titles you have not watched,
+            That is every rail for now. Each one is something Fandex highly recommends for you, the strongest ones usually first, in a new order every day. A rail holds titles you have not watched,
             played or read, best match first, and leaves out what your Fandex Score puts below your usual.{' '}
             <Text accessibilityRole="link" onPress={() => router.push('/insights')} style={{ color: color.accent, textDecorationLine: 'underline' }}>
               Every recommendation is on Insights

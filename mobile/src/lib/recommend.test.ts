@@ -195,21 +195,26 @@ describe('the Discovery page’s facets', () => {
   ];
   const set = { ...recs, list };
 
-  it('puts the strongest first, a very high one before any high one, whatever the day', () => {
-    const scored = { ...recs, list: [
-      { ...entry(1, 2), score: 1.9 }, { ...entry(2, 3), score: 2.8 }, { ...entry(3, 3), score: 3.5 }, { ...entry(4, 2), score: 2.2 }, { ...entry(5, 1), score: 0.5 },
-    ] };
-    for (const day of ['2026-12-20', '2026-12-21']) expect(discoveryFacets(scored, day).map((f) => f.key)).toEqual(['k3', 'k2', 'k4', 'k1']);
+  it('shuffles by day, weighted: the stronger entry leads on most days, the weaker on some', () => {
+    const scored = { ...recs, list: [{ ...entry(1, 2), score: 2 }, { ...entry(2, 3), score: 3 }] };
+    let strongFirst = 0;
+    const days = 400;
+    for (let d = 0; d < days; d++) {
+      const day = new Date(Date.UTC(2027, 0, 1) + d * 86_400_000).toISOString().slice(0, 10);
+      if (discoveryFacets(scored, day)[0].key === 'k2') strongFirst++;
+    }
+    // One point apart: e / (1 + e), about 73%.
+    expect(strongFirst / days).toBeGreaterThan(0.6);
+    expect(strongFirst / days).toBeLessThan(0.85);
   });
 
-  it('takes the very high ones first, then the high ones, and nothing below', () => {
+  it('takes the high and very high ones, and nothing below', () => {
     const got = discoveryFacets(set, '2026-11-29');
-    expect(got.slice(0, 13).every((f) => f.level === 3)).toBe(true);
-    expect(got.slice(13).every((f) => f.level === 2)).toBe(true);
+    expect(got.every((f) => f.level >= 2)).toBe(true);
     expect(got).toHaveLength(18);
   });
 
-  it('breaks a tie the same way all day and another way the next', () => {
+  it('is the same order all day and a new one the next', () => {
     const ids = (day: string) => discoveryFacets(set, day).map((f) => f.id).join(',');
     expect(ids('2026-11-29')).toBe(ids('2026-11-29'));
     expect(ids('2026-11-30')).not.toBe(ids('2026-11-29'));
