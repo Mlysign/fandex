@@ -414,23 +414,26 @@ export function recommendTitle(facets: ScoreFacet[], itemId: string | null, recs
 /** A facet as the Discovery page's rails take it: the entry, and every facet id a title may carry it under. */
 export type DiscoveryFacet = FacetRec & { facetIds: string[] };
 
+/** The lowest label a Discovery rail is made from: HIGH. */
+export const DISCOVERY_MIN_LEVEL: RecLevel = 2;
+
 /**
- * What the Discovery page builds its rails from (Nils, 2026-11-29): the
- * entries Fandex very highly recommends, in a new order each day, so the page
- * cycles through them. The high ones follow, shuffled the same way, for the
- * rails the very high ones cannot fill (too few of them, or too little left to
- * recommend). A person's or a studio's entry takes every role the catalog
+ * What the Discovery page builds its rails from: every entry Fandex highly or
+ * very highly recommends, strongest first (Nils, 2026-12-20: "rails that pull
+ * facets that are highly recommended", in place of the daily shuffle of
+ * 2026-11-29, which put a weak facet above a strong one). The page scrolls on
+ * through all of them (`railFeed`, lib/seekOut.ts). Strength is the label's
+ * own number (`score`: impact plus the pull bonus), so a very high entry always
+ * comes before a high one. Ties go by a seed of the day, the only thing here
+ * that moves daily. A person's or a studio's entry takes every role the catalog
  * files them under, so a director's rail holds what they wrote too.
  */
 export function discoveryFacets(recs: FacetRecs, day: string): DiscoveryFacet[] {
-  const shuffled = (level: RecLevel) => {
-    const of = recs.list.filter((e) => e.level === level);
-    // One seed per entry and day: the order changes daily, and an entry joining the list moves no other.
-    const keyed = of.map((e) => ({ e, k: seedFor('discovery', day, e.id) }));
-    keyed.sort((a, b) => a.k - b.k);
-    return keyed.map(({ e }) => ({ ...e, facetIds: recFacetIds(e) }));
-  };
-  return [...shuffled(3), ...shuffled(2)];
+  const keyed = recs.list
+    .filter((e) => e.level >= DISCOVERY_MIN_LEVEL)
+    .map((e) => ({ e, k: seedFor('discovery', day, e.id) }));
+  keyed.sort((a, b) => b.e.level - a.e.level || b.e.score - a.e.score || a.k - b.k);
+  return keyed.map(({ e }) => ({ ...e, facetIds: recFacetIds(e) }));
 }
 
 // ── In words ─────────────────────────────────────────────────────────────────

@@ -7,11 +7,12 @@
 //
 //   Your best matches     Home's rail, twice as long: the titles your Fandex
 //                         Score puts above your usual (lib/useHomeRails.ts).
-//   Because you like X    one per tag, person, studio or franchise Fandex very
-//                         highly recommends (lib/recommend.ts), in a new order
-//                         each day: the titles carrying it that you have not
-//                         been through. The high ones fill in where the very
-//                         high ones run out.
+//   Because you like X    one per tag, person, studio or franchise Fandex
+//                         highly or very highly recommends (lib/recommend.ts),
+//                         strongest first: the titles carrying it that you
+//                         have not been through. The page scrolls on through
+//                         all of them, each rail built as it comes near
+//                         (`railFeed`, lib/seekOut.ts; Nils, 2026-12-20).
 //
 // The facet picks, the score gates: no rail carries a title the score puts
 // below your usual (`seekRails`, lib/seekOut.ts).
@@ -40,13 +41,16 @@ import { discoveryFacets, recSentence, type DiscoveryFacet } from '~/lib/recomme
 import { useRecommend } from '~/lib/RecommendProvider';
 import { facetIndex, type FacetIndex } from '~/lib/related';
 import { useScores } from '~/lib/ScoreProvider';
-import { seekHref, seekRails, type SeekRail } from '~/lib/seekOut';
+import { railFeed, seekHref, type RailFeed, type SeekRail } from '~/lib/seekOut';
 import { useTypeFilter } from '~/lib/typeFilter';
 import { useHomeRails } from '~/lib/useHomeRails';
 import { breakpoint, color, type } from '~/theme';
 
 /** How many titles "Your best matches" holds here: twice Home's rail. */
 const BEST_SIZE = 30;
+/** Rails built before the reader scrolls, and how many more each time the end comes near. */
+const FIRST_RAILS = 6;
+const MORE_RAILS = 4;
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
@@ -109,9 +113,10 @@ export default function DiscoveryScreen() {
 
   const cardById = useMemo(() => new Map((pool?.cards ?? []).map((c) => [c.id as string, c])), [pool]);
   const typesKey = types.shown.join(',');
-  const rails = useMemo<SeekRail<CardItem, DiscoveryFacet>[] | null>(() => {
+  // The rails as a feed: built only as far as the reader scrolls.
+  const feedOfRails = useMemo<RailFeed<CardItem, DiscoveryFacet> | null>(() => {
     if (!index || !pool || !facets?.length) return null;
-    return seekRails({
+    return railFeed({
       facets,
       carriers: (facetId) => (index.byFacet.get(facetId) ?? []).map((at) => index.ids[at]),
       card: (id) => cardById.get(id),
@@ -121,6 +126,19 @@ export default function DiscoveryScreen() {
       day,
     });
   }, [index, pool, cardById, facets, hidden, wishlisted, typesKey, day]);
+  // How far down the reader has come. A new feed is built to the same depth, so a rating made far down the page
+  // does not throw the reader back to the top (mobile/CLAUDE.md, "keeps what is on screen").
+  const [shownCount, setShownCount] = useState(FIRST_RAILS);
+  const rails = useMemo<SeekRail<CardItem, DiscoveryFacet>[] | null>(
+    () => (feedOfRails ? feedOfRails.upTo(shownCount) : null),
+    [feedOfRails, shownCount],
+  );
+  // Read after `upTo` above: the feed learns it is through only by trying for one more rail.
+  const moreToCome = !!feedOfRails && !feedOfRails.exhausted;
+  const showMore = useCallback(() => {
+    if (!feedOfRails || feedOfRails.exhausted) return;
+    setShownCount((n) => n + MORE_RAILS);
+  }, [feedOfRails]);
 
   const best = useMemo(
     () => (recommendation ? withoutHidden(recommendation).filter((c) => types.isVisible(c.type)) : []),
@@ -186,6 +204,7 @@ export default function DiscoveryScreen() {
         contentContainerStyle={[styles.main, roomy && { paddingVertical: 32 }]}
         ItemSeparatorComponent={() => <View style={{ height: roomy ? 32 : 24 }} />}
         initialNumToRender={3} maxToRenderPerBatch={2} windowSize={5}
+        onEndReached={showMore} onEndReachedThreshold={1.5}
         ListHeaderComponent={(
           <View style={{ gap: roomy ? 32 : 24, marginBottom: roomy ? 32 : 24 }}>
             {head}
@@ -208,16 +227,18 @@ export default function DiscoveryScreen() {
             seeAllHref={seekHref(item.facet)}
           />
         )}
-        ListFooterComponent={railState === null && rails?.length ? (
+        ListFooterComponent={railState !== null || !rails?.length ? null : moreToCome ? (
+          <View style={styles.note}><ActivityIndicator color={color.accent} /></View>
+        ) : (
           <Text style={[type.caption, styles.foot]}>
-            Each rail is something Fandex very highly recommends for you, and a new set comes up every day. A rail holds titles you have not watched,
+            That is every rail for now. Each one is something Fandex highly recommends for you, the strongest first. A rail holds titles you have not watched,
             played or read, best match first, and leaves out what your Fandex Score puts below your usual.{' '}
             <Text accessibilityRole="link" onPress={() => router.push('/insights')} style={{ color: color.accent, textDecorationLine: 'underline' }}>
               Every recommendation is on Insights
             </Text>
             .
           </Text>
-        ) : null}
+        )}
       />
     </Screen>
   );
