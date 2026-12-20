@@ -248,6 +248,8 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
   English, the account's languages and the search-only names, never every language. A book's
   translation filed as its own Open Library work folds into the book through Hardcover's ISBNs.
   The page title, the catalog copy's `title` and TMDB's live search all follow the country.
+  **Changing (Nils, 2026-12-20):** titles will follow the planned app language setting, not the
+  country (release plan item `pr-applang`). Until that is built, the country rules as above.
 - **Hardcover is the SECOND book source, facts only, behind `HARDCOVER_TOKEN`** (Nils: "please
   add the token yourself", 2026-10-17, which settled the yes). Its API Rules now allow a
   professional project to use facts about books, editions and series; what they forbid is used
