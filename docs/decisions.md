@@ -17,6 +17,10 @@ waste this file was created to stop.
 
 ---
 
+## Decided 2026-12-21: social accounts
+
+- **No Bluesky account** (Nils). The accounts are TikTok, YouTube, Instagram and Reddit, all on social@fandex.org with the handle fandexapp.
+
 ## Decided 2026-11-29: "Where to buy" on a book's page
 
 - **Every book's page has Amazon, Kindle and Audible rows**, whether or not the book is on a list (Nils). That is his call over "a buy link only helps before a purchase" below, which was about affiliate income, not about whether the rows are useful.
@@ -37,7 +41,7 @@ His picks are in `docs/release-plan/comments.js` (`picks`, `order`); this is wha
 - **Legal texts: approved for publishing as drafted** (`docs/release-plan/drafts/legal-texts.md`), with: usage counts on by default with a Settings switch; "InFlucx (Einzelunternehmen)" in the Impressum; the VAT ID only; no phone number in the Impressum; the TMDB logo shown; "under review pending legal advice" removed; today's version of the terms.
 - **Hosting stays on the free plan** (clicked again).
 - **Account settings he allowed in chat the same day, now set:** GitHub secret scanning, push protection, Dependabot alerts and a ruleset on `main`; Cloudflare minimum TLS 1.2, SSL strict, a DMARC record (`p=quarantine`) and one rate-limit rule on the API.
-- **Social accounts all sign up on `social@fandex.org`** (2026-12-21, his call). It forwards to his Gmail. YouTube: a Google account created on that address, no new Gmail. TikTok, Instagram, Bluesky: email and password, never "Continue with Google". Handle `fandexapp`. Reddit already exists there since 2026-12-06.
+- **Social accounts all sign up on `social@fandex.org`** (2026-12-21, his call). It forwards to his Gmail. YouTube: a Google account created on that address, no new Gmail. TikTok and Instagram: email and password, never "Continue with Google". Handle `fandexapp`. No Bluesky (see 2026-12-21 above). Reddit already exists there since 2026-12-06.
 
 ## Standing constraints
 
