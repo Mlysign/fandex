@@ -17,6 +17,10 @@ waste this file was created to stop.
 
 ---
 
+## Decided 2026-12-21: the name stays, no trademark lawyer
+
+- **Fandex launches under its name without a lawyer's opinion** (Nils), accepting the risk from the US mark FANDEX of Fandex Inc. (classes 9, 41, 42, sports prediction software; `docs/release-plan/drafts/lookups.md`). Estimated low to medium; worst realistic case a letter asking for a rename.
+
 ## Decided 2026-11-29: "Where to buy" on a book's page
 
 - **Every book's page has Amazon, Kindle and Audible rows**, whether or not the book is on a list (Nils). That is his call over "a buy link only helps before a purchase" below, which was about affiliate income, not about whether the rows are useful.
