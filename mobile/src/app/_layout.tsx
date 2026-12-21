@@ -15,7 +15,7 @@ import { DATABASE_NAME, migrate } from '~/lib/db';
 // Loaded here, before the router starts, for what it reads at load: the address a Google sign-in came back on.
 import '~/lib/google';
 import { dropPlaceholder } from '~/lib/prerender';
-import { LanguageProvider, t } from '~/lib/i18n';
+import { LanguageProvider, t, useT } from '~/lib/i18n';
 import { CandidatePoolProvider } from '~/lib/CandidatePoolProvider';
 import { RecommendProvider } from '~/lib/RecommendProvider';
 import { ScoreProvider } from '~/lib/ScoreProvider';
@@ -76,12 +76,12 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, backgroundColor: color.surface }}>
       <StateBlock
-        title="Fandex could not start"
+        title={t('Fandex could not start')}
         detail={locked
-          ? 'Its storage is held by another tab. Reload this page; if that does not help, close the other Fandex tabs first.'
-          : error.message || 'Something went wrong while opening the app.'}
+          ? t('Its storage is held by another tab. Reload this page; if that does not help, close the other Fandex tabs first.')
+          : error.message || t('Something went wrong while opening the app.')}
         action={{
-          label: 'Try again',
+          label: t('Try again'),
           // In a browser a retry inside the same page cannot reopen the
           // database (see above). Only a new page can.
           onPress: () => (web ? globalThis.location?.reload() : void retry()),
@@ -124,6 +124,15 @@ function DatabaseOpened() {
 const OWN_CONNECTION = Platform.OS === 'android' ? { useNewConnection: true } : undefined;
 
 export default function RootLayout() {
+  return (
+    <LanguageProvider>
+      <Root />
+    </LanguageProvider>
+  );
+}
+
+function Root() {
+  const { language } = useT();
   const [fontsLoaded, fontError] = useFonts({
     DMSerifDisplay_400Regular,
     SpaceGrotesk_400Regular,
@@ -142,7 +151,6 @@ export default function RootLayout() {
   return (
     // In a browser a second tab of the site gets this database in memory: the
     // first tab holds the stored one (mobile/patches, docs/app.md).
-    <LanguageProvider>
     <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate} options={OWN_CONNECTION}>
       <DatabaseOpened />
       <AuthProvider>
@@ -161,6 +169,10 @@ export default function RootLayout() {
         {/* Anonymous usage counts, sent when the app goes to the background. Phone only, renders nothing, off until switched on. */}
         <UsageCounts />
         <Stack
+          // A change of app language draws every screen again, in the new
+          // language: the texts are read at render (lib/i18n), and a screen
+          // that is not redrawn keeps the old words.
+          key={language.code}
           screenOptions={{
             headerStyle: { backgroundColor: color.surface },
             headerTintColor: color.textPrimary,
@@ -185,6 +197,5 @@ export default function RootLayout() {
       </CatalogSyncProvider>
       </AuthProvider>
     </SQLiteProvider>
-    </LanguageProvider>
   );
 }

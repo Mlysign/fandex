@@ -18,16 +18,17 @@ import { Button } from '~/components/kit';
 import { usePageTitle } from '~/lib/pageTitle';
 import { TRAKT_SITE_HANDS_ON } from '~/lib/trakt';
 import { color, space, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 export default function TraktReturn() {
-  usePageTitle('Signing in');
+  usePageTitle(t('Signing in'));
   if (!TRAKT_SITE_HANDS_ON) return <Redirect href="/profile" />;
   return (
     <View style={styles.screen}>
       <View style={styles.box}>
-        <Text style={type.serifMd}>Back to the Fandex app</Text>
-        <Text style={type.bodySm}>Your Trakt sign-in continues in the app. If it did not open, tap the button.</Text>
-        <Button label="Open the app" variant="primary" size="md" pill onPress={() => { window.location.href = TRAKT_SITE_HANDS_ON as string; }} />
+        <Text style={type.serifMd}>{t('Back to the Fandex app')}</Text>
+        <Text style={type.bodySm}>{t('Your Trakt sign-in continues in the app. If it did not open, tap the button.')}</Text>
+        <Button label={t('Open the app')} variant="primary" size="md" pill onPress={() => { window.location.href = TRAKT_SITE_HANDS_ON as string; }} />
       </View>
     </View>
   );

@@ -33,16 +33,17 @@ import { tmdbEpisode, tmdbSeasonEpisodes, type EpisodeDetail } from '~/lib/tmdb'
 import { TraktAuthError, traktSignInMessage } from '~/lib/trakt';
 import { setEpisodesWatched } from '~/lib/upNext';
 import { breakpoint, color, radius, space } from '~/theme';
+import { t } from '~/lib/i18n';
 
 type Episode = ShowEpisodes['episodes'][number];
 
 /** Why a tick did not save, in words. */
 function failure(e: unknown): string {
-  if (e instanceof TraktAuthError) return traktSignInMessage(e, 'You can do that in Settings.');
-  if (e instanceof ApiError && e.code === 'offline') return 'No connection. Nothing was changed.';
-  if (e instanceof ApiError && e.code === 'budget-exhausted') return 'Fandex cannot save more changes until tomorrow.';
-  if (e instanceof ApiError) return 'Fandex could not save that. Nothing was changed.';
-  return e instanceof Error ? e.message : 'That did not work. Nothing was changed.';
+  if (e instanceof TraktAuthError) return traktSignInMessage(e, t('You can do that in Settings.'));
+  if (e instanceof ApiError && e.code === 'offline') return t('No connection. Nothing was changed.');
+  if (e instanceof ApiError && e.code === 'budget-exhausted') return t('Fandex cannot save more changes until tomorrow.');
+  if (e instanceof ApiError) return t('Fandex could not save that. Nothing was changed.');
+  return e instanceof Error ? e.message : t('That did not work. Nothing was changed.');
 }
 
 export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
@@ -108,7 +109,7 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
       'SELECT season, episode FROM episode_state WHERE media_item_id = ?', [mediaItemId],
     );
     if (mine !== watchedSeq.current) return;
-    const seen = new Set(rows.map((r) => `${r.season}:${r.episode}`));
+    const seen = new Set(rows.map((r) => t('{season}:{episode}', { season: r.season, episode: r.episode })));
     for (const [key, p] of pending.current) {
       const [show, ep] = key.split('|');
       if (show !== mediaItemId) continue;
@@ -137,9 +138,9 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
   if (auth.status === 'signedOut') {
     return (
       <View>
-        <T variant="eyebrow" style={styles.heading}>Your progress</T>
+        <T variant="eyebrow" style={styles.heading}>{t('Your progress')}</T>
         <Pressable onPress={onSignIn} accessibilityRole="button" style={styles.signIn}>
-          <T variant="bodySm">Sign in to track episodes →</T>
+          <T variant="bodySm">{t('Sign in to track episodes →')}</T>
         </Pressable>
       </View>
     );
@@ -150,11 +151,11 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
   if (failed || !catalog?.seasons.length) {
     return (
       <View>
-        <T variant="eyebrow" style={styles.heading}>Your progress</T>
+        <T variant="eyebrow" style={styles.heading}>{t('Your progress')}</T>
         <T variant="bodySm">
           {failed
-            ? 'Could not load the episode list. It needs a connection.'
-            : 'Fandex has no episode list for this show yet.'}
+            ? t('Could not load the episode list. It needs a connection.')
+            : t('Fandex has no episode list for this show yet.')}
         </T>
       </View>
     );
@@ -202,8 +203,8 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
     if (!changing.length) return false;
     const optimistic = new Set(watched);
     for (const e of changing) {
-      if (next) optimistic.add(`${e.season}:${e.episode}`);
-      else optimistic.delete(`${e.season}:${e.episode}`);
+      if (next) optimistic.add(t('{season}:{episode}', { season: e.season, episode: e.episode }));
+      else optimistic.delete(t('{season}:{episode}', { season: e.season, episode: e.episode }));
     }
     setWatched(optimistic);
     setWatchedCount(countBySeason(optimistic));
@@ -245,9 +246,9 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
 
   return (
     <View>
-      <T variant="eyebrow" style={styles.heading}>Your progress</T>
+      <T variant="eyebrow" style={styles.heading}>{t('Your progress')}</T>
       <T variant="caption" style={styles.summary}>
-        {settling ?'Fetching what you have watched…' : `${totalSeen} of ${total} watched`}
+        {settling ?t('Fetching what you have watched…') : t('{totalSeen} of {total} watched', { totalSeen, total })}
       </T>
       <View style={styles.list}>
         {seasons.map((s, i) => {
@@ -267,7 +268,7 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
                       else next.add(s.season);
                       return next;
                     });
-                    if (!isOpen) void ensureSeason(s.season).catch(() => toast('Could not load that season.', 'error'));
+                    if (!isOpen) void ensureSeason(s.season).catch(() => toast(t('Could not load that season.'), 'error'));
                   }}
                   accessibilityRole="button"
                   accessibilityState={{ expanded: isOpen }}
@@ -277,11 +278,11 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
                     <ChevronDown size={16} color={color.textSecondary} />
                   </View>
                   <View style={styles.seasonText}>
-                    <T variant="bodySm" style={styles.primary} numberOfLines={1}>{s.name || `Season ${s.season}`}</T>
+                    <T variant="bodySm" style={styles.primary} numberOfLines={1}>{s.name || t('Season {season}', { season: s.season })}</T>
                     <View style={styles.metaLine}>
                       <T variant="micro" style={styles.seasonMeta}>
                         {/* A season nobody has listed episodes for yet: "0/0" read as a count. */}
-                        {s.episodeCount ? `${done}/${s.episodeCount}` : 'No episodes yet'}{s.airDate ? ` · ${shortDate(s.airDate)}` : ''}
+                        {s.episodeCount ? t('{done}/{episodeCount}', { done, episodeCount: s.episodeCount }) : t('No episodes yet')}{s.airDate ? ` · ${shortDate(s.airDate)}` : ''}
                       </T>
                       {seasonSaving && !isOpen ? <SavingDots /> : null}
                     </View>
@@ -302,16 +303,16 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
                     disabled={settling || loadingSeason === s.season}
                     accessibilityRole="button"
                     toggledState={complete}
-                    label={complete ? `Mark season ${s.season} unwatched` : `Mark season ${s.season} watched`}
+                    label={complete ? t('Mark season {season} unwatched', { season: s.season }) : t('Mark season {season} watched', { season: s.season })}
                     style={[styles.seasonTick, settling && styles.dim]}
                     onToggle={(next) => {
                       ensureSeason(s.season)
                         .then((list) => {
-                          if (!list.length) { toast('No episodes known for that season.', 'error'); return; }
+                          if (!list.length) { toast(t('No episodes known for that season.'), 'error'); return; }
                           if (!push(list.map((e) => ({ season: e.season, episode: e.episode })), next)) return;
                           if (next) { haptics.season(); setCheer({ season: s.season, n: Date.now() }); } else haptics.soft();
                         })
-                        .catch(() => toast('Could not load that season.', 'error'));
+                        .catch(() => toast(t('Could not load that season.'), 'error'));
                     }}
                   />
                 )}
@@ -319,9 +320,9 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
               {isOpen ? (
                 <View style={styles.divided}>
                   {loadingSeason === s.season ? (
-                    <T variant="caption" style={styles.none}>Loading episodes…</T>
+                    <T variant="caption" style={styles.none}>{t('Loading episodes…')}</T>
                   ) : episodes.length === 0 ? (
-                    <T variant="caption" style={styles.none}>No episode list available for this season.</T>
+                    <T variant="caption" style={styles.none}>{t('No episode list available for this season.')}</T>
                   ) : episodes.map((e) => {
                     const on = watched.has(`${e.season}:${e.episode}`);
                     const saving = inFlight.has(`${mediaItemId}|${e.season}:${e.episode}`);
@@ -330,12 +331,12 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
                         <Pressable
                           onPress={() => setDetail(e)}
                           accessibilityRole="button"
-                          accessibilityLabel={`${e.title || `Episode ${e.episode}`}, details`}
+                          accessibilityLabel={t('{title}, details', { title: e.title || t('Episode {episode}', { episode: e.episode }) })}
                           style={styles.episodeOpen}
                         >
                           <T variant="micro" style={styles.code}>{e.season}×{String(e.episode).padStart(2, '0')}</T>
                           <View style={styles.episodeText}>
-                            <T variant="bodySm" style={styles.primary} numberOfLines={1}>{e.title || `Episode ${e.episode}`}</T>
+                            <T variant="bodySm" style={styles.primary} numberOfLines={1}>{e.title || t('Episode {episode}', { episode: e.episode })}</T>
                             {/* The date, and while the tick is on its way to Trakt, the saving dots beside it. */}
                             <View style={styles.metaLine}>
                               <T variant="micro" style={styles.episodeDate}>{airLabel(e.airDate)}</T>
@@ -348,7 +349,7 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
                           disabled={settling}
                           accessibilityRole="checkbox"
                           checkedState={on}
-                          label={`Mark ${e.title || `episode ${e.episode}`} ${on ? 'unwatched' : 'watched'}`}
+                          label={on ? t('Mark {title} unwatched', { title: e.title || t('episode {episode}', { episode: e.episode }) }) : t('Mark {title} watched', { title: e.title || t('episode {episode}', { episode: e.episode }) })}
                           style={styles.episodeTick}
                           onToggle={(next) => toggleEpisode(e, next)}
                         />
@@ -375,9 +376,9 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
 
 /** "Oct 7, 2026", "Airs Nov 4, 2026" for one that is not out, "No date yet" when nobody has scheduled it. */
 function airLabel(airDate: string | null): string {
-  if (!airDate) return 'No date yet';
+  if (!airDate) return t('No date yet');
   const label = shortDate(airDate) ?? airDate;
-  return airDate.slice(0, 10) > new Date().toISOString().slice(0, 10) ? `Airs ${label}` : label;
+  return airDate.slice(0, 10) > new Date().toISOString().slice(0, 10) ? t('Airs {label}', { label }) : label;
 }
 
 /**
@@ -406,15 +407,15 @@ function EpisodeSheet({ episode, tmdbId, watched, busy, onClose, onToggle }: {
   }, [tmdbId, season, number]);
 
   if (!episode) return null;
-  const title = more?.title ?? episode.title ?? `Episode ${episode.episode}`;
+  const title = more?.title ?? episode.title ?? t('Episode {episode}', { episode: episode.episode });
   const airDate = more?.airDate ?? episode.airDate;
   const runtime = more?.runtimeMinutes ?? episode.runtimeMinutes;
   const unaired = !airDate || airDate.slice(0, 10) > new Date().toISOString().slice(0, 10);
   const facts = [
-    `Season ${episode.season} · Episode ${episode.episode}`,
+    t('Season {season} · Episode {episode}', { season: episode.season, episode: episode.episode }),
     airLabel(airDate),
-    runtime ? `${runtime} min` : null,
-    more?.voteAverage != null ? `${more.voteAverage.toFixed(1)}/10 on TMDB` : null,
+    runtime ? t('{runtime} min', { runtime }) : null,
+    more?.voteAverage != null ? t('{rating}/10 on TMDB', { rating: more.voteAverage.toFixed(1) }) : null,
   ].filter(Boolean).join('  ·  ');
 
   return (
@@ -427,15 +428,15 @@ function EpisodeSheet({ episode, tmdbId, watched, busy, onClose, onToggle }: {
         </View>
         {more?.overview ? <T variant="body" style={{ color: color.textSecondary }}>{more.overview}</T>
           : state === 'loading' ? <ActivityIndicator color={color.accent} />
-          : <T variant="bodySm">{state === 'failed' ? 'Could not load more about this episode. It needs a connection.' : 'No synopsis for this episode yet.'}</T>}
+          : <T variant="bodySm">{state === 'failed' ? t('Could not load more about this episode. It needs a connection.') : t('No synopsis for this episode yet.')}</T>}
         <View style={styles.sheetActions}>
           <Button
-            label={watched ? 'Mark unwatched' : 'Mark watched'} variant={watched ? 'outline' : 'primary'} size="md" style={{ flex: 1 }}
+            label={watched ? t('Mark unwatched') : t('Mark watched')} variant={watched ? 'outline' : 'primary'} size="md" style={{ flex: 1 }}
             disabled={busy || (unaired && !watched)} onPress={() => { onToggle(episode, !watched); onClose(); }}
           />
-          <Button label="Close" variant="outline" size="md" onPress={onClose} />
+          <Button label={t('Close')} variant="outline" size="md" onPress={onClose} />
         </View>
-        {unaired && !watched ? <T variant="caption">It has not aired, so it cannot be marked watched yet.</T> : null}
+        {unaired && !watched ? <T variant="caption">{t('It has not aired, so it cannot be marked watched yet.')}</T> : null}
       </ScrollView>
     </Sheet>
   );

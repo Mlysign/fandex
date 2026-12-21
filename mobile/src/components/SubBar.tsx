@@ -23,6 +23,7 @@ import { TYPE_ICONS as SHARED_TYPE_ICONS } from '~/lib/typeIcons';
 import { useOutsideClose } from '~/lib/useOutsideClose';
 import { useBarFrame } from '~/lib/barScroll';
 import { breakpoint, color, radius, type, TYPE_PLURAL } from '~/theme';
+import { t as tr } from '~/lib/i18n';
 
 const TYPE_ICONS: Record<string, typeof Gamepad2> = SHARED_TYPE_ICONS;
 
@@ -151,7 +152,7 @@ export function TypeFilter() {
         onPressOut={folding.onPressOut}
         accessibilityRole="button"
         accessibilityState={{ expanded: false }}
-        accessibilityLabel={allActive ? 'Filter by type' : `Filter by type (${selected.length} selected)`}
+        accessibilityLabel={allActive ? tr('Filter by type') : tr('Filter by type ({n} selected)', { n: selected.length })}
         hitSlop={2}>
         <Animated.View style={[styles.circle, !allActive && { borderColor: color.accent }, { transform: [{ scale: folding.scale }] }]}>
           {Only ? <Only size={16} color={color.media[selected[0]]} /> : <LogoOutline tint={allActive ? color.textSecondary : color.accent} />}
@@ -169,9 +170,9 @@ export function TypeFilter() {
   const folded = !roomy;
   const n = offered.length + (folded ? 2 : 1);
   return (
-    <View ref={group} style={styles.circles} accessibilityLabel="Filter by type">
+    <View ref={group} style={styles.circles} accessibilityLabel={tr('Filter by type')}>
       <Animated.View style={fanOut(t, 0, n)}>
-        <Circle active={allActive} fill={color.accent} label="Your types" hint={folded ? 'Shows the types from your settings and closes the row' : 'Shows the types from your settings'}
+        <Circle active={allActive} fill={color.accent} label={tr('Your types')} hint={folded ? tr('Shows the types from your settings and closes the row') : tr('Shows the types from your settings')}
           onPress={() => { f.reset(); if (folded) fold(); }}>
           <LogoOutline tint={allActive ? color.textOnAccent : color.textSecondary} />
         </Circle>
@@ -185,7 +186,7 @@ export function TypeFilter() {
           <Animated.View key={kind} style={fanOut(t, i + 1, n)}>
             <Circle
               active={active} fill={color.media[kind]} label={TYPE_PLURAL[kind] ?? kind}
-              hint={allActive && everyType ? 'Tap to see only this type, hold to hide it' : active ? 'Tap to hide this type' : 'Tap to add this type'}
+              hint={allActive && everyType ? tr('Tap to see only this type, hold to hide it') : active ? tr('Tap to hide this type') : tr('Tap to add this type')}
               onPress={() => f.tapType(kind, offered)} onLongPress={() => f.exclude(kind, offered)}>
               <Icon size={16} color={active ? color.textOnAccent : color.textSecondary} />
             </Circle>
@@ -194,7 +195,7 @@ export function TypeFilter() {
       })}
       {folded ? (
         <Animated.View style={fanOut(t, n - 1, n)}>
-          <Pressable onPress={() => { haptics.tap(); fold(); }} accessibilityRole="button" accessibilityLabel="Close the type filter" hitSlop={6} style={styles.fold}>
+          <Pressable onPress={() => { haptics.tap(); fold(); }} accessibilityRole="button" accessibilityLabel={tr('Close the type filter')} hitSlop={6} style={styles.fold}>
             <ChevronLeft size={16} color={color.textSecondary} />
           </Pressable>
         </Animated.View>
@@ -243,7 +244,7 @@ function SearchButton() {
   return (
     <Pressable
       onPress={() => { press.pop(); haptics.tap(); router.push('/discover' as never); }} onPressIn={press.onPressIn} onPressOut={press.onPressOut}
-      accessibilityRole="link" accessibilityLabel="Search titles" hitSlop={4}
+      accessibilityRole="link" accessibilityLabel={tr('Search titles')} hitSlop={4}
       {...(Platform.OS === 'web' ? ({ href: '/discover' } as object) : null)}>
       <Animated.View style={[styles.circle, { transform: [{ scale: press.scale }] }]}>
         <Search size={16} color={color.textSecondary} />

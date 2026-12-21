@@ -12,7 +12,11 @@ import { Animated, Platform, Pressable, StyleSheet, Text, View, type GestureResp
 import { Logo } from '~/components/Logo';
 import { PRESS, usePressScale } from '~/components/pressFeel';
 import { color, font, navHeight, radius, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
+// Labels are read through `itemLabel` at render, in the app's language.
+const itemLabel = (key: string): string =>
+  key === 'home' ? t('Home') : key === 'discovery' ? t('Discovery') : key === 'calendar' ? t('Calendar') : t('Wishlist');
 const ITEMS = [
   { key: 'home', href: '/', label: 'Home', Icon: House, match: (p: string) => p === '/' },
   // Discovery took Search's slot (Nils, 2026-11-29). Its address is /recommendations; /discover is Search's, a button on the pages since.
@@ -92,35 +96,35 @@ export function AppNav({ variant, pathname, onNavigate, bottomInset = 0, search:
 
   if (variant === 'bottom') {
     return (
-      <View accessibilityRole={NAV_ROLE} accessibilityLabel="Primary" style={[styles.bottom, { paddingBottom: bottomInset }]}>
+      <View accessibilityRole={NAV_ROLE} accessibilityLabel={t('Primary')} style={[styles.bottom, { paddingBottom: bottomInset }]}>
         {ITEMS.map((it) => (
-          <Slot key={it.key} href={it.href} label={it.label} Icon={it.Icon} active={it.match(pathname)} variant="bottom" onNavigate={onNavigate} />
+          <Slot key={it.key} href={it.href} label={itemLabel(it.key)} Icon={it.Icon} active={it.match(pathname)} variant="bottom" onNavigate={onNavigate} />
         ))}
-        <Slot href="/profile" label="You" Icon={User} active={you} variant="bottom" onNavigate={onNavigate} />
+        <Slot href="/profile" label={t('You')} Icon={User} active={you} variant="bottom" onNavigate={onNavigate} />
       </View>
     );
   }
 
   return (
-    <View accessibilityRole={NAV_ROLE} accessibilityLabel="Primary" style={styles.top}>
-      <Pressable {...home} accessibilityRole="link" accessibilityLabel="Fandex home" style={styles.brand}>
+    <View accessibilityRole={NAV_ROLE} accessibilityLabel={t('Primary')} style={styles.top}>
+      <Pressable {...home} accessibilityRole="link" accessibilityLabel={t('Fandex home')} style={styles.brand}>
         <Logo size={24} />
         <Text style={styles.wordmark}>Fandex</Text>
       </Pressable>
       <View style={styles.topRight}>
         {ITEMS.map((it) => (
-          <Slot key={it.key} href={it.href} label={it.label} Icon={it.Icon} active={it.match(pathname)} variant="top" onNavigate={onNavigate} />
+          <Slot key={it.key} href={it.href} label={itemLabel(it.key)} Icon={it.Icon} active={it.match(pathname)} variant="top" onNavigate={onNavigate} />
         ))}
         <View style={styles.rule} />
         {searchBox ?? (
-          <Pressable {...search} accessibilityRole="link" accessibilityLabel="Search titles" hitSlop={4} style={styles.circle}>
+          <Pressable {...search} accessibilityRole="link" accessibilityLabel={t('Search titles')} hitSlop={4} style={styles.circle}>
             <Search size={16} color={color.textSecondary} />
           </Pressable>
         )}
         <Pressable
           {...profile}
           accessibilityRole="link"
-          accessibilityLabel="Your profile"
+          accessibilityLabel={t('Your profile')}
           accessibilityState={{ selected: you }}
           hitSlop={4}
           style={[styles.circle, you && { borderColor: color.accent, backgroundColor: 'transparent' }]}>

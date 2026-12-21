@@ -24,6 +24,7 @@ import { useTypeFilter } from '~/lib/typeFilter';
 import type { CardItem, CardStateOf } from '~/lib/cards';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { color, font, radius, type } from '~/theme';
+import { t, tn, textRecord } from '~/lib/i18n';
 
 export interface FacetPill { kind: 'tag' | 'person' | 'company'; key: string; label: string }
 type Membership = 'only' | 'exclude' | undefined;
@@ -146,7 +147,7 @@ export function FiltersButton({ active, onPress }: { active: number; onPress: ()
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={active ? `Filters (${active} active)` : 'Filters'}
+      accessibilityLabel={active ? t('Filters ({active} active)', { active }) : t('Filters')}
       hitSlop={2}
       style={({ pressed }) => [styles.circle, active > 0 && { borderColor: color.accent }, pressed && { opacity: 0.7 }]}>
       <SlidersHorizontal size={16} color={active ? color.accent : color.textSecondary} />
@@ -157,7 +158,7 @@ export function FiltersButton({ active, onPress }: { active: number; onPress: ()
 
 // ── The sheet ────────────────────────────────────────────────────────────────
 
-const KIND_WORD: Record<string, string> = { tag: 'Tag', person: 'Person', company: 'Studio' };
+const KIND_WORD = textRecord<string>(() => ({ tag: t('Tag'), person: t('Person'), company: t('Studio') }));
 
 /** Type a few letters, pick a tag, a person or a studio. */
 function FacetPicker({ picked, tint, onAdd, onRemove }: { picked: FacetPill[]; tint: string; onAdd: (p: FacetPill) => void; onRemove: (i: number) => void }) {
@@ -195,7 +196,7 @@ function FacetPicker({ picked, tint, onAdd, onRemove }: { picked: FacetPill[]; t
       <TextInput
         value={text}
         onChangeText={setText}
-        placeholder="tag, person, studio…"
+        placeholder={t('tag, person, studio…')}
         placeholderTextColor={color.textSecondary}
         autoCapitalize="none"
         autoCorrect={false}
@@ -214,7 +215,7 @@ function FacetPicker({ picked, tint, onAdd, onRemove }: { picked: FacetPill[]; t
       {picked.length ? (
         <View style={styles.pills}>
           {picked.map((p, i) => (
-            <Pressable key={pillId(p)} onPress={() => onRemove(i)} accessibilityRole="button" accessibilityLabel={`Remove ${p.label}`} style={[styles.pill, { backgroundColor: `${tint}24` }]}>
+            <Pressable key={pillId(p)} onPress={() => onRemove(i)} accessibilityRole="button" accessibilityLabel={t('Remove {label}', { label: p.label })} style={[styles.pill, { backgroundColor: t('{tint}24', { tint }) }]}>
               <Text style={[type.label, { color: tint }]}>{p.label}</Text>
               <X size={12} color={tint} />
             </Pressable>
@@ -226,7 +227,7 @@ function FacetPicker({ picked, tint, onAdd, onRemove }: { picked: FacetPill[]; t
 }
 
 function Tri({ label, value, onChange }: { label: string; value: Membership; onChange: (v: Membership) => void }) {
-  const opts: [string, Membership][] = [['Any', undefined], ['Only', 'only'], ['Hide', 'exclude']];
+  const opts: [string, Membership][] = [[t('Any'), undefined], [t('Only'), 'only'], [t('Hide'), 'exclude']];
   return (
     <View style={styles.triRow}>
       <Text style={[type.bodySm, { color: color.textPrimary }]}>{label}</Text>
@@ -291,7 +292,7 @@ function PlatformGroupRow({ label, options, selected, onToggle, emptyHint }: {
           ) : null}
           {expanded && options.length > PLATFORM_PREVIEW ? (
             <Pressable onPress={() => setExpanded(false)} accessibilityRole="button" style={[styles.platformChip, styles.platformMore]}>
-              <Text style={[type.label, { color: color.textSecondary }]}>Show less</Text>
+              <Text style={[type.label, { color: color.textSecondary }]}>{t('Show less')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -329,33 +330,33 @@ function AvailableOn({ items, selected, onChange, onEdit }: {
   const showStreaming = types.includes('movie') || types.includes('show');
   const showGames = types.includes('game');
   const hint = (group: PlatformGroup, none: string) =>
-    owned?.length && !owned.some((k) => groupOfKey(k) === group) ? 'You have not picked any of these in your platforms, in Settings.' : none;
+    owned?.length && !owned.some((k) => groupOfKey(k) === group) ? t('You have not picked any of these in your platforms, in Settings.') : none;
 
   return (
-    <Section label={`Available on · ${auth.region}`}>
-      {!index ? <Text style={type.bodySm}>Loading where things can be watched and played…</Text>
-        : !showStreaming && !showGames ? <Text style={type.bodySm}>Nothing to filter: no media types are switched on.</Text> : (
+    <Section label={t('Available on · {region}', { region: auth.region })}>
+      {!index ? <Text style={type.bodySm}>{t('Loading where things can be watched and played…')}</Text>
+        : !showStreaming && !showGames ? <Text style={type.bodySm}>{t('Nothing to filter: no media types are switched on.')}</Text> : (
           <View style={{ gap: 12 }}>
             {showStreaming ? (
               <PlatformGroupRow
-                label="Movies & shows" options={narrowed.filter((o) => o.group === 'streaming')} selected={selected} onToggle={toggle}
-                emptyHint={hint('streaming', 'Nothing loaded here says where it streams. Upcoming releases usually don’t yet.')}
+                label={t('Movies & shows')} options={narrowed.filter((o) => o.group === 'streaming')} selected={selected} onToggle={toggle}
+                emptyHint={hint('streaming', t('Nothing loaded here says where it streams. Upcoming releases usually don’t yet.'))}
               />
             ) : null}
             {showGames ? (
               <PlatformGroupRow
-                label="Games" options={narrowed.filter((o) => o.group === 'games')} selected={selected} onToggle={toggle}
-                emptyHint={hint('games', 'Nothing loaded here says which platforms it runs on.')}
+                label={t('Games')} options={narrowed.filter((o) => o.group === 'games')} selected={selected} onToggle={toggle}
+                emptyHint={hint('games', t('Nothing loaded here says which platforms it runs on.'))}
               />
             ) : null}
             {narrowed.length < all.length ? (
               <Text style={[type.caption, { color: color.textMuted }]}>
-                Showing the platforms you own.{onEdit ? ' ' : ''}
-                {onEdit ? <Text onPress={onEdit} accessibilityRole="link" style={{ color: color.accent, textDecorationLine: 'underline' }}>Edit</Text> : null}
+                {t('Showing the platforms you own.')}{onEdit ? ' ' : ''}
+                {onEdit ? <Text onPress={onEdit} accessibilityRole="link" style={{ color: color.accent, textDecorationLine: 'underline' }}>{t('Edit')}</Text> : null}
               </Text>
             ) : null}
             {selected.length > 0 ? (
-              <Text style={[type.caption, { color: color.textMuted }]}>Titles we hold no availability for are hidden while this is on.</Text>
+              <Text style={[type.caption, { color: color.textMuted }]}>{t('Titles we hold no availability for are hidden while this is on.')}</Text>
             ) : null}
           </View>
         )}
@@ -380,51 +381,51 @@ export function FilterSheet({ open, onClose, filters, onChange, resultCount, nou
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
   const year = (v: string) => v.replace(/[^0-9]/g, '').slice(0, 4);
   return (
-    <Sheet open={open} onClose={onClose} title="Filters">
+    <Sheet open={open} onClose={onClose} title={t('Filters')}>
       <View style={styles.head}>
-        <Text style={type.serifMd}>Filters</Text>
+        <Text style={type.serifMd}>{t('Filters')}</Text>
         {active ? <View style={styles.headCount}><Text style={[type.meta, { color: color.textOnAccent }]}>{active}</Text></View> : null}
         <View style={{ flex: 1 }} />
         {active ? (
           <Pressable onPress={() => onChange(noFilters())} accessibilityRole="button" style={styles.reset}>
-            <Text style={[type.label, { color: color.accent }]}>Reset all</Text>
+            <Text style={[type.label, { color: color.accent }]}>{t('Reset all')}</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.close}>
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Close')} style={styles.close}>
           <X size={18} color={color.textSecondary} />
         </Pressable>
       </View>
       <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Section label="Must include">
+        <Section label={t('Must include')}>
           <FacetPicker picked={filters.include} tint={color.accent} onAdd={(p) => set({ include: [...filters.include, p] })} onRemove={(i) => set({ include: filters.include.filter((_, j) => j !== i) })} />
         </Section>
-        <Section label="Must exclude">
+        <Section label={t('Must exclude')}>
           <FacetPicker picked={filters.exclude} tint={color.danger} onAdd={(p) => set({ exclude: [...filters.exclude, p] })} onRemove={(i) => set({ exclude: filters.exclude.filter((_, j) => j !== i) })} />
         </Section>
         {signedIn ? (
-          <Section label="Your lists">
-            <Tri label="In library" value={filters.membership.library} onChange={(v) => set({ membership: { ...filters.membership, library: v } })} />
-            <Tri label="On wishlist" value={filters.membership.wishlist} onChange={(v) => set({ membership: { ...filters.membership, wishlist: v } })} />
-            <Tri label="Rated" value={filters.membership.rated} onChange={(v) => set({ membership: { ...filters.membership, rated: v } })} />
+          <Section label={t('Your lists')}>
+            <Tri label={t('In library')} value={filters.membership.library} onChange={(v) => set({ membership: { ...filters.membership, library: v } })} />
+            <Tri label={t('On wishlist')} value={filters.membership.wishlist} onChange={(v) => set({ membership: { ...filters.membership, wishlist: v } })} />
+            <Tri label={t('Rated')} value={filters.membership.rated} onChange={(v) => set({ membership: { ...filters.membership, rated: v } })} />
           </Section>
         ) : null}
         {open ? <AvailableOn items={items} selected={filters.platforms} onChange={(platforms) => set({ platforms })} onEdit={onEditPlatforms} /> : null}
-        <Section label="Release year">
+        <Section label={t('Release year')}>
           <View style={styles.years}>
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={type.caption}>From</Text>
-              <TextInput value={filters.yearFrom} onChangeText={(v) => set({ yearFrom: year(v) })} placeholder="any" placeholderTextColor={color.textSecondary} keyboardType="number-pad" accessibilityLabel="From year" style={styles.input} />
+              <Text style={type.caption}>{t('From')}</Text>
+              <TextInput value={filters.yearFrom} onChangeText={(v) => set({ yearFrom: year(v) })} placeholder="any" placeholderTextColor={color.textSecondary} keyboardType="number-pad" accessibilityLabel={t('From year')} style={styles.input} />
             </View>
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={type.caption}>To</Text>
-              <TextInput value={filters.yearTo} onChangeText={(v) => set({ yearTo: year(v) })} placeholder="any" placeholderTextColor={color.textSecondary} keyboardType="number-pad" accessibilityLabel="To year" style={styles.input} />
+              <Text style={type.caption}>{t('To')}</Text>
+              <TextInput value={filters.yearTo} onChangeText={(v) => set({ yearTo: year(v) })} placeholder="any" placeholderTextColor={color.textSecondary} keyboardType="number-pad" accessibilityLabel={t('To year')} style={styles.input} />
             </View>
           </View>
         </Section>
       </ScrollView>
       <View style={styles.foot}>
         <Button
-          label={`Show ${resultCount.toLocaleString('en')} ${resultCount === 1 ? noun.replace(/s$/, '') : noun}`}
+          label={tn('Show {n} result', 'Show {n} results', resultCount)}
           variant="primary" size="lg" pill onPress={onClose}
         />
       </View>

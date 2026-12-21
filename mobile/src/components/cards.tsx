@@ -25,6 +25,8 @@ import { useScores } from '~/lib/ScoreProvider';
 import { count as countUsage, recKey } from '~/lib/usageCounts';
 import type { ScoreFacet } from '~/lib/fandexScore';
 import { breakpoint, color, font, radius, type } from '~/theme';
+import { t } from '~/lib/i18n';
+import { monthShortLabel } from '~/lib/dates';
 
 const fmt = (r: number) => (r % 1 === 0 ? r.toFixed(0) : r.toFixed(1));
 export { ratingColor, StarPicker };
@@ -74,13 +76,13 @@ export function ActionBar({ item, state, actions, compact }: { item: CardItem; s
         onPress={() => (actions.signedIn ? picker.open() : actions.rate(item, null))}
         disabled={busy}
         accessibilityRole="button"
-        accessibilityLabel={!actions.signedIn ? 'Sign in to rate this' : rated ? `Your rating ${fmt(state.rating as number)} out of 10, change rating` : 'Rate this'}
+        accessibilityLabel={!actions.signedIn ? t('Sign in to rate this') : rated ? t('Your rating {rating} out of 10, change rating', { rating: fmt(state.rating as number) }) : t('Rate this')}
         hitSlop={{ top: 6, bottom: 6 }}
         style={({ pressed }) => [styles.barBtn, compact ? { width: 56 } : { flex: 1 }, rated ? styles.barBtnOn : styles.barBtnIdle, (pressed || busy) && { opacity: 0.6 }]}>
         {busy ? <ActivityIndicator size="small" color={color.textSecondary} /> : (
           <>
             <Star size={14} color={rated ? color.accent : color.textPrimary} fill={rated ? color.accent : 'none'} />
-            {rated || !compact ? <Text style={[type.label, { color: rated ? color.accent : color.textPrimary }]}>{rated ? fmt(state.rating as number) : 'Rate'}</Text> : null}
+            {rated || !compact ? <Text style={[type.label, { color: rated ? color.accent : color.textPrimary }]}>{rated ? fmt(state.rating as number) : t('Rate')}</Text> : null}
           </>
         )}
       </Pressable>
@@ -94,7 +96,7 @@ export function ActionBar({ item, state, actions, compact }: { item: CardItem; s
         disabled={busy}
         accessibilityRole="button"
         {...toggled(onList)}
-        accessibilityLabel={!actions.signedIn ? 'Sign in to add this to your wishlist' : onList ? 'On your wishlist, remove' : 'Add to wishlist'}
+        accessibilityLabel={!actions.signedIn ? t('Sign in to add this to your wishlist') : onList ? t('On your wishlist, remove') : t('Add to wishlist')}
         hitSlop={{ top: 6, bottom: 6, left: 3, right: 6 }}
         // No dimming while it saves: the pop is the answer to the tap.
         style={[styles.barBtn, { width: 32 }, onList ? styles.barBtnOn : styles.barBtnIdle]}>
@@ -216,7 +218,7 @@ function SeeAll({ href }: { href: string }) {
   return (
     // A quiet pill, no arrow (Nils, Miro board, 2026-11-05).
     <Pressable {...link.anchor} onPress={link.onPress} accessibilityRole="link" hitSlop={10} style={({ pressed }) => [styles.seeAll, pressed && { opacity: 0.6 }]}>
-      <Text style={[type.caption, { color: color.textSecondary }]}>See all</Text>
+      <Text style={[type.caption, { color: color.textSecondary }]}>{t('See all')}</Text>
     </Pressable>
   );
 }
@@ -382,12 +384,12 @@ export function PosterGrid({ items, sections, header, footer, empty, onEndReache
           const at = sections!.findIndex((x) => x.key === (inView ?? sections![0].key));
           // Further from the month in view, smaller and fainter, as the site's did.
           const d = Math.min(Math.abs(i - at) / 4, 1);
-          const t = d * d * (3 - 2 * d);
+          const ease = d * d * (3 - 2 * d);
           return (
-            <Pressable key={s.key} onPress={() => jump(s.key)} accessibilityRole="button" accessibilityLabel={`Jump to ${s.label}`}
+            <Pressable key={s.key} onPress={() => jump(s.key)} accessibilityRole="button" accessibilityLabel={t('Jump to {section}', { section: s.label })}
               style={(state) => [styles.sectionNavItem, (state as { hovered?: boolean }).hovered && { backgroundColor: color.neutral800 }]}>
-              <Text style={[type.caption, { textAlign: 'right', color: color.textPrimary, opacity: active || s.current ? 1 : 1 - t * 0.65, transform: [{ scale: 1 - t * 0.22 }], fontFamily: s.current ? font.sansBold : undefined }]} numberOfLines={1}>
-                {shortSection(s.label)}
+              <Text style={[type.caption, { textAlign: 'right', color: color.textPrimary, opacity: active || s.current ? 1 : 1 - ease * 0.65, transform: [{ scale: 1 - ease * 0.22 }], fontFamily: s.current ? font.sansBold : undefined }]} numberOfLines={1}>
+                {/^\d{4}-\d{2}$/.test(s.key) ? monthShortLabel(s.key) : shortSection(s.label)}
               </Text>
             </Pressable>
           );

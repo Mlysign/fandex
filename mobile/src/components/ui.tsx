@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Img } from '~/components/Img';
 import { color, radius, space, type, TYPE_LABEL } from '~/theme';
 import { BarScrollProvider } from '~/lib/barScroll';
+import { t } from '~/lib/i18n';
 
 type Variant = keyof typeof type;
 
@@ -65,7 +66,7 @@ export function Poster({ uri, width, kind }: { uri: string | null; width: number
     // of leaving a hole.
     return (
       <View style={[styles.poster, styles.posterEmpty, { width, height }]}>
-        <T variant="meta" style={{ color: color.textMuted }}>{TYPE_LABEL[kind ?? ''] ?? 'No art'}</T>
+        <T variant="meta" style={{ color: color.textMuted }}>{TYPE_LABEL[kind ?? ''] ?? t('No art')}</T>
       </View>
     );
   }
@@ -158,7 +159,7 @@ export function FandexBadge({ score, center, large }: { score: number; center: n
   const tone = score >= c + 10 ? color.scoreHigh : score <= c - 10 ? color.scoreLow : color.scoreBaseline;
   return (
     <Text
-      accessibilityLabel={`Fandex Score ${Math.round(score)}`}
+      accessibilityLabel={t('Fandex Score {score}', { score: Math.round(score) })}
       style={{ fontFamily: 'DMSerifDisplay_400Regular', fontSize: large ? 34 : 19, lineHeight: large ? 36 : 21, color: tone, fontVariant: ['tabular-nums'], minWidth: large ? 44 : undefined }}>
       {Math.round(score)}
     </Text>

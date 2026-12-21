@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Platform, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { FEEL, haptics, ratingTier } from '~/lib/feel';
 import { color, type } from '~/theme';
+import { t as tr } from '~/lib/i18n';
 
 const NATIVE = Platform.OS !== 'web';
 const ROW_HEIGHT = 52;
@@ -174,10 +175,10 @@ export function StarPicker({ rating, onPick, onSettled }: {
   } as object) : null;
 
   const removing = active > 0 && active === current && rating != null;
-  const hint = picked !== undefined ? (picked == null ? 'Rating removed' : '')
-    : removing ? 'Let go to remove'
+  const hint = picked !== undefined ? (picked == null ? tr('Rating removed') : '')
+    : removing ? tr('Let go to remove')
     : active ? ''
-    : rating != null ? 'Your rating' : 'Tap or slide';
+    : rating != null ? tr('Your rating') : tr('Tap or slide');
 
   return (
     <View style={styles.wrap}>
@@ -215,7 +216,7 @@ export function StarPicker({ rating, onPick, onSettled }: {
               pointerEvents="none"
               accessible
               accessibilityRole="button"
-              accessibilityLabel={n === current && rating != null ? 'Remove your rating' : `Rate ${n} out of 10`}
+              accessibilityLabel={n === current && rating != null ? tr('Remove your rating') : tr('Rate {n} out of 10', { n })}
               accessibilityActions={[{ name: 'activate' }]}
               onAccessibilityAction={() => commit(n)}
               style={styles.cell}>
@@ -279,7 +280,7 @@ export function SavingDots() {
     return () => loop.stop();
   }, [t]);
   return (
-    <View accessible accessibilityLabel="Saving" style={styles.dots}>
+    <View accessible accessibilityLabel={tr('Saving')} style={styles.dots}>
       {[0, 1, 2].map((i) => (
         <Animated.View
           key={i}

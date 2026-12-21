@@ -102,7 +102,7 @@ export const navHeight = { bottom: 53, top: 56 } as const;
 // In the app's language (lib/i18n), read at each access. TYPE_NOUN and
 // TYPE_NOUNS are the words inside a sentence ("3 movies"), which a language
 // may write capitalised (German "3 Filme"): never lowercase a label for that.
-export const TYPE_LABEL = textRecord(() => ({ game: t('Game'), movie: t('Movie'), show: t('Show'), book: t('Book'), boardgame: t('Board game') }));
-export const TYPE_PLURAL = textRecord(() => ({ game: t('Games'), movie: t('Movies'), show: t('Shows'), book: t('Books'), boardgame: t('Board games') }));
-export const TYPE_NOUN = textRecord(() => ({ game: t('game'), movie: t('movie'), show: t('show'), book: t('book'), boardgame: t('board game') }));
-export const TYPE_NOUNS = textRecord(() => ({ game: t('games'), movie: t('movies'), show: t('shows'), book: t('books'), boardgame: t('board games') }));
+export const TYPE_LABEL = textRecord<string>(() => ({ game: t('Game'), movie: t('Movie'), show: t('Show'), book: t('Book'), boardgame: t('Board game') }));
+export const TYPE_PLURAL = textRecord<string>(() => ({ game: t('Games'), movie: t('Movies'), show: t('Shows'), book: t('Books'), boardgame: t('Board games') }));
+export const TYPE_NOUN = textRecord<string>(() => ({ game: t('game'), movie: t('movie'), show: t('show'), book: t('book'), boardgame: t('board game') }));
+export const TYPE_NOUNS = textRecord<string>(() => ({ game: t('games'), movie: t('movies'), show: t('shows'), book: t('books'), boardgame: t('board games') }));

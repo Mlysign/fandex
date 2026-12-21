@@ -13,6 +13,7 @@ import {
 import { Img } from '~/components/Img';
 import type { ScoreBand } from '~/lib/fandexScore';
 import { breakpoint, color, font, radius, space, type } from '~/theme';
+import { t as tr } from '~/lib/i18n';
 
 // ── Button (ui/Button.tsx) ───────────────────────────────────────────────────
 
@@ -158,7 +159,7 @@ export const bandColor = (band: ScoreBand): string => (band === 'high' ? color.s
 export function FandexScoreBadge({ score, band }: { score: number; band: ScoreBand }) {
   const tint = bandColor(band);
   return (
-    <View accessibilityLabel={`Your Fandex Score ${Math.round(score)}`} style={{ paddingHorizontal: 7, paddingVertical: 1, borderRadius: radius.full, backgroundColor: `${tint}22` }}>
+    <View accessibilityLabel={tr('Your Fandex Score {score}', { score: Math.round(score) })} style={{ paddingHorizontal: 7, paddingVertical: 1, borderRadius: radius.full, backgroundColor: `${tint}22` }}>
       <Text style={{ fontFamily: font.serif, fontSize: 16, lineHeight: 19, color: tint, fontVariant: ['tabular-nums'] }}>{Math.round(score)}</Text>
     </View>
   );
@@ -169,7 +170,7 @@ export function CommunityScore({ score, size = 'sm' }: { score: number; size?: '
   const px = size === 'md' ? 21 : 19;
   const value = (score / 10).toFixed(1);
   return (
-    <Text accessibilityLabel={`Crowd rating ${value} out of 10`} style={{ fontFamily: font.serif, fontSize: px, lineHeight: px + 2, color: color.textPrimary, fontVariant: ['tabular-nums'] }}>
+    <Text accessibilityLabel={tr('Crowd rating {value} out of 10', { value })} style={{ fontFamily: font.serif, fontSize: px, lineHeight: px + 2, color: color.textPrimary, fontVariant: ['tabular-nums'] }}>
       {value}
       <Text style={[type.micro, { textTransform: 'none' }]}>/10</Text>
     </Text>
@@ -178,7 +179,7 @@ export function CommunityScore({ score, size = 'sm' }: { score: number; size?: '
 
 // ── SearchBar (SearchBar.tsx) ────────────────────────────────────────────────
 
-export function SearchBar({ value, onChange, placeholder = 'Search…' }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+export function SearchBar({ value, onChange, placeholder = tr('Search…') }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={[styles.search, focused && { borderColor: 'rgba(200,162,75,0.45)' }]}>
@@ -197,7 +198,7 @@ export function SearchBar({ value, onChange, placeholder = 'Search…' }: { valu
         style={styles.searchInput}
       />
       {value ? (
-        <Pressable onPress={() => onChange('')} accessibilityRole="button" accessibilityLabel="Clear search" style={styles.searchClear}>
+        <Pressable onPress={() => onChange('')} accessibilityRole="button" accessibilityLabel={tr('Clear search')} style={styles.searchClear}>
           <X size={16} color={color.textSecondary} />
         </Pressable>
       ) : null}
@@ -233,7 +234,7 @@ export function Popover({ anchor, width, onClose, children, align = 'left', esti
   const top = below + estimatedHeight > win.height ? Math.max(8, anchor.y - estimatedHeight - 6) : below;
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={tr('Close')} />
       <PopIn style={[styles.popover, { top, left, width }]} fromAbove={top < anchor.y}>{children}</PopIn>
     </Modal>
   );
@@ -277,7 +278,7 @@ export function SortMenu<K extends string>({ value, options, onChange }: { value
         ref={a.ref}
         onPress={a.open}
         accessibilityRole="button"
-        accessibilityLabel={`Sort results: ${current}`}
+        accessibilityLabel={tr('Sort results: {current}', { current })}
         accessibilityState={{ expanded: a.isOpen }}
         hitSlop={{ top: 14, bottom: 14 }}
         style={styles.sortTrigger}>
@@ -348,7 +349,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     <Modal transparent visible={open || closing} animationType="none" onRequestClose={onClose}>
       <View style={[styles.sheetRoot, wide && { justifyContent: 'center' }]}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: t }]}>
-          <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} onPress={onClose} accessibilityLabel="Close" />
+          <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} onPress={onClose} accessibilityLabel={tr('Close')} />
         </Animated.View>
         <Animated.View
           accessibilityViewIsModal accessibilityLabel={title}

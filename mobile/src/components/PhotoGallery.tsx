@@ -9,6 +9,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWind
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Img } from '~/components/Img';
 import { color, radius, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 export interface Photo { full: string; thumb: string; width: number; height: number }
 
@@ -57,10 +58,10 @@ export function PhotoGallery({ photos, name, start, onClose }: { photos: Photo[]
   const stage = height - 150 - insets.top - insets.bottom;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]} accessibilityViewIsModal accessibilityLabel={`Photos of ${name}`}>
+      <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]} accessibilityViewIsModal accessibilityLabel={t('Photos of {name}', { name })}>
         <View style={styles.top}>
           <Text style={[type.label, { color: color.textSecondary }]}>{name} · {at + 1} of {photos.length}</Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={styles.round}>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={8} style={styles.round}>
             <X size={18} color={color.textPrimary} />
           </Pressable>
         </View>
@@ -73,24 +74,24 @@ export function PhotoGallery({ photos, name, start, onClose }: { photos: Photo[]
             const w = h * (p.width / p.height);
             return (
               <View key={p.full} style={{ width, height: stage, alignItems: 'center', justifyContent: 'center' }}>
-                {Math.abs(i - at) <= 2 ? <Img uri={p.full} width={Math.round(w)} alt={`${name}, photo ${i + 1}`} style={{ width: w, height: h, borderRadius: radius.md }} /> : null}
+                {Math.abs(i - at) <= 2 ? <Img uri={p.full} width={Math.round(w)} alt={t('{name}, photo {n}', { name, n: i + 1 })} style={{ width: w, height: h, borderRadius: radius.md }} /> : null}
               </View>
             );
           })}
         </ScrollView>
         {wide && at > 0 ? (
-          <Pressable onPress={() => go(at - 1)} accessibilityRole="button" accessibilityLabel="Previous photo" style={[styles.round, styles.arrow, { left: 16, top: insets.top + stage / 2 + 30 }]}>
+          <Pressable onPress={() => go(at - 1)} accessibilityRole="button" accessibilityLabel={t('Previous photo')} style={[styles.round, styles.arrow, { left: 16, top: insets.top + stage / 2 + 30 }]}>
             <ChevronLeft size={20} color={color.textPrimary} />
           </Pressable>
         ) : null}
         {wide && at < photos.length - 1 ? (
-          <Pressable onPress={() => go(at + 1)} accessibilityRole="button" accessibilityLabel="Next photo" style={[styles.round, styles.arrow, { right: 16, top: insets.top + stage / 2 + 30 }]}>
+          <Pressable onPress={() => go(at + 1)} accessibilityRole="button" accessibilityLabel={t('Next photo')} style={[styles.round, styles.arrow, { right: 16, top: insets.top + stage / 2 + 30 }]}>
             <ChevronRight size={20} color={color.textPrimary} />
           </Pressable>
         ) : null}
         <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
           {photos.map((p, i) => (
-            <Pressable key={p.thumb} onPress={() => go(i)} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1}`}
+            <Pressable key={p.thumb} onPress={() => go(i)} accessibilityRole="button" accessibilityLabel={t('Photo {n}', { n: i + 1 })}
               style={[styles.thumb, i === at && { borderColor: color.accent, opacity: 1 }]}>
               <Img uri={p.thumb} width={56} alt="" style={{ width: 56, height: 72 }} />
             </Pressable>

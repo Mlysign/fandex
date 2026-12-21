@@ -79,4 +79,4 @@ export function useT(): LanguageValue {
   return { language, titleLangs: titleLanguagesForApp(language.code), setLanguage: () => {}, t, tn, num };
 }
 
-export { APP_LANGUAGES, t, tn, num } from '~/lib/i18n/core';
+export { APP_LANGUAGES, t, tn, num, textRecord } from '~/lib/i18n/core';

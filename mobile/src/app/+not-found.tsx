@@ -6,15 +6,16 @@
 
 import { useRouter } from 'expo-router';
 import { Screen, StateBlock } from '~/components/ui';
+import { t } from '~/lib/i18n';
 
 export default function NotFound() {
   const router = useRouter();
   return (
     <Screen headed>
       <StateBlock
-        title="Nothing here"
-        detail="Fandex has no page at this address."
-        action={{ label: 'Go to Home', onPress: () => router.replace('/') }}
+        title={t('Nothing here')}
+        detail={t('Fandex has no page at this address.')}
+        action={{ label: t('Go to Home'), onPress: () => router.replace('/') }}
       />
     </Screen>
   );

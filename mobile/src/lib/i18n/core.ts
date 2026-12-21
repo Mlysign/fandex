@@ -15,7 +15,7 @@
 export type Dictionary = Readonly<Record<string, string | PluralForms>>;
 /** A plural's forms, as `Intl.PluralRules` names them. `other` is always there. */
 export type PluralForms = Readonly<Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }>;
-export type Vars = Readonly<Record<string, string | number>>;
+export type Vars = Readonly<Record<string, string | number | null | undefined>>;
 
 export interface AppLanguage {
   /** The setting's value ("de", "zh-Hans"). */
@@ -113,9 +113,10 @@ export const currentLocale = (): string => current.locale;
 function fill(text: string, vars?: Vars): string {
   if (!vars) return text;
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
+    if (!(name in vars)) return whole;
     const v = vars[name];
-    if (v === undefined) return whole;
-    return typeof v === 'number' ? num(v) : v;
+    // A count is written the language's way ("1.234"); a year never is.
+    return v == null ? '' : typeof v === 'number' && !/year/i.test(name) ? num(v) : String(v);
   });
 }
 
@@ -160,12 +161,13 @@ export function tn(one: string, other: string, n: number, vars?: Vars): string {
  * `TYPE_LABEL[kind]` stays a plain lookup at every call site. `make` writes each
  * text as a `t('…')` call, so the test finds them.
  */
-export function textRecord(make: () => Record<string, string>): Record<string, string> {
-  return new Proxy({} as Record<string, string>, {
-    get: (_, key) => (typeof key === 'string' ? make()[key] : undefined),
-    has: (_, key) => typeof key === 'string' && key in make(),
-    ownKeys: () => Object.keys(make()),
+export function textRecord<K extends string | number>(make: () => Record<K, string>): Record<K, string> {
+  const read = () => make() as Record<string, string>;
+  return new Proxy({} as Record<K, string>, {
+    get: (_, key) => (typeof key === 'string' ? read()[key] : undefined),
+    has: (_, key) => typeof key === 'string' && key in read(),
+    ownKeys: () => Object.keys(read()),
     getOwnPropertyDescriptor: (_, key) =>
-      typeof key === 'string' && key in make() ? { enumerable: true, configurable: true, value: make()[key] } : undefined,
+      typeof key === 'string' && key in read() ? { enumerable: true, configurable: true, value: read()[key] } : undefined,
   });
 }

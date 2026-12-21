@@ -2,10 +2,12 @@
 // Every text the app shows through `t` or `tn` has a translation in every full
 // language, with the same placeholders, and no language keeps a text the app
 // no longer shows. The texts are found by reading the calls in the source, so a
-// call must spell its English text out as a literal.
+// call must spell its English text out as a literal. Where a file has a `t`
+// of its own, it imports them as `tr` and `trn`.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { APP_LANGUAGES, applyLanguage, pickLanguage, t, titleLanguagesForApp, tn, type Dictionary } from '~/lib/i18n/core';
 import de from '~/lib/i18n/de';
@@ -30,8 +32,8 @@ function scan(): Found {
   const singles = new Map<string, string>();
   const plurals = new Map<string, { one: string; where: string }>();
   const bad: string[] = [];
-  const callT = new RegExp(String.raw`(?<![\w.$])t\(\s*(${STR})?`, 'g');
-  const callTn = new RegExp(String.raw`(?<![\w.$])tn\(\s*(${STR})?\s*,?\s*(${STR})?`, 'g');
+  const callT = new RegExp(String.raw`(?<![\w.$])tr?\(\s*(${STR})?`, 'g');
+  const callTn = new RegExp(String.raw`(?<![\w.$])tr?n\(\s*(${STR})?\s*,?\s*(${STR})?`, 'g');
   for (const file of files(SRC)) {
     const text = readFileSync(file, 'utf8');
     const rel = path.relative(SRC, file);
@@ -80,6 +82,29 @@ describe('the app texts', () => {
       expect(unused).toEqual([]);
     });
   }
+});
+
+describe('a text read at module load', () => {
+  // A constant built when its module loads keeps the language of that moment:
+  // a change in Settings would never reach it. Such a record is a `textRecord`,
+  // or the text is read inside the function that shows it.
+  it('does not exist', () => {
+    const early: string[] = [];
+    for (const file of files(SRC)) {
+      const text = readFileSync(file, 'utf8');
+      if (!/(?<![\w.$])tr?n?\(/.test(text)) continue;
+      const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const visit = (node: ts.Node, inFn: boolean): void => {
+        const fn = inFn || ts.isFunctionLike(node);
+        if (!fn && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && /^(t|tr|tn|trn)$/.test(node.expression.text)) {
+          early.push(`${path.relative(SRC, file)}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
+        }
+        ts.forEachChild(node, (c) => visit(c, fn));
+      };
+      visit(sf, false);
+    }
+    expect(early).toEqual([]);
+  });
 });
 
 describe('t and tn', () => {

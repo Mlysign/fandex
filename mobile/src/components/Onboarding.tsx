@@ -41,6 +41,7 @@ import { useTypeFilter } from '~/lib/typeFilter';
 import { TYPE_ICONS } from '~/lib/typeIcons';
 import { count as countUsage } from '~/lib/usageCounts';
 import { breakpoint, color, radius, space, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 /** How many ratings the score is set up with. */
 const GOAL = 5;
@@ -111,7 +112,7 @@ function TypesStep({ replay, onDone, onClose }: { replay: boolean; onDone: (type
   };
 
   const go = () => {
-    if (!picked.length) { setError('Pick at least one. Fandex has nothing to show otherwise.'); return; }
+    if (!picked.length) { setError(t('Pick at least one. Fandex has nothing to show otherwise.')); return; }
     // Every type on is the account's default already: nothing to save, and
     // nothing stored that would leave out a type Fandex adds later.
     // A replay leaves the account's real default types alone.
@@ -123,15 +124,15 @@ function TypesStep({ replay, onDone, onClose }: { replay: boolean; onDone: (type
         filter.reset();
         onDone(picked);
       })
-      .catch(() => setError('Could not save that. Check the connection and try again.'))
+      .catch(() => setError(t('Could not save that. Check the connection and try again.')))
       .finally(() => setSaving(false));
   };
 
   return (
-    <Frame label="What do you follow?" onClose={onClose}>
-      <Text accessibilityRole="header" style={type.serifLg}>What do you follow?</Text>
+    <Frame label={t('What do you follow?')} onClose={onClose}>
+      <Text accessibilityRole="header" style={type.serifLg}>{t('What do you follow?')}</Text>
       <Text style={[type.bodySm, { marginTop: space.sm }]}>
-        Fandex shows you these. You can change it any time in Settings.
+        {t('Fandex shows you these. You can change it any time in Settings.')}
       </Text>
       <View style={styles.typeList}>
         {offered.map((t) => {
@@ -152,7 +153,7 @@ function TypesStep({ replay, onDone, onClose }: { replay: boolean; onDone: (type
         })}
       </View>
       {error ? <Text style={[type.caption, { color: color.danger, marginTop: space.md }]}>{error}</Text> : null}
-      <Button label="Continue" variant="primary" size="lg" pill loading={saving} onPress={go} style={{ marginTop: space.xl }} />
+      <Button label={t('Continue')} variant="primary" size="lg" pill loading={saving} onPress={go} style={{ marginTop: space.xl }} />
     </Frame>
   );
 }
@@ -250,15 +251,15 @@ function RateStep({ replay, types, onDone }: { replay: boolean; types: MediaType
   const picked = picking ? stateOf(picking.id).rating : null;
 
   return (
-    <Frame tall label="Rate five titles you know" onClose={finish}>
+    <Frame tall label={t('Rate five titles you know')} onClose={finish}>
       <View style={styles.rateHead}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text accessibilityRole="header" style={type.serifLg}>Rate five titles you know</Text>
+          <Text accessibilityRole="header" style={type.serifLg}>{t('Rate five titles you know')}</Text>
           <Text style={[type.bodySm, { marginTop: space.sm }]}>
-            Your Fandex Score learns your taste from your ratings. Tap something you have seen, played or read, then pick the stars.
+            {t('Your Fandex Score learns your taste from your ratings. Tap something you have seen, played or read, then pick the stars.')}
           </Text>
         </View>
-        <Button label={done ? 'Done' : 'Skip'} variant={done ? 'primary' : 'ghost'} size="md" pill onPress={finish} />
+        <Button label={done ? t('Done') : t('Skip')} variant={done ? 'primary' : 'ghost'} size="md" pill onPress={finish} />
       </View>
       <Progress count={count} />
 
@@ -284,11 +285,11 @@ function RateStep({ replay, types, onDone }: { replay: boolean; types: MediaType
             ListEmptyComponent={loading || catalog.filling ? (
               <View style={styles.emptyBox}>
                 <ActivityIndicator color={color.accent} />
-                <Text style={type.caption}>{catalog.filling ? 'Fandex is still fetching titles…' : 'Finding popular titles…'}</Text>
+                <Text style={type.caption}>{catalog.filling ? t('Fandex is still fetching titles…') : t('Finding popular titles…')}</Text>
               </View>
             ) : (
               <View style={styles.emptyBox}>
-                <Text style={type.bodySm}>No titles to rate yet. Skip this, and rate things as you find them.</Text>
+                <Text style={type.bodySm}>{t('No titles to rate yet. Skip this, and rate things as you find them.')}</Text>
               </View>
             )}
             ListFooterComponent={loading && items.length ? <ActivityIndicator color={color.accent} style={{ marginTop: space.md }} /> : null}
@@ -300,8 +301,8 @@ function RateStep({ replay, types, onDone }: { replay: boolean; types: MediaType
         <View style={styles.dock}>
           <View style={styles.dockHead}>
             <Text numberOfLines={1} style={[type.label, { flex: 1 }]}>{picking.title}</Text>
-            <Pressable onPress={() => setPicking(null)} accessibilityRole="button" accessibilityLabel="Close the stars" hitSlop={10}>
-              <Text style={[type.caption, { color: color.textSecondary }]}>Cancel</Text>
+            <Pressable onPress={() => setPicking(null)} accessibilityRole="button" accessibilityLabel={t('Close the stars')} hitSlop={10}>
+              <Text style={[type.caption, { color: color.textSecondary }]}>{t('Cancel')}</Text>
             </Pressable>
           </View>
           <StarPicker
@@ -320,7 +321,7 @@ function RateStep({ replay, types, onDone }: { replay: boolean; types: MediaType
 function Progress({ count }: { count: number }) {
   const n = Math.min(count, GOAL);
   return (
-    <View style={styles.progress} accessibilityLabel={`${n} of ${GOAL} rated`}>
+    <View style={styles.progress} accessibilityLabel={t('{n} of {GOAL} rated', { n, GOAL })}>
       {Array.from({ length: GOAL }, (_, i) => <View key={i} style={[styles.dot, i < n && styles.dotOn]} />)}
       <Text style={[type.caption, { marginLeft: space.sm }]}>{n} of {GOAL}</Text>
     </View>
@@ -336,7 +337,7 @@ const PickCell = memo(function PickCell({ item, width, rating, busy, active, onP
     <Pressable
       onPress={() => onPick(item)}
       accessibilityRole="button"
-      accessibilityLabel={rated ? `${item.title}, rated ${rating}. Change rating` : `Rate ${item.title}`}
+      accessibilityLabel={rated ? t('{title}, rated {rating}. Change rating', { title: item.title, rating }) : t('Rate {title}', { title: item.title })}
       style={({ pressed }) => [{ width }, pressed && { opacity: 0.75 }]}>
       <View style={[styles.poster, { width, height }, (active || rated) && { borderColor: color.accent }]}>
         <Img uri={item.posterUrl ?? ''} width={width} style={{ width, height }} alt="" />

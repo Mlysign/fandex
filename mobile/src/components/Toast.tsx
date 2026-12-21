@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, font, navHeight, radius, type } from '~/theme';
+import { t as tr } from '~/lib/i18n';
 
 export type ToastType = 'error' | 'success' | 'info';
 /** How a toast went: it ran out, was dismissed with its cross, or its action was pressed. */
@@ -71,7 +72,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <Text style={[type.bodySm, styles.action]}>{t.action.label}</Text>
               </Pressable>
             ) : null}
-            <Pressable onPress={() => end(t.id, 'dismiss')} accessibilityRole="button" accessibilityLabel="Dismiss notification" hitSlop={12}>
+            <Pressable onPress={() => end(t.id, 'dismiss')} accessibilityRole="button" accessibilityLabel={tr('Dismiss notification')} hitSlop={12}>
               <X size={14} color={TONE[t.type].text} />
             </Pressable>
           </View>

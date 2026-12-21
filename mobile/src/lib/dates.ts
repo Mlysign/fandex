@@ -110,3 +110,9 @@ export function compactCount(n: number): string {
   if (n >= 1000) return t('{n}k', { n: num(Number((n / 1000).toFixed(n >= 10_000 ? 0 : 1))) });
   return num(n);
 }
+
+/** "Oct 26" for a YYYY-MM: the month scrubber beside a long list. */
+export function monthShortLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return t('{month} {year}', { month: monthShort(m - 1), year: String(y).slice(2) });
+}
