@@ -31,7 +31,7 @@
     "expo-system-ui": "~57.0.4",
     "expo-web-browser": "~57.0.3",
     "fflate": "0.8.4",
-    "lucide-react-native": "^1.89.0",
+    "lucide-react-native": "^1.93.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
