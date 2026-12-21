@@ -313,9 +313,9 @@ I'd like to know where it gets your taste wrong. I'll be here all day.
 
 **Rule this follows:** a launch starts at 12:01am Pacific; a weekday brings more traffic; only if the week left energy. Tagline 60 characters, description 260. Product Hunt is not a subreddit, so nothing here is marked [check rule].
 
-## TikTok profile (@fandexapp)
+## TikTok profile (username to become @fandexapp)
 
-_Written 2026-12-21. Nils made the account; these are the texts to paste. Limits: name 30, bio 80 (counted with node). The app is not public on Play yet, so the link is the website until launch, then the Play page._
+_Written 2026-12-21. Nils made the account (TikTok assigned @fandex58; rename to fandexapp pending); these are the texts to paste. Limits: name 30, bio 80 (counted with node). The app is not public on Play yet, so the link is the website until launch, then the Play page._
 
 - **Name:** `Fandex`
 - **Bio, A (73), slogan first, recommended:** `Know what's next. Films, shows, games & books: one library, one calendar.`
