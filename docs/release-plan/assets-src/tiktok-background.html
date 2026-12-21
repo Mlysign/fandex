@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>TikTok profile background 1600 x 900</title>
+<link rel="stylesheet" href="assets.css">
+<style>
+/* TikTok's profile background ("Add background"), 21 Dec. TikTok publishes no size, so this is
+   16:9 with nothing that matters in the middle, where the round picture and the name sit, or
+   near the edges, which TikTok crops. The logo's two cards, scattered, with the four media icons. */
+.bg{position:relative;width:1600px;height:900px;background:radial-gradient(ellipse at 50% 45%,#2a231c 0,#15120f 55%,#0b0908 100%);overflow:hidden}
+.c{position:absolute;border-radius:22%;}
+.v{background:var(--violet)}
+.g{background:var(--gold)}
+.i{position:absolute;color:var(--gold);fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+</style></head>
+<body>
+<div class="bg" id="bg"></div>
+<script>
+// Fixed positions, so a re-render gives the same picture.
+const cards=[
+ // x, y, size, rotation, colour, opacity
+ [90,620,110,10,'g',.35],[1430,640,120,-14,'v',.4],
+ [420,700,80,-6,'v',.25],[1120,60,70,12,'g',.25],
+ [470,90,60,-15,'g',.2],[1150,740,90,8,'g',.25],
+ [300,420,55,20,'v',.18],[1290,450,60,-20,'g',.18]];
+const icons={
+ film:'<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="m6.18 5.276 3.1 3.899"/><path d="m12.296 3.464 3.02 3.956"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+ tv:'<path d="m17 2-5 5-5-5"/><rect width="20" height="15" x="2" y="7" rx="2"/>',
+ game:'<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>',
+ book:'<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>'};
+const ic=[['film',420,260,64,-8,.55],['tv',1110,300,60,6,.55],['game',360,560,70,-4,.5],['book',1180,560,64,8,.5],
+ ['book',640,110,44,10,.3],['game',930,120,44,-8,.3],['film',700,770,46,6,.3],['tv',900,760,44,-6,.3]];
+const bg=document.getElementById('bg');
+// The logo itself, twice, as a group so the two cards stay opaque against each other.
+for(const [x,y,s,r,o] of [[150,110,150,-6,.7],[1310,140,165,8,.65]]){
+ bg.insertAdjacentHTML('beforeend',`<svg viewBox="0 0 26 26" style="overflow:visible;position:absolute;left:${x}px;top:${y}px;width:${s*1.4}px;height:${s*1.4}px;transform:rotate(${r}deg);opacity:${o}"><rect x="0" y="5" width="18" height="20" rx="4" fill="#a78bfa" transform="rotate(-9 9 15)"/><rect x="7" y="2" width="18" height="20" rx="4" fill="#C8A24B" stroke="#1a1612" stroke-width="1"/></svg>`)}
+for(const [x,y,s,r,c,o] of cards){const d=document.createElement('div');d.className='c '+c;Object.assign(d.style,{left:x+'px',top:y+'px',width:s+'px',height:s*1.1+'px',transform:`rotate(${r}deg)`,opacity:o});bg.appendChild(d)}
+for(const [n,x,y,s,r,o] of ic){bg.insertAdjacentHTML('beforeend',`<svg class="i" viewBox="0 0 24 24" style="left:${x}px;top:${y}px;width:${s}px;height:${s}px;transform:rotate(${r}deg);opacity:${o}">${icons[n]}</svg>`)}
+</script>
+</body></html>

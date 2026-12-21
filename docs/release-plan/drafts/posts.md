@@ -324,3 +324,4 @@ _Written 2026-12-21. Nils made the account (TikTok assigned @fandex58; rename to
 - **Bio, German B (78):** `Bewerte deine Serien. Finde dein nächstes Buch. Filme, Serien, Spiele, Bücher.`
 - **Link:** `https://fandex.org` (switch to the Play page on launch day)
 - **Picture:** `public/icon-512.png`, the logo on its dark square, which survives TikTok's round crop.
+- **Background:** `assets/tiktok-background-1600x900.png` (source `assets-src/tiktok-background.html`). TikTok gives no size, so it is 16:9 with the middle left empty for the picture and name.
