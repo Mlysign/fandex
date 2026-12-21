@@ -48,23 +48,23 @@ const titles = (raw: DatabaseSync) =>
   Object.fromEntries((raw.prepare('SELECT id, title FROM catalog ORDER BY id').all() as { id: string; title: string }[]).map((r) => [r.id, r.title]));
 
 describe('titles in the account’s language', () => {
-  it('rewrites the catalog once per change of country, picking what the shared rule picks', async () => {
+  it('rewrites the catalog once per change of language, picking what the shared rule picks', async () => {
     const { db, raw } = open();
     await migrate(db);
     for (const v of [YOUR_NAME, KANON, PLAIN]) add(raw, v);
 
-    expect(await pointTitlesAt(db, 'DE')).toBe(true);
+    expect(await pointTitlesAt(db, ['de', 'en'])).toBe(true);
     expect(await titleLangs(db)).toEqual(['de', 'en']);
     expect(titles(raw)).toEqual({
       inception: 'Inception', kanon: 'Der Kanon mechanischer Seelen', yn: 'Your Name. - Gestern, heute und für immer',
     });
     for (const v of [YOUR_NAME, KANON, PLAIN]) expect(titles(raw)[v.id]).toBe(localTitle(v, ['de', 'en']));
-    expect(await pointTitlesAt(db, 'DE')).toBe(false);
+    expect(await pointTitlesAt(db, ['de', 'en'])).toBe(false);
 
-    expect(await pointTitlesAt(db, 'US')).toBe(true);
+    expect(await pointTitlesAt(db, ['en'])).toBe(true);
     expect(titles(raw)).toEqual({ inception: 'Inception', kanon: 'The Canon of Mechanical Souls', yn: 'Your Name.' });
 
-    expect(await pointTitlesAt(db, 'FR')).toBe(true);
+    expect(await pointTitlesAt(db, ['fr', 'en'])).toBe(true);
     expect(titles(raw).yn).toBe('Your Name.');
   });
 
@@ -72,7 +72,7 @@ describe('titles in the account’s language', () => {
     const { db, raw } = open();
     await migrate(db);
     for (const v of [YOUR_NAME, KANON, PLAIN]) add(raw, v);
-    await pointTitlesAt(db, 'DE');
+    await pointTitlesAt(db, ['de', 'en']);
     const names = await catalogSearchNames(db);
     expect(names.get('yn')).toEqual(expect.arrayContaining(['Your Name.', 'Kimi no Na wa.', 'Your Name. - Gestern, heute und für immer']));
     expect(names.get('kanon')).toEqual(expect.arrayContaining(['Der Kanon mechanischer Seelen', 'The Canon of Mechanical Souls']));

@@ -7,7 +7,6 @@
 
 import { ipDisplayLabel } from '@/lib/facets';
 import { tmdbGenreNames } from '@/lib/tmdbGenres';
-import { titleLanguagesFor } from '@/lib/titles';
 import { TMDB_API_KEY, tmdbConfigured } from '~/lib/config';
 import type { MediaType } from '~/lib/api';
 import { releaseOrderNumbers } from '~/lib/seriesParts';
@@ -27,15 +26,16 @@ export interface ProviderCard {
 const BASE = 'https://api.themoviedb.org/3';
 
 /**
- * The language TMDB answers a country in ("de-DE"): its titles then come in
- * the account's language (2026-11-21). TMDB matches every language's title and
- * its other names whatever is asked ("Kimi no Na wa" finds Your Name.), and
- * answers one card per film.
+ * The language TMDB answers in ("de-DE"): the app's title language with the
+ * country, so its titles come as the rest of the app shows them (titles follow
+ * the app language since 2026-12-20; before, the country's). TMDB matches every
+ * language's title and its other names whatever is asked ("Kimi no Na wa"
+ * finds Your Name.), and answers one card per film.
  */
-export function tmdbLanguage(region: string | null | undefined): string {
+export function tmdbLanguage(region: string | null | undefined, titleLang = 'en'): string {
   const country = String(region ?? '').trim().toUpperCase();
-  const lang = titleLanguagesFor(country)[0];
-  return /^[A-Z]{2}$/.test(country) ? `${lang}-${country}` : 'en-US';
+  const lang = /^[a-z]{2}$/.test(titleLang) ? titleLang : 'en';
+  return /^[A-Z]{2}$/.test(country) ? `${lang}-${country}` : `${lang}-${lang === 'en' ? 'US' : lang.toUpperCase()}`;
 }
 
 /** Films and shows matching a title, most-voted first, titled in `language` (`tmdbLanguage`). Empty when no key is configured. */

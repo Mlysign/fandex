@@ -15,6 +15,7 @@ import { DATABASE_NAME, migrate } from '~/lib/db';
 // Loaded here, before the router starts, for what it reads at load: the address a Google sign-in came back on.
 import '~/lib/google';
 import { dropPlaceholder } from '~/lib/prerender';
+import { LanguageProvider, t } from '~/lib/i18n';
 import { CandidatePoolProvider } from '~/lib/CandidatePoolProvider';
 import { RecommendProvider } from '~/lib/RecommendProvider';
 import { ScoreProvider } from '~/lib/ScoreProvider';
@@ -141,6 +142,7 @@ export default function RootLayout() {
   return (
     // In a browser a second tab of the site gets this database in memory: the
     // first tab holds the stored one (mobile/patches, docs/app.md).
+    <LanguageProvider>
     <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate} options={OWN_CONNECTION}>
       <DatabaseOpened />
       <AuthProvider>
@@ -183,5 +185,6 @@ export default function RootLayout() {
       </CatalogSyncProvider>
       </AuthProvider>
     </SQLiteProvider>
+    </LanguageProvider>
   );
 }

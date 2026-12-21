@@ -5,7 +5,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Bookmark, Eye, EyeOff, Star } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import { displayTitle, titleLanguagesFor } from '@/lib/titles';
+import { displayTitle } from '@/lib/titles';
+import { useT } from '~/lib/i18n';
 import { CardRail } from '~/components/cards';
 import { SavePopGlyph, StarPicker, useSavePop } from '~/components/feel';
 import { EpisodeTracker } from '~/components/EpisodeTracker';
@@ -210,6 +211,7 @@ export default function ItemScreen() {
   const address = params.id ?? `${params.type}/${params.slug}`;
   const auth = useAuth();
   const region = auth.region;
+  const titleKey = useT().titleLangs.join(',');
   const router = useRouter();
   // The hero runs under the status bar and the page under Android's navigation
   // buttons, so the hero's buttons and the last line each have to clear one.
@@ -233,7 +235,7 @@ export default function ItemScreen() {
     try {
       const got = await api.item(address, region);
       // Titled in the account's language, everywhere on the page (src/lib/titles.ts, 2026-11-21).
-      const title = displayTitle(got.merged, titleLanguagesFor(region));
+      const title = displayTitle(got.merged, titleKey.split(','));
       if (mine === loadSeq.current) setItem(title === got.merged.title ? got : { ...got, merged: { ...got.merged, title } });
     } catch (e) {
       if (mine !== loadSeq.current) return;
@@ -250,7 +252,7 @@ export default function ItemScreen() {
             : { title: 'Could not load this title', detail: 'Something went wrong.' },
       );
     }
-  }, [address, known, region]);
+  }, [address, known, region, titleKey]);
 
   useEffect(() => {
     void load();

@@ -3,8 +3,8 @@
 //
 // The vector carries a title per language (`titles`, src/lib/titles.ts; "" is
 // the same as the title itself). `catalog.title`, which every screen already
-// reads, holds the title in the languages of the country this device is set
-// to: its own languages, then English, then the catalog's title. The catalog
+// reads, holds the title in the app's language (Settings, since 2026-12-20;
+// before, the country's): that language, then English, then the catalog's title. The catalog
 // sync writes a row's title the same way (catalogSync.ts, `storePage`), and a
 // change of country rewrites every row once, from what the device holds: no
 // request. `norm_title` stays the catalog's own title, the matcher's key.
@@ -12,7 +12,7 @@
 // The other names find a title in Search (`catalogSearchNames`), never shown.
 
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { displayTitle, searchTitles, titleLanguagesFor } from '@/lib/titles';
+import { displayTitle, searchTitles } from '@/lib/titles';
 import type { ItemVector } from '~/lib/api';
 import { inTransaction } from '~/lib/db';
 
@@ -43,12 +43,12 @@ export function localTitleSql(langs: readonly string[]): { expr: string; params:
 }
 
 /**
- * Point `catalog.title` at `region`'s languages. Returns whether anything
- * moved. One UPDATE over the catalog when the languages change, nothing on
- * every other start.
+ * Point `catalog.title` at `langs`, best first (the app language's, then
+ * English: `titleLanguagesForApp`, since titles follow the app language,
+ * Nils 2026-12-20). Returns whether anything moved. One UPDATE over the
+ * catalog when the languages change, nothing on every other start.
  */
-export async function pointTitlesAt(db: SQLiteDatabase, region: string | null | undefined): Promise<boolean> {
-  const langs = titleLanguagesFor(region);
+export async function pointTitlesAt(db: SQLiteDatabase, langs: readonly string[]): Promise<boolean> {
   const key = langs.join(',');
   if ((await titleLangs(db)).join(',') === key) return false;
   const { expr, params } = localTitleSql(langs);

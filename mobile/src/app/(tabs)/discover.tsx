@@ -39,6 +39,7 @@ import { byPopularity, byRating } from '~/lib/sortCards';
 import { byRecommendation, useRowRecs } from '~/lib/RecommendProvider';
 import { useRowScores, useScores } from '~/lib/ScoreProvider';
 import { titleIndex } from '~/lib/titleIdentity';
+import { useT } from '~/lib/i18n';
 import { searchTmdb, tmdbLanguage, tmdbUpcoming, type ProviderCard } from '~/lib/tmdb';
 import { useTypeFilter } from '~/lib/typeFilter';
 import { FUZZY_BELOW, fuzzyMatches } from '~/lib/fuzzySearch';
@@ -133,6 +134,7 @@ export default function DiscoverScreen() {
   const [shelf, setShelf] = useState<Remote>(IDLE);
   const [shown, setShown] = useState(STEP);
   const auth = useAuth();
+  const { titleLangs } = useT();
   const router = useRouter();
   const [filters, setFilters] = useState(noFilters);
   const [sheet, setSheet] = useState(false);
@@ -212,7 +214,7 @@ export default function DiscoverScreen() {
         set({ state: 'done', rows });
         held(rows, (known) => { if (live) set((r) => ({ ...r, rows: r.rows.map((c) => known.get(c.key) ?? c) })); });
       };
-      searchTmdb(term, abort.signal, tmdbLanguage(auth.region))
+      searchTmdb(term, abort.signal, tmdbLanguage(auth.region, titleLangs[0]))
         .then((rows) => landed(setScreen)(rows.map(fromProvider)))
         .catch((e) => { if (live && e?.name !== 'AbortError') setScreen({ state: 'error', rows: [] }); });
       api.searchGames(term)
@@ -230,7 +232,7 @@ export default function DiscoverScreen() {
       });
     }, DEBOUNCE_MS);
     return () => { live = false; clearTimeout(timer); abort.abort(); };
-  }, [term, auth.region, held]);
+  }, [term, auth.region, held, titleLangs]);
 
   // searchKey, not normalizeName: an accent must not stop "pokemon" finding Pokémon (SM78).
   const norm = searchKey(term);
