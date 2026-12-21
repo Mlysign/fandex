@@ -22,7 +22,6 @@ import { Star } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MEDIA_TYPE_LABELS } from '@/lib/mediaTypes';
 import { StarPicker } from '~/components/feel';
 import { Img } from '~/components/Img';
 import { Button } from '~/components/kit';
@@ -40,7 +39,7 @@ import { cursorAfter, interleave, ratedCount, ratingPicksPage, type PickCursor }
 import { useTypeFilter } from '~/lib/typeFilter';
 import { TYPE_ICONS } from '~/lib/typeIcons';
 import { count as countUsage } from '~/lib/usageCounts';
-import { breakpoint, color, radius, space, type } from '~/theme';
+import { breakpoint, color, radius, space, type, TYPE_PLURAL } from '~/theme';
 import { t } from '~/lib/i18n';
 
 /** How many ratings the score is set up with. */
@@ -141,12 +140,12 @@ function TypesStep({ replay, onDone, onClose }: { replay: boolean; onDone: (type
           return (
             <Pressable
               key={t} onPress={() => toggle(t)} disabled={saving}
-              accessibilityRole="checkbox" {...toggled(on)} accessibilityLabel={MEDIA_TYPE_LABELS[t]}
+              accessibilityRole="checkbox" {...toggled(on)} accessibilityLabel={TYPE_PLURAL[t] ?? t}
               style={({ pressed }) => [styles.typeRow, on && styles.typeRowOn, pressed && { opacity: 0.7 }]}>
               <View style={[styles.typeIcon, on && { backgroundColor: color.media[t] }]}>
                 <Icon size={18} color={on ? color.surface : color.textMuted} />
               </View>
-              <Text style={[type.body, { flex: 1, color: on ? color.textPrimary : color.textMuted }]}>{MEDIA_TYPE_LABELS[t]}</Text>
+              <Text style={[type.body, { flex: 1, color: on ? color.textPrimary : color.textMuted }]}>{TYPE_PLURAL[t] ?? t}</Text>
               <View style={[styles.check, on && styles.checkOn]} />
             </Pressable>
           );

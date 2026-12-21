@@ -10,7 +10,7 @@ import { Check, ChevronDown, Clapperboard, Gamepad2, Tv } from 'lucide-react-nat
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, useWindowDimensions } from 'react-native';
 import { COUNTRIES } from '@/lib/countries';
-import { MEDIA_TYPES, MEDIA_TYPE_LABELS, enabledMediaTypes } from '@/lib/mediaTypes';
+import { MEDIA_TYPES, enabledMediaTypes } from '@/lib/mediaTypes';
 import { platformMarkName, type PlatformOption } from '@/lib/platformKeys';
 import { BrandGlyph } from '~/components/BrandGlyph';
 import { GoogleMark } from '~/components/GoogleMark';
@@ -40,10 +40,10 @@ import { useTypeFilter } from '~/lib/typeFilter';
 import { requestWidget, widgetAvailable } from '~/lib/widget';
 import { readReminderPrefs, writeReminderPref, type ReminderPrefs } from '~/lib/releaseReminders';
 import { reminderPermission, remindersAvailable, sendTestReminders, syncReminders, type ReminderPermission } from '~/lib/reminderScheduler';
-import { count } from '~/lib/plural';
 import { APP_VERSION, PROVIDER_NOTICES } from '~/lib/about';
 import { readUsagePref, usageCountsOn, writeUsagePref } from '~/lib/usageCounts';
 import { breakpoint, color, font, radius, space, TYPE_PLURAL } from '~/theme';
+import { APP_LANGUAGES, hasTexts, num, t, tn, useT } from '~/lib/i18n';
 
 type Notice = { msg: string; ok: boolean } | null;
 
@@ -51,43 +51,43 @@ const PROVIDER_NAME: Record<string, string> = { trakt: 'Trakt', google: 'Google'
 const TYPE_ICON = TYPE_ICONS;
 
 function ago(ms: number | null): string {
-  if (!ms) return 'never';
+  if (!ms) return t('never');
   const minutes = Math.round((Date.now() - ms) / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return t('just now');
+  if (minutes < 60) return t('{n} min ago', { n: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} h ago`;
-  return `${Math.round(hours / 24)} days ago`;
+  if (hours < 48) return t('{n} h ago', { n: hours });
+  return t('{n} days ago', { n: Math.round(hours / 24) });
 }
 
 function traktSummary(r: TraktSyncResult): string {
   const changed = r.itemsChanged + r.episodesChanged;
   const removed = r.itemsRemoved + r.episodesRemoved;
   const parts = [
-    changed ? `${changed.toLocaleString('en')} updated` : null,
-    removed ? `${removed.toLocaleString('en')} removed` : null,
-    r.deferred ? `${count(r.deferred, 'new title')} waiting for the next sync` : null,
-    r.watchlistTidied ? `${count(r.watchlistTidied, 'rated title')} taken off your Trakt watchlist` : null,
-    r.wishlistTidied ? `${count(r.wishlistTidied, 'rated title')} taken off your wishlist` : null,
+    changed ? t('{n} updated', { n: changed }) : null,
+    removed ? t('{n} removed', { n: removed }) : null,
+    r.deferred ? tn('{n} new title waiting for the next sync', '{n} new titles waiting for the next sync', r.deferred) : null,
+    r.watchlistTidied ? tn('{n} rated title taken off your Trakt watchlist', '{n} rated titles taken off your Trakt watchlist', r.watchlistTidied) : null,
+    r.wishlistTidied ? tn('{n} rated title taken off your wishlist', '{n} rated titles taken off your wishlist', r.wishlistTidied) : null,
   ].filter(Boolean);
-  const what = parts.length ? parts.join(', ') : 'Nothing had changed';
-  return r.dryRun ? `Test run, nothing written. Would be: ${what.toLowerCase()}.` : `${what}.`;
+  const what = parts.length ? parts.join(', ') : t('Nothing had changed');
+  return r.dryRun ? t('Test run, nothing written. Would be: {what}.', { what }) : `${what}.`;
 }
 
 function steamSummary(r: SteamSyncResult): string {
   const parts = [
-    r.itemsChanged ? `${r.itemsChanged.toLocaleString('en')} updated` : null,
-    r.itemsRemoved ? `${r.itemsRemoved.toLocaleString('en')} removed` : null,
-    r.deferred ? `${count(r.deferred, 'new title')} waiting for the next sync` : null,
-    r.unmatched ? `${count(r.unmatched, 'app')} with no game in the catalog` : null,
+    r.itemsChanged ? t('{n} updated', { n: r.itemsChanged }) : null,
+    r.itemsRemoved ? t('{n} removed', { n: r.itemsRemoved }) : null,
+    r.deferred ? tn('{n} new title waiting for the next sync', '{n} new titles waiting for the next sync', r.deferred) : null,
+    r.unmatched ? tn('{n} app with no game in the catalog', '{n} apps with no game in the catalog', r.unmatched) : null,
   ].filter(Boolean);
-  return `${parts.length ? parts.join(', ') : 'Nothing had changed'}.`;
+  return `${parts.length ? parts.join(', ') : t('Nothing had changed')}.`;
 }
 
 /** Why a save did not happen, in words. */
 function failure(e: unknown, fallback: string): string {
-  if (e instanceof ApiError && e.code === 'offline') return 'No connection. Nothing was changed.';
-  if (e instanceof ApiError && e.code === 'budget-exhausted') return 'Fandex cannot save more changes until tomorrow.';
+  if (e instanceof ApiError && e.code === 'offline') return t('No connection. Nothing was changed.');
+  if (e instanceof ApiError && e.code === 'budget-exhausted') return t('Fandex cannot save more changes until tomorrow.');
   return fallback;
 }
 
@@ -130,12 +130,12 @@ function Line({ label, value, tone }: { label: string; value: string; tone?: str
 // ── Connected accounts ───────────────────────────────────────────────────────
 
 /** The site's provider list (SettingsPageClient.tsx), for the ones this stack knows. */
-const PROVIDERS: Record<string, { label: string; description: string; identityOnly?: boolean; readOnly?: boolean }> = {
-  google: { label: 'Google', description: 'Signs you in. No library to import.', identityOnly: true },
-  discord: { label: 'Discord', description: 'Signs you in. No library to import.', identityOnly: true },
-  trakt: { label: 'Trakt.tv', description: 'Movies & TV shows watchlist' },
-  steam: { label: 'Steam', description: 'Your games and wishlist', readOnly: true },
-};
+const PROVIDERS = (): Record<string, { label: string; description: string; identityOnly?: boolean; readOnly?: boolean }> => ({
+  google: { label: 'Google', description: t('Signs you in. No library to import.'), identityOnly: true },
+  discord: { label: 'Discord', description: t('Signs you in. No library to import.'), identityOnly: true },
+  trakt: { label: 'Trakt.tv', description: t('Movies & TV shows watchlist') },
+  steam: { label: 'Steam', description: t('Your games and wishlist'), readOnly: true },
+});
 
 /**
  * A sign-in row's head: the name beside its buttons, stacked above them below
@@ -151,7 +151,7 @@ function ProviderPanel({ provider, onNotice }: { provider: string; onNotice: (n:
   const auth = useAuth();
   const rowStyle = useProviderRowStyle();
   const { traktSync, steamSync } = auth;
-  const meta = PROVIDERS[provider] ?? { label: provider, description: '' };
+  const meta = PROVIDERS()[provider] ?? { label: provider, description: '' };
   const identity = auth.profile?.identities.find((i) => i.provider === provider);
   const [asking, setAsking] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -160,12 +160,12 @@ function ProviderPanel({ provider, onNotice }: { provider: string; onNotice: (n:
     setAsking(false);
     setDisconnecting(true);
     auth.disconnect(provider)
-      .then(() => onNotice({ msg: `${meta.label} disconnected.`, ok: true }))
+      .then(() => onNotice({ msg: t('{label} disconnected.', { label: meta.label }), ok: true }))
       .catch((e: unknown) => onNotice({
         ok: false,
         msg: e instanceof ApiError && e.code === 'only-login'
-          ? `${meta.label} is the only way you sign in to this account, so it cannot be disconnected. To leave Fandex, delete your account below.`
-          : failure(e, `Could not disconnect ${meta.label}. Nothing was changed.`),
+          ? t('{label} is the only way you sign in to this account, so it cannot be disconnected. To leave Fandex, delete your account below.', { label: meta.label })
+          : failure(e, t('Could not disconnect {label}. Nothing was changed.', { label: meta.label })),
       }))
       .finally(() => setDisconnecting(false));
   };
@@ -185,30 +185,30 @@ function ProviderPanel({ provider, onNotice }: { provider: string; onNotice: (n:
           </View>
         </View>
         <View style={styles.providerActions}>
-          <View style={styles.connected}><T variant="caption" style={{ color: color.success }}>Connected</T></View>
+          <View style={styles.connected}><T variant="caption" style={{ color: color.success }}>{t('Connected')}</T></View>
           {provider !== 'trakt' ? null : traktSync.onDevice === false
-            ? <Button label="Sign in to Trakt" onPress={auth.startTraktSignIn} />
+            ? <Button label={t('Sign in to Trakt')} onPress={auth.startTraktSignIn} />
             : traktSync.needsSignIn
-            ? <Button label="Sign in again" onPress={auth.startTraktSignIn} />
-            : <Button label={traktSync.running ? 'Syncing...' : 'Sync'} onPress={auth.syncTraktNow} disabled={traktSync.running} />}
+            ? <Button label={t('Sign in again')} onPress={auth.startTraktSignIn} />
+            : <Button label={traktSync.running ? t('Syncing...') : t('Sync')} onPress={auth.syncTraktNow} disabled={traktSync.running} />}
           {provider === 'steam'
-            ? <Button label={steamSync.running ? 'Syncing...' : 'Sync'} onPress={auth.syncSteamNow} disabled={steamSync.running} />
+            ? <Button label={steamSync.running ? t('Syncing...') : t('Sync')} onPress={auth.syncSteamNow} disabled={steamSync.running} />
             : null}
-          <Button label={disconnecting ? '...' : 'Disconnect'} variant="danger" onPress={() => setAsking(true)} disabled={disconnecting} />
+          <Button label={disconnecting ? '...' : t('Disconnect')} variant="danger" onPress={() => setAsking(true)} disabled={disconnecting} />
         </View>
       </View>
       {provider === 'trakt' && traktSync.onDevice === false ? (
         <T variant="bodySm">
-          Your account is connected to Trakt, but {Platform.OS === 'web' ? 'this browser' : 'this device'} is
-          not signed in to it yet. Sign in once and it stays signed in here until you sign out. Trakt keeps
-          that sign-in on each device, never on Fandex's server, so every browser and phone needs its own.
+          {Platform.OS === 'web'
+            ? t('Your account is connected to Trakt, but this browser is not signed in to it yet. Sign in once and it stays signed in here until you sign out. Trakt keeps that sign-in on each device, never on Fandex’s server, so every browser and phone needs its own.')
+            : t('Your account is connected to Trakt, but this device is not signed in to it yet. Sign in once and it stays signed in here until you sign out. Trakt keeps that sign-in on each device, never on Fandex’s server, so every browser and phone needs its own.')}
         </T>
       ) : provider === 'trakt' ? (
         <>
           <T variant="bodySm">
-            Last synced {traktSync.running ? 'now' : ago(traktSync.syncedAt)}
+            {t('Last synced {when}', { when: traktSync.running ? t('now') : ago(traktSync.syncedAt) })}
             {traktSync.last && !traktSync.running
-              ? ` · ${traktSync.last.library.toLocaleString('en')} watched, ${traktSync.last.wishlist.toLocaleString('en')} on your watchlist, ${traktSync.last.episodes.toLocaleString('en')} episodes. ${traktSummary(traktSync.last)}`
+              ? ` · ${t('{watched} watched, {wishlist} on your watchlist, {episodes} episodes.', { watched: traktSync.last.library, wishlist: traktSync.last.wishlist, episodes: traktSync.last.episodes })} ${traktSummary(traktSync.last)}`
               : ''}
           </T>
           {traktSync.error ? <T variant="bodySm" style={{ color: color.warning }}>{traktSync.error}</T> : null}
@@ -217,9 +217,9 @@ function ProviderPanel({ provider, onNotice }: { provider: string; onNotice: (n:
       {provider === 'steam' ? (
         <>
           <T variant="bodySm">
-            Last synced {steamSync.running ? 'now' : ago(steamSync.syncedAt)}
+            {t('Last synced {when}', { when: steamSync.running ? t('now') : ago(steamSync.syncedAt) })}
             {steamSync.last && !steamSync.running
-              ? ` · ${steamSync.last.library.toLocaleString('en')} owned, ${steamSync.last.wishlist.toLocaleString('en')} on your wishlist. ${steamSummary(steamSync.last)}`
+              ? ` · ${t('{owned} owned, {wishlist} on your wishlist.', { owned: steamSync.last.library, wishlist: steamSync.last.wishlist })} ${steamSummary(steamSync.last)}`
               : ''}
           </T>
           {steamSync.error ? <T variant="bodySm" style={{ color: color.warning }}>{steamSync.error}</T> : null}
@@ -227,28 +227,27 @@ function ProviderPanel({ provider, onNotice }: { provider: string; onNotice: (n:
       ) : null}
       {meta.readOnly ? (
         <T variant="bodySm">
-          Read-only. {meta.label} doesn’t support adding to a wishlist via its API, so Fandex only reads your games
-          and wishlist. Your Steam profile’s Game details have to be public for that.
+          {t('Read-only. {name} doesn’t support adding to a wishlist via its API, so Fandex only reads your games and wishlist. Your Steam profile’s Game details have to be public for that.', { name: meta.label })}
         </T>
       ) : null}
       {meta.identityOnly ? (
         <T variant="bodySm">
           {/* Google and Discord both sign in on a phone too, through a browser sheet (lib/google.ts, lib/discord.ts). */}
-          A way to sign in. It holds no library.
+          {t('A way to sign in. It holds no library.')}
         </T>
       ) : null}
 
-      <Sheet open={asking} onClose={() => setAsking(false)} title={`Disconnect ${meta.label}?`}>
+      <Sheet open={asking} onClose={() => setAsking(false)} title={t('Disconnect {name}?', { name: meta.label })}>
         <View style={styles.sheetBody}>
-          <T variant="serifMd">Disconnect {meta.label}?</T>
+          <T variant="serifMd">{t('Disconnect {name}?', { name: meta.label })}</T>
           <T variant="bodySm">
             {meta.identityOnly
-              ? `You will no longer be able to sign in with ${meta.label}.`
-              : 'Items from this source will be removed from your library and wishlist here. Nothing changes on the provider.'}
+              ? t('You will no longer be able to sign in with {label}.', { label: meta.label })
+              : t('Items from this source will be removed from your library and wishlist here. Nothing changes on the provider.')}
           </T>
           <View style={styles.sheetActions}>
-            <Button label="Disconnect" variant="danger" size="md" onPress={disconnect} style={{ flex: 1 }} />
-            <Button label="Cancel" variant="outline" size="md" onPress={() => setAsking(false)} />
+            <Button label={t('Disconnect')} variant="danger" size="md" onPress={disconnect} style={{ flex: 1 }} />
+            <Button label={t('Cancel')} variant="outline" size="md" onPress={() => setAsking(false)} />
           </View>
         </View>
       </Sheet>
@@ -278,7 +277,7 @@ function SideCard({ side, label }: { side: MergeSide; label: string }) {
         <T variant="body" style={styles.rowTitle} numberOfLines={1}>{side.displayName ?? name}</T>
       </View>
       <T variant="bodySm">
-        {count(side.titles, 'title')}{side.episodes > 0 ? `, ${count(side.episodes, 'episode')}` : ''}
+        {tn('{n} title', '{n} titles', side.titles)}{side.episodes > 0 ? `, ${tn('{n} episode', '{n} episodes', side.episodes)}` : ''}
       </T>
       {side.providers.length > 0 ? (
         <T variant="meta" style={{ color: color.textMuted }} numberOfLines={1}>
@@ -304,8 +303,8 @@ function MergePanel({ onNotice }: { onNotice: (n: Notice) => void }) {
     setBusy(resolution);
     setError(null);
     auth.completeMerge(resolution)
-      .then(() => onNotice({ msg: 'The accounts are now one, and everything from both is here.', ok: true }))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'The accounts were not joined. Nothing was changed.'))
+      .then(() => onNotice({ msg: t('The accounts are now one, and everything from both is here.'), ok: true }))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : t('The accounts were not joined. Nothing was changed.')))
       .finally(() => setBusy(null));
   };
 
@@ -314,24 +313,23 @@ function MergePanel({ onNotice }: { onNotice: (n: Notice) => void }) {
   if (overlap === 0) {
     return (
       <Section
-        eyebrow="Join these accounts"
-        hint={`The ${provider} account you just connected belongs to another Fandex account. Join them to have everything in one.`}
+        eyebrow={t('Join these accounts')}
+        hint={t('The {provider} account you just connected belongs to another Fandex account. Join them to have everything in one.', { provider })}
       >
         <View style={[styles.card, styles.cardWarning]}>
           <View style={styles.sides}>
-            <SideCard side={mine} label="Signed in as" />
-            <SideCard side={theirs} label="The other account" />
+            <SideCard side={mine} label={t('Signed in as')} />
+            <SideCard side={theirs} label={t('The other account')} />
           </View>
           <T variant="bodySm">
-            <T variant="bodySm" style={styles.strong}>{conflicts.cleanRows.toLocaleString('en')}</T>
-            {conflicts.cleanRows === 1 ? ' entry moves' : ' entries move'} across. Nothing exists on both, so nothing is lost.
+            {tn('{n} entry moves across. Nothing exists on both, so nothing is lost.', '{n} entries move across. Nothing exists on both, so nothing is lost.', conflicts.cleanRows)}
           </T>
           {error ? <T variant="bodySm" style={{ color: color.danger }}>{error}</T> : null}
           <View style={styles.actions}>
-            <Button label="Join the accounts" size="md" onPress={() => choose('keep-theirs')} loading={busy === 'keep-theirs'} disabled={!!busy} />
+            <Button label={t('Join the accounts')} size="md" onPress={() => choose('keep-theirs')} loading={busy === 'keep-theirs'} disabled={!!busy} />
           </View>
           <Pressable onPress={auth.cancelMerge} disabled={!!busy} accessibilityRole="button" style={styles.textButton}>
-            <T variant="bodySm" style={{ color: color.textSecondary }}>Not now, keep them separate</T>
+            <T variant="bodySm" style={{ color: color.textSecondary }}>{t('Not now, keep them separate')}</T>
           </Pressable>
         </View>
       </Section>
@@ -340,38 +338,38 @@ function MergePanel({ onNotice }: { onNotice: (n: Notice) => void }) {
 
   return (
     <Section
-      eyebrow="Join these accounts"
-      hint={`The ${provider} account you just connected belongs to another Fandex account. Both have titles saved, so you decide what wins.`}
+      eyebrow={t('Join these accounts')}
+      hint={t('The {provider} account you just connected belongs to another Fandex account. Both have titles saved, so you decide what wins.', { provider })}
     >
       <View style={[styles.card, styles.cardWarning]}>
         <View style={styles.sides}>
-          <SideCard side={mine} label="Signed in as" />
-          <SideCard side={theirs} label="The other account" />
+          <SideCard side={mine} label={t('Signed in as')} />
+          <SideCard side={theirs} label={t('The other account')} />
         </View>
         <T variant="bodySm">
-          <T variant="bodySm" style={styles.strong}>{conflicts.cleanRows.toLocaleString('en')}</T>
-          {conflicts.cleanRows === 1 ? ' entry moves' : ' entries move'} across with nothing to decide.
+          {tn('{n} entry moves across with nothing to decide.', '{n} entries move across with nothing to decide.', conflicts.cleanRows)}
         </T>
         <T variant="bodySm">
-          <T variant="bodySm" style={styles.strong}>{overlap.toLocaleString('en')}</T>
-          {overlap === 1 ? ' entry exists' : ' entries exist'} on both accounts. Pick which copy to keep for those.
+          {tn('{n} entry exists on both accounts. Pick which copy to keep for those.', '{n} entries exist on both accounts. Pick which copy to keep for those.', overlap)}
         </T>
         {conflicts.sampleTitles.length > 0 ? (
           <T variant="meta" style={{ color: color.textMuted }}>
-            For example: {conflicts.sampleTitles.join(', ')}{conflicts.itemState > conflicts.sampleTitles.length ? ', and others' : ''}.
+            {conflicts.itemState > conflicts.sampleTitles.length
+              ? t('For example: {titles}, and others.', { titles: conflicts.sampleTitles.join(', ') })
+              : t('For example: {titles}.', { titles: conflicts.sampleTitles.join(', ') })}
           </T>
         ) : null}
         {error ? <T variant="bodySm" style={{ color: color.danger }}>{error}</T> : null}
         <View style={styles.actions}>
-          <Button label="Keep this account's copies" size="md" onPress={() => choose('keep-mine')} loading={busy === 'keep-mine'} disabled={!!busy} />
-          <Button label="Keep the other account's copies" size="md" onPress={() => choose('keep-theirs')} loading={busy === 'keep-theirs'} disabled={!!busy} />
+          <Button label={t('Keep this account\'s copies')} size="md" onPress={() => choose('keep-mine')} loading={busy === 'keep-mine'} disabled={!!busy} />
+          <Button label={t('Keep the other account\'s copies')} size="md" onPress={() => choose('keep-theirs')} loading={busy === 'keep-theirs'} disabled={!!busy} />
         </View>
         <T variant="meta" style={{ color: color.textMuted }}>
-          Either way both accounts become one and nothing else is lost. Only the overlapping entries above are affected.
+          {t('Either way both accounts become one and nothing else is lost. Only the overlapping entries above are affected.')}
         </T>
         {/* Not in the site's panel, whose decision lived in a cookie that ran out on its own. Here it is held in memory. */}
         <Pressable onPress={auth.cancelMerge} disabled={!!busy} accessibilityRole="button" style={styles.textButton}>
-          <T variant="bodySm" style={{ color: color.textSecondary }}>Not now, keep them separate</T>
+          <T variant="bodySm" style={{ color: color.textSecondary }}>{t('Not now, keep them separate')}</T>
         </Pressable>
       </View>
     </Section>
@@ -389,7 +387,7 @@ function AddProvider({ provider }: { provider: 'trakt' | 'google' | 'discord' | 
   const google = useGoogleSignIn();
   const discord = useDiscordSignIn();
   const steam = useSteamConnect();
-  const meta = PROVIDERS[provider];
+  const meta = PROVIDERS()[provider];
   const flow = auth.trakt;
   const traktBusy = provider === 'trakt' && (flow.phase === 'starting' || flow.phase === 'finishing');
   const busy = traktBusy || (provider === 'google' && google.leaving) || (provider === 'discord' && discord.leaving) || (provider === 'steam' && steam.leaving);
@@ -411,7 +409,7 @@ function AddProvider({ provider }: { provider: 'trakt' | 'google' | 'discord' | 
         </View>
         <View style={styles.providerActions}>
           <Button
-            label={busy ? '...' : 'Connect'} disabled={busy}
+            label={busy ? '...' : t('Connect')} disabled={busy}
             onPress={provider === 'trakt' ? auth.startTraktSignIn : provider === 'discord' ? discord.start : provider === 'steam' ? steam.start : google.start}
           />
         </View>
@@ -433,8 +431,8 @@ function Region({ onNotice }: { onNotice: (n: Notice) => void }) {
     setOpen(false);
     setSaving(true);
     auth.savePrefs({ country: code })
-      .then(() => { if (!quiet) onNotice({ msg: 'Region updated.', ok: true }); })
-      .catch((e: unknown) => onNotice({ msg: failure(e, 'Could not save your region. Please try again.'), ok: false }))
+      .then(() => { if (!quiet) onNotice({ msg: t('Region updated.'), ok: true }); })
+      .catch((e: unknown) => onNotice({ msg: failure(e, t('Could not save your region. Please try again.')), ok: false }))
       .finally(() => setSaving(false));
   };
 
@@ -448,26 +446,58 @@ function Region({ onNotice }: { onNotice: (n: Notice) => void }) {
 
   const name = COUNTRIES.find((c) => c.code === auth.region)?.name ?? auth.region;
   return (
-    <Section eyebrow="Region" hint="Controls which release dates and streaming availability you see.">
+    <Section eyebrow={t('Region')} hint={t('Controls which release dates and streaming availability you see. It does not change the app’s language.')}>
       <Card row>
-        <RowText title="Country" text="Release dates and “where to watch” use this region." />
+        <RowText title={t('Country')} text={t('Release dates and “where to watch” use this region.')} />
         <Pressable
           onPress={() => setOpen(true)}
           disabled={saving || !profileLoaded}
           accessibilityRole="button"
-          accessibilityLabel="Country"
+          accessibilityLabel={t('Country')}
           style={[styles.select, (saving || !profileLoaded) && { opacity: 0.5 }]}
         >
           <T variant="body" numberOfLines={1}>{name}</T>
           <ChevronDown size={14} color={color.textSecondary} />
         </Pressable>
       </Card>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Country">
+      <Sheet open={open} onClose={() => setOpen(false)} title={t('Country')}>
         <ScrollView style={styles.countries} contentContainerStyle={{ paddingVertical: space.sm }}>
           {COUNTRIES.map((c) => (
             <Pressable key={c.code} onPress={() => save(c.code)} accessibilityRole="button" style={styles.country}>
               <T variant="body" style={{ flex: 1 }}>{c.name}</T>
               {c.code === auth.region ? <Check size={16} color={color.accent} /> : null}
+            </Pressable>
+          ))}
+        </ScrollView>
+      </Sheet>
+    </Section>
+  );
+}
+
+// ── App language ─────────────────────────────────────────────────────────────
+
+// On this device only, and shown signed out too: the language is not an account's.
+function AppLanguageSection() {
+  const { language, setLanguage } = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <Section eyebrow={t('App language')} hint={t('The language of the app’s texts and of titles. Your region is set separately.')}>
+      <Card row>
+        <RowText title={t('Language')} text={hasTexts(language.code) ? t('Texts and titles are shown in this language.') : t('Titles in this language, texts in English for now.')} />
+        <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={t('Language')} style={styles.select}>
+          <T variant="body" numberOfLines={1}>{language.name}</T>
+          <ChevronDown size={14} color={color.textSecondary} />
+        </Pressable>
+      </Card>
+      <Sheet open={open} onClose={() => setOpen(false)} title={t('Language')}>
+        <ScrollView style={styles.countries} contentContainerStyle={{ paddingVertical: space.sm }}>
+          {APP_LANGUAGES.map((l) => (
+            <Pressable key={l.code} onPress={() => { setOpen(false); setLanguage(l.code); }} accessibilityRole="button" style={styles.country}>
+              <View style={{ flex: 1 }}>
+                <T variant="body">{l.name}</T>
+                {hasTexts(l.code) ? null : <T variant="bodySm">{t('Titles only')}</T>}
+              </View>
+              {l.code === language.code ? <Check size={16} color={color.accent} /> : null}
             </Pressable>
           ))}
         </ScrollView>
@@ -492,10 +522,10 @@ function DefaultTypes({ onNotice }: { onNotice: (n: Notice) => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [valueKey]);
 
-  const toggle = (t: (typeof MEDIA_TYPES)[number]) => {
-    const next = selected.includes(t) ? selected.filter((x) => x !== t) : [...selected, t];
+  const toggle = (type: (typeof MEDIA_TYPES)[number]) => {
+    const next = selected.includes(type) ? selected.filter((x) => x !== type) : [...selected, type];
     if (next.length === 0) {
-      setError('Keep at least one. Fandex has nothing to show otherwise.');
+      setError(t('Keep at least one. Fandex has nothing to show otherwise.'));
       return;
     }
     setError(null);
@@ -506,11 +536,11 @@ function DefaultTypes({ onNotice }: { onNotice: (n: Notice) => void }) {
         // The chip row remembers a selection on this device, and a selection wins
         // over the default. Dropping it is what makes the new default show.
         filter.reset();
-        onNotice({ msg: 'Default types updated.', ok: true });
+        onNotice({ msg: t('Default types updated.'), ok: true });
       })
       .catch((e: unknown) => {
         setSelected(enabledMediaTypes(value));
-        onNotice({ msg: failure(e, 'Could not save what you track. Please try again.'), ok: false });
+        onNotice({ msg: failure(e, t('Could not save what you track. Please try again.')), ok: false });
       })
       .finally(() => setSaving(false));
   };
@@ -518,8 +548,8 @@ function DefaultTypes({ onNotice }: { onNotice: (n: Notice) => void }) {
   const allOn = offered.every((t) => selected.includes(t));
   return (
     <Section
-      eyebrow="Default types"
-      hint="Which types every list starts with. You can still switch one on from the filter row any time."
+      eyebrow={t('Default types')}
+      hint={t('Which types every list starts with. You can still switch one on from the filter row any time.')}
     >
       <Card>
         <View style={styles.chips}>
@@ -536,7 +566,7 @@ function DefaultTypes({ onNotice }: { onNotice: (n: Notice) => void }) {
                 style={[styles.chip, on && styles.chipOn]}
               >
                 <Icon size={16} color={on ? color.textPrimary : color.textMuted} />
-                <T variant="label" style={{ color: on ? color.textPrimary : color.textMuted }}>{MEDIA_TYPE_LABELS[t]}</T>
+                <T variant="label" style={{ color: on ? color.textPrimary : color.textMuted }}>{TYPE_PLURAL[t] ?? t}</T>
               </Pressable>
             );
           })}
@@ -544,9 +574,9 @@ function DefaultTypes({ onNotice }: { onNotice: (n: Notice) => void }) {
         {error ? <T variant="caption" style={{ color: color.danger }}>{error}</T> : null}
         <T variant="bodySm">
           {allOn
-            ? 'Every list starts with all three.'
-            : `Off by default: ${offered.filter((t) => !selected.includes(t)).map((t) => MEDIA_TYPE_LABELS[t]).join(', ')}. Nothing is deleted or hidden for good. Tap the type in any list's filter row to bring it back for that visit.`}
-          {saving ? ' Saving…' : ''}
+            ? t('Every list starts with all three.')
+            : t('Off by default: {types}. Nothing is deleted or hidden for good. Tap the type in any list’s filter row to bring it back for that visit.', { types: offered.filter((x) => !selected.includes(x)).map((x) => TYPE_PLURAL[x] ?? x).join(', ') })}
+          {saving ? ` ${t('Saving…')}` : ''}
         </T>
       </Card>
     </Section>
@@ -604,7 +634,7 @@ function PlatformGroup({ label, items, selected, onToggle, collapsible }: {
       </View>
       {collapsible && (expanded || measured?.at != null) ? (
         <Pressable onPress={() => setExpanded((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded }} style={styles.textButton}>
-          <T variant="label" style={{ color: color.accent }}>{expanded ? 'Show fewer' : `Show all ${items.length}`}</T>
+          <T variant="label" style={{ color: color.accent }}>{expanded ? t('Show fewer') : t('Show all {n}', { n: items.length })}</T>
         </Pressable>
       ) : null}
     </View>
@@ -646,11 +676,11 @@ function YourPlatforms({ onNotice }: { onNotice: (n: Notice) => void }) {
     setSaving(true);
     timer.current = setTimeout(() => {
       auth.savePrefs({ platforms: next })
-        .then(() => onNotice({ msg: next.length ? 'Platforms updated.' : 'Platform filter reset to show everything.', ok: true }))
+        .then(() => onNotice({ msg: next.length ? t('Platforms updated.') : t('Platform filter reset to show everything.'), ok: true }))
         .catch((e: unknown) => {
           setSelected(value ?? []);
           latest.current = value ?? [];
-          onNotice({ msg: failure(e, 'Could not save your platforms. Please try again.'), ok: false });
+          onNotice({ msg: failure(e, t('Could not save your platforms. Please try again.')), ok: false });
         })
         .finally(() => setSaving(false));
     }, wait);
@@ -663,14 +693,13 @@ function YourPlatforms({ onNotice }: { onNotice: (n: Notice) => void }) {
   const q = query.trim().toLowerCase();
   const shown = (options ?? []).filter((o) => !q || o.label.toLowerCase().includes(q));
   return (
-    <Section eyebrow="Your platforms" hint="Pick what you subscribe to and own. The “Available on” filter then offers only these.">
+    <Section eyebrow={t('Your platforms')} hint={t('Pick what you subscribe to and own. The “Available on” filter then offers only these.')}>
       <Card>
         {!options ? (
-          <T variant="bodySm">Reading your library…</T>
+          <T variant="bodySm">{t('Reading your library…')}</T>
         ) : options.length === 0 ? (
           <T variant="bodySm">
-            Nothing in your library says where it can be watched or played yet. Sync an account, or add a few titles, and
-            the services they are on will show up here.
+            {t('Nothing in your library says where it can be watched or played yet. Sync an account, or add a few titles, and the services they are on will show up here.')}
           </T>
         ) : (
           <>
@@ -678,25 +707,25 @@ function YourPlatforms({ onNotice }: { onNotice: (n: Notice) => void }) {
               <T variant="bodySm" style={{ flex: 1 }}>
                 {/* No number for "everything": these are the services YOUR titles are on, and
                     the filter with nothing picked offers every service in the catalog (SM73). */}
-                {selected.length === 0 ? 'Nothing selected, so the filter offers every service.' : `${selected.length} of ${options.length} selected.`}
-                {saving ? ' Saving…' : ''}
+                {selected.length === 0 ? t('Nothing selected, so the filter offers every service.') : t('{n} of {total} selected.', { n: selected.length, total: options.length })}
+                {saving ? ` ${t('Saving…')}` : ''}
               </T>
               {selected.length > 0 ? (
                 <Pressable onPress={() => save([], 0)} accessibilityRole="button" style={styles.textButton}>
-                  <T variant="label" style={{ color: color.accent }}>Clear</T>
+                  <T variant="label" style={{ color: color.accent }}>{t('Clear')}</T>
                 </Pressable>
               ) : null}
             </View>
             {options.length > 12 ? (
               <TextInput
-                value={query} onChangeText={setQuery} placeholder="Find a service or console…" placeholderTextColor={color.textSecondary}
-                accessibilityLabel="Find a service or console" autoCapitalize="none" autoCorrect={false} style={[styles.input, { minHeight: 44 }]}
+                value={query} onChangeText={setQuery} placeholder={t('Find a service or console…')} placeholderTextColor={color.textSecondary}
+                accessibilityLabel={t('Find a service or console')} autoCapitalize="none" autoCorrect={false} style={[styles.input, { minHeight: 44 }]}
               />
             ) : null}
-            {shown.length === 0 ? <T variant="bodySm">Nothing matches “{query}”.</T> : (
+            {shown.length === 0 ? <T variant="bodySm">{t('Nothing matches “{query}”.', { query })}</T> : (
               <View style={{ gap: space.lg }}>
-                <PlatformGroup label="Movies & shows" items={shown.filter((o) => o.group === 'streaming')} selected={selected} onToggle={toggle} collapsible={!q} />
-                <PlatformGroup label="Games" items={shown.filter((o) => o.group === 'games')} selected={selected} onToggle={toggle} collapsible={!q} />
+                <PlatformGroup label={t('Movies & shows')} items={shown.filter((o) => o.group === 'streaming')} selected={selected} onToggle={toggle} collapsible={!q} />
+                <PlatformGroup label={t('Games')} items={shown.filter((o) => o.group === 'games')} selected={selected} onToggle={toggle} collapsible={!q} />
               </View>
             )}
           </>
@@ -722,8 +751,8 @@ function YourData({ onNotice, counts }: { onNotice: (n: Notice) => void; counts:
     api.exportAccount()
       // In a browser a download; on a phone the share sheet, where it saves to Files or Drive.
       .then((data) => saveJsonFile(`fandex-export-${new Date().toISOString().slice(0, 10)}.json`, data))
-      .then(() => onNotice({ msg: Platform.OS === 'web' ? 'Your data export has been downloaded.' : 'Your data export is ready.', ok: true }))
-      .catch((e: unknown) => onNotice({ msg: failure(e, 'Could not prepare your export. Please try again.'), ok: false }))
+      .then(() => onNotice({ msg: Platform.OS === 'web' ? t('Your data export has been downloaded.') : t('Your data export is ready.'), ok: true }))
+      .catch((e: unknown) => onNotice({ msg: failure(e, t('Could not prepare your export. Please try again.')), ok: false }))
       .finally(() => setExporting(false));
   };
 
@@ -733,63 +762,62 @@ function YourData({ onNotice, counts }: { onNotice: (n: Notice) => void; counts:
       .then(() => {
         // This screen is gone a moment later, so its own notice line would
         // never be read. The toast lives above every screen (SM75).
-        toast('Your account and everything in it have been deleted.', 'success');
+        toast(t('Your account and everything in it have been deleted.'), 'success');
         router.replace('/' as never);
       })
       .catch((e: unknown) => {
         setShowDelete(false);
-        onNotice({ msg: failure(e, 'Could not delete your account. Nothing was changed.'), ok: false });
+        onNotice({ msg: failure(e, t('Could not delete your account. Nothing was changed.')), ok: false });
       })
       .finally(() => setDeleting(false));
   };
 
   const held: [string, number][] = [
-    ['Library entries (with your ratings and reviews)', counts.library],
-    ['Wishlist entries', counts.wishlist],
+    [t('Library entries (with your ratings and reviews)'), counts.library],
+    [t('Wishlist entries'), counts.wishlist],
   ];
   return (
-    <Section eyebrow="Your data">
+    <Section eyebrow={t('Your data')}>
       <Card row>
         <RowText
-          title="Download your data"
-          text="Everything Fandex stores about you, as a JSON file: library, wishlist, ratings and connected accounts."
+          title={t('Download your data')}
+          text={t('Everything Fandex stores about you, as a JSON file: library, wishlist, ratings and connected accounts.')}
         />
-        <Button label={exporting ? 'Preparing...' : 'Download'} onPress={exportData} disabled={exporting} />
+        <Button label={exporting ? t('Preparing...') : t('Download')} onPress={exportData} disabled={exporting} />
       </Card>
       {/* Here since the Account card went (Nils, Miro board, 2026-11-05). Sign out of this device alone is on the You page. */}
       <Card row>
-        <RowText title="Sign out everywhere" text="Ends every session on this account, on every device." />
-        <Button label="Sign out" onPress={() => void auth.signOut({ everywhere: true })} />
+        <RowText title={t('Sign out everywhere')} text={t('Ends every session on this account, on every device.')} />
+        <Button label={t('Sign out')} onPress={() => void auth.signOut({ everywhere: true })} />
       </Card>
       <Card row danger>
-        <RowText danger title="Delete your account" text="Permanently removes your account and everything in it. This cannot be undone." />
-        <Button label="Delete" variant="danger" onPress={() => { setConfirm(''); setShowDelete(true); }} />
+        <RowText danger title={t('Delete your account')} text={t('Permanently removes your account and everything in it. This cannot be undone.')} />
+        <Button label={t('Delete')} variant="danger" onPress={() => { setConfirm(''); setShowDelete(true); }} />
       </Card>
 
-      <Sheet open={showDelete} onClose={() => { if (!deleting) setShowDelete(false); }} title="Delete your account?">
+      <Sheet open={showDelete} onClose={() => { if (!deleting) setShowDelete(false); }} title={t('Delete your account?')}>
         <View style={styles.sheetBody}>
-          <T variant="serifMd" style={{ color: color.danger }}>Delete your account?</T>
+          <T variant="serifMd" style={{ color: color.danger }}>{t('Delete your account?')}</T>
           <T variant="body" style={{ color: color.textSecondary }}>
-            This permanently deletes your Fandex account and everything attached to it. It cannot be undone.
+            {t('This permanently deletes your Fandex account and everything attached to it. It cannot be undone.')}
           </T>
           {held.some(([, n]) => n > 0) ? (
             <View style={styles.footprint}>
               {held.filter(([, n]) => n > 0).map(([label, n]) => (
                 <View key={label} style={styles.line}>
                   <T variant="body" style={{ color: color.textSecondary, flex: 1 }}>{label}</T>
-                  <T variant="body">{n.toLocaleString('en')}</T>
+                  <T variant="body">{num(n)}</T>
                 </View>
               ))}
             </View>
           ) : null}
           <T variant="bodySm">
-            Your ratings and lists on Trakt and Steam are not affected. This clears only what Fandex stores. Your data is removed
-            immediately; copies in the backups age out with the backup retention window.
+            {t('Your ratings and lists on Trakt and Steam are not affected. This clears only what Fandex stores. Your data is removed immediately; copies in the backups age out with the backup retention window.')}
           </T>
           <View>
-            <T variant="bodySm" style={{ marginBottom: 4 }}>Type DELETE to confirm</T>
+            <T variant="bodySm" style={{ marginBottom: 4 }}>{t('Type DELETE to confirm')}</T>
             <TextInput
-              accessibilityLabel="Type DELETE to confirm"
+              accessibilityLabel={t('Type DELETE to confirm')}
               autoCapitalize="characters"
               autoCorrect={false}
               value={confirm}
@@ -799,10 +827,10 @@ function YourData({ onNotice, counts }: { onNotice: (n: Notice) => void; counts:
           </View>
           <View style={styles.sheetActions}>
             <Button
-              label={deleting ? 'Deleting...' : 'Delete my account'} variant="danger" size="md" style={{ flex: 1 }}
+              label={deleting ? t('Deleting...') : t('Delete my account')} variant="danger" size="md" style={{ flex: 1 }}
               disabled={confirm !== 'DELETE' || deleting} onPress={deleteAccount}
             />
-            <Button label="Cancel" variant="outline" size="md" disabled={deleting} onPress={() => setShowDelete(false)} />
+            <Button label={t('Cancel')} variant="outline" size="md" disabled={deleting} onPress={() => setShowDelete(false)} />
           </View>
         </View>
       </Sheet>
@@ -816,13 +844,13 @@ function YourData({ onNotice, counts }: { onNotice: (n: Notice) => void; counts:
 function ImportRow() {
   const router = useRouter();
   return (
-    <Section eyebrow="Import" hint="Bring ratings and watchlists across from another tracker.">
+    <Section eyebrow={t('Import')} hint={t('Bring ratings and watchlists across from another tracker.')}>
       <Card row>
         <RowText
-          title="Import from Letterboxd or IMDb"
-          text="Both let you download your own data for free. Choose the file and Fandex reads your ratings and watchlist from it."
+          title={t('Import from Letterboxd or IMDb')}
+          text={t('Both let you download your own data for free. Choose the file and Fandex reads your ratings and watchlist from it.')}
         />
-        <Button label="Import" onPress={() => router.push('/import' as never)} />
+        <Button label={t('Import')} onPress={() => router.push('/import' as never)} />
       </Card>
     </Section>
   );
@@ -857,35 +885,35 @@ function Reminders() {
   };
   const blocked = permission === 'denied' && (prefs.releases || prefs.seasons || prefs.episodes);
   return (
-    <Section eyebrow="Notifications" hint="On the day itself, in the morning.">
+    <Section eyebrow={t('Notifications')} hint={t('On the day itself, in the morning.')}>
       <Card row>
-        <RowText title="Releases" text="When something on your wishlist comes out." />
+        <RowText title={t('Releases')} text={t('When something on your wishlist comes out.')} />
         <Switch
           value={prefs.releases} onValueChange={(v) => set('releases', v)}
           trackColor={{ false: color.border, true: color.accent }} thumbColor={color.textPrimary}
-          accessibilityLabel="Release reminders"
+          accessibilityLabel={t('Release reminders')}
         />
       </Card>
       <Card row>
-        <RowText title="New seasons" text="When a new season of a show you are caught up on starts." />
+        <RowText title={t('New seasons')} text={t('When a new season of a show you are caught up on starts.')} />
         <Switch
           value={prefs.seasons} onValueChange={(v) => set('seasons', v)}
           trackColor={{ false: color.border, true: color.accent }} thumbColor={color.textPrimary}
-          accessibilityLabel="New season reminders"
+          accessibilityLabel={t('New season reminders')}
         />
       </Card>
       <Card row>
-        <RowText title="New episodes" text="When a new episode comes out of a show you are caught up on." />
+        <RowText title={t('New episodes')} text={t('When a new episode comes out of a show you are caught up on.')} />
         <Switch
           value={prefs.episodes} onValueChange={(v) => set('episodes', v)}
           trackColor={{ false: color.border, true: color.accent }} thumbColor={color.textPrimary}
-          accessibilityLabel="New episode reminders"
+          accessibilityLabel={t('New episode reminders')}
         />
       </Card>
       {blocked ? (
         <Card row>
-          <RowText title="Notifications are off for Fandex" text="Android blocks them. Turn them on in the app's settings." />
-          <Button label="Open" onPress={() => void Linking.openSettings()} />
+          <RowText title={t('Notifications are off for Fandex')} text={t('Android blocks them. Turn them on in the app\'s settings.')} />
+          <Button label={t('Open')} onPress={() => void Linking.openSettings()} />
         </Card>
       ) : null}
     </Section>
@@ -904,13 +932,13 @@ function UsageCountsRow() {
   }, [db]);
   if (!usageCountsOn || on === null) return null;
   return (
-    <Section eyebrow="Privacy">
+    <Section eyebrow={t('Privacy')}>
       <Card row>
-        <RowText title="Share anonymous usage counts" text="Totals only, like how often the calendar is opened. No account and no device ID is sent." />
+        <RowText title={t('Share anonymous usage counts')} text={t('Totals only, like how often the calendar is opened. No account and no device ID is sent.')} />
         <Switch
           value={on} onValueChange={(v) => { setOn(v); void writeUsagePref(db, v).catch(() => undefined); }}
           trackColor={{ false: color.border, true: color.accent }} thumbColor={color.textPrimary}
-          accessibilityLabel="Share anonymous usage counts"
+          accessibilityLabel={t('Share anonymous usage counts')}
         />
       </Card>
     </Section>
@@ -921,17 +949,17 @@ function WidgetOffer() {
   const [note, setNote] = useState<string | null>(null);
   if (!widgetAvailable) return null;
   return (
-    <Section eyebrow="Home screen">
+    <Section eyebrow={t('Home screen')}>
       <Card row>
         <RowText
-          title="Up next widget"
-          text="The next episode of each show you are watching, with a tick that marks it watched."
+          title={t('Up next widget')}
+          text={t('The next episode of each show you are watching, with a tick that marks it watched.')}
         />
         <Button
-          label="Add"
+          label={t('Add')}
           onPress={() => setNote(requestWidget()
             ? null
-            : 'This home screen cannot add it for you. Long-press the home screen, open Widgets, and pick Fandex.')}
+            : t('This home screen cannot add it for you. Long-press the home screen, open Widgets, and pick Fandex.'))}
         />
       </Card>
       {note ? <T variant="bodySm" style={{ color: color.warning }}>{note}</T> : null}
@@ -958,30 +986,30 @@ function Device() {
   }, []);
 
   const status =
-    sync.state === 'syncing' ? `Syncing… ${sync.written.toLocaleString('en')} written`
-    : sync.state === 'error' ? 'Last sync failed'
-    : `Up to date, checked ${ago(sync.syncedAt)}`;
+    sync.state === 'syncing' ? t('Syncing… {n} written', { n: sync.written })
+    : sync.state === 'error' ? t('Last sync failed')
+    : t('Up to date, checked {when}', { when: ago(sync.syncedAt) });
 
   return (
-    <Section eyebrow="This device" hint="The catalog is kept on the device, so lists and search work without a connection.">
+    <Section eyebrow={t('This device')} hint={t('The catalog is kept on the device, so lists and search work without a connection.')}>
       <Card>
-        <Line label="Titles" value={sync.total.toLocaleString('en')} />
+        <Line label={t('Titles')} value={num(sync.total)} />
         {/* Every type, books and board games included, and only those the device holds. */}
         {MEDIA_TYPES.filter((t) => (counts[t] ?? 0) > 0 || t === 'game' || t === 'movie' || t === 'show').map((t) => (
-          <Line key={t} label={TYPE_PLURAL[t] ?? t} value={(counts[t] ?? 0).toLocaleString('en')} />
+          <Line key={t} label={TYPE_PLURAL[t] ?? t} value={num(counts[t] ?? 0)} />
         ))}
-        <Line label="Status" value={status} tone={sync.state === 'error' ? color.danger : undefined} />
+        <Line label={t('Status')} value={status} tone={sync.state === 'error' ? color.danger : undefined} />
         {sync.error ? <T variant="bodySm">{sync.error}</T> : null}
-        <Line label="Release dates for" value={auth.region} />
+        <Line label={t('Release dates for')} value={auth.region} />
         <Line
-          label="Catalog server"
-          value={server === 'checking' ? 'Checking…' : server === 'up' ? 'Reachable' : 'Not reachable'}
+          label={t('Catalog server')}
+          value={server === 'checking' ? t('Checking…') : server === 'up' ? t('Reachable') : t('Not reachable')}
           tone={server === 'down' ? color.danger : undefined}
         />
         {API_URL && API_URL !== '/' ? <T variant="meta" style={{ color: color.textMuted }}>{API_URL.replace(/^https?:\/\//, '')}</T> : null}
         <View style={styles.actions}>
-          <Button label="Check for changes" onPress={sync.sync} />
-          <Button label="Download again" onPress={sync.resync} />
+          <Button label={t('Check for changes')} onPress={sync.sync} />
+          <Button label={t('Download again')} onPress={sync.resync} />
         </View>
       </Card>
     </Section>
@@ -994,9 +1022,9 @@ function Device() {
  */
 function About() {
   return (
-    <Section eyebrow="About">
+    <Section eyebrow={t('About')}>
       <Card>
-        {APP_VERSION ? <Line label="Version" value={APP_VERSION} /> : null}
+        {APP_VERSION ? <Line label={t('Version')} value={APP_VERSION} /> : null}
         {/* TMDB's terms ask for its logo beside its notice, which is the first line. */}
         <TmdbMark />
         {PROVIDER_NOTICES.map((line) => <T key={line} variant="bodySm">{line}</T>)}
@@ -1015,7 +1043,7 @@ function AdminLinks() {
   const replaySignUp = () => { router.navigate('/' as never); auth.replayOnboarding(); };
   const testReminders = () => {
     sendTestReminders(db)
-      .then((n) => toast(n ? `${count(n, 'test reminder')} sent.` : 'Nothing to make a test reminder from.', n ? 'success' : 'info'))
+      .then((n) => toast(n ? tn('{n} test reminder sent.', '{n} test reminders sent.', n) : t('Nothing to make a test reminder from.'), n ? 'success' : 'info'))
       .catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'));
   };
   return (
@@ -1034,7 +1062,7 @@ function AdminLinks() {
 // ── The screen ───────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  usePageTitle('Settings');
+  usePageTitle(t('Settings'));
   const db = useSQLiteContext();
   const auth = useAuth();
   const catalog = useCatalogSync();
@@ -1054,7 +1082,7 @@ export default function SettingsScreen() {
   return (
     <Screen wide>
       <ScrollView contentContainerStyle={styles.main}>
-        <T variant="serifXl">Settings</T>
+        <T variant="serifXl">{t('Settings')}</T>
 
         {notice ? (
           <View style={[styles.notice, notice.ok ? styles.noticeOk : styles.noticeBad]}>
@@ -1062,18 +1090,20 @@ export default function SettingsScreen() {
           </View>
         ) : null}
 
+        <AppLanguageSection />
+
         {auth.status === 'loading' ? (
           <ActivityIndicator color={color.accent} />
         ) : auth.status === 'signedOut' ? (
           <SignIn
-            title="Sign in to open your settings"
-            hint="Connections, region, your data export and account deletion all belong to an account. There is nothing here to change without one."
+            title={t('Sign in to open your settings')}
+            hint={t('Connections, region, your data export and account deletion all belong to an account. There is nothing here to change without one.')}
           />
         ) : (
           <>
             {/* Above the account list, as on the site: it is the one thing on the page waiting for an answer. */}
             <MergePanel onNotice={setNotice} />
-            <Section eyebrow="Connected accounts" hint="How you sign in, and where your library comes from.">
+            <Section eyebrow={t('Connected accounts')} hint={t('How you sign in, and where your library comes from.')}>
               {identities.map((i) => <ProviderPanel key={i.provider} provider={i.provider} onNotice={setNotice} />)}
               {/* "Sign in again" on the Trakt row, in a browser: the code to confirm has to be shown somewhere. */}
               {identities.some((i) => i.provider === 'trakt') ? <TraktCodeCard /> : null}
@@ -1082,7 +1112,7 @@ export default function SettingsScreen() {
               {auth.profile && googleAvailable() && !identities.some((i) => i.provider === 'google') ? <AddProvider provider="google" /> : null}
               {auth.profile && discordAvailable() && !identities.some((i) => i.provider === 'discord') ? <AddProvider provider="discord" /> : null}
               {auth.profile && !identities.some((i) => i.provider === 'steam') ? <AddProvider provider="steam" /> : null}
-              {!auth.profile ? <T variant="bodySm">Offline. Showing what is on this device.</T> : null}
+              {!auth.profile ? <T variant="bodySm">{t('Offline. Showing what is on this device.')}</T> : null}
               {/* A local Worker only, as on the sign-in card: joining two accounts, tried without a real provider. */}
               {LOCAL_API && auth.profile && !identities.some((i) => i.provider === 'discord') ? (
                 <Button
