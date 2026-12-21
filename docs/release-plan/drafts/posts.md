@@ -324,4 +324,4 @@ _Written 2026-12-21. Nils made the account (TikTok assigned @fandex58; rename to
 - **Bio, German B (78):** `Bewerte deine Serien. Finde dein nächstes Buch. Filme, Serien, Spiele, Bücher.`
 - **Link:** `https://fandex.org` (switch to the Play page on launch day)
 - **Picture:** `public/icon-512.png`, the logo on its dark square, which survives TikTok's round crop.
-- **Background:** `assets/tiktok-background-bold-1600x900.png` (source `assets-src/tiktok-background-bold.html`). TikTok shows only a band near the top and fades it to white under the name, so the cards fill that band. The first, faint version (`tiktok-background-1600x900.png`) was too subtle on the live profile.
+- **Background:** `assets/tiktok-background-bold-1600x900.png` (source `assets-src/tiktok-background-bold.html`). TikTok shows only a band near the top and fades it to white under the name, so the cards fill that band. A first, faint version was too subtle on the live profile and was dropped.
