@@ -17,9 +17,9 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
-    "wrangler": "^4.172.1"
+    "wrangler": "^4.174.0"
   }
 }
