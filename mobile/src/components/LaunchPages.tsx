@@ -168,7 +168,7 @@ const DOES = [
   'Sync with Trakt (films and shows).',
   'Import your ratings and watchlist from a Letterboxd or IMDb export file.',
   'Download your data.',
-  "Read titles in the language of the country you set. The app's own menus and buttons are in English only.",
+  "Pick the app's language in Settings. Titles follow it, and the country you set decides release dates and where to watch.",
 ];
 const SOURCES = [
   'Films and shows: The Movie Database (TMDB), for titles, artwork, descriptions, cast and crew. Where to watch comes from JustWatch, through TMDB.',

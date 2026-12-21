@@ -52,7 +52,6 @@ import { longDate, todayIso } from '~/lib/dates';
 import { providerFacet, type FacetPerson, type ProviderFacet, type ProviderHalf } from '~/lib/facetProviders';
 import { PROVIDER_LINKS_COLUMN, titleIndex } from '~/lib/titleIdentity';
 import { PhotoGallery } from '~/components/PhotoGallery';
-import { count } from '~/lib/plural';
 import { setFollow } from '~/lib/itemActions';
 import { REC_NAME, recFor, recSentence } from '~/lib/recommend';
 import { byRecommendation, useRecommend, useRowRecs } from '~/lib/RecommendProvider';

@@ -250,7 +250,7 @@ export function StaticPosterCard({ item, style, dateText }: { item: CardItem; st
       <Pressable {...({ href: '/profile' } as object)} accessibilityRole="link" accessibilityLabel={t('Sign in to rate this')}
         style={[cardStyles.barBtn, { flex: 1 }, cardStyles.barBtnIdle]}>
         <Star size={14} color={color.textPrimary} fill="none" />
-        <Text style={[type.label, { color: color.textPrimary }]}>Rate</Text>
+        <Text style={[type.label, { color: color.textPrimary }]}>{t('Rate')}</Text>
       </Pressable>
       <Pressable {...({ href: '/profile' } as object)} accessibilityRole="link" accessibilityLabel={t('Sign in to add this to your wishlist')}
         style={[cardStyles.barBtn, { width: 32 }, cardStyles.barBtnIdle]}>

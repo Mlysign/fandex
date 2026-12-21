@@ -1,5 +1,6 @@
 // The trailer in a browser: YouTube's own player, as the site had it.
 
+import { t } from '~/lib/i18n';
 import { color, radius } from '~/theme';
 
 // The app's web build is cross-origin isolated (its SQLite needs that), and an
@@ -15,7 +16,7 @@ export function Trailer({ youtubeKey, title }: { youtubeKey: string; title: stri
       <iframe
         {...ISOLATED_FRAME}
         src={`https://www.youtube.com/embed/${youtubeKey}?rel=0`}
-        title={`Trailer: ${title}`}
+        title={t('Trailer: {title}', { title })}
         loading="lazy"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
         allowFullScreen

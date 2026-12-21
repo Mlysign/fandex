@@ -646,16 +646,16 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
           <Fact label={t('Pages')} value={m.pageCount ? String(m.pageCount) : null} />
           <Fact label={t('Players')} value={playersLabel(m.players)} />
           <Fact label={t('Play time')} value={m.playTimeMinutes ? runtime(m.playTimeMinutes) : null} />
-          <Fact label="Age" value={m.minAge ? `${m.minAge}+` : null} />
-          <Fact label="Weight" value={m.weight ? `${m.weight.toFixed(1)} / 5` : null} />
+          <Fact label={t('Age')} value={m.minAge ? `${m.minAge}+` : null} />
+          <Fact label={t('Weight')} value={m.weight ? `${m.weight.toFixed(1)} / 5` : null} />
           <Fact label="ISBN" value={m.isbn ?? null} />
           {/* Leads to the franchise's page (2026-10-18), named without the provider's "Collection". */}
           <Fact label={item.type === 'game' ? t('Franchise') : item.type === 'book' || item.type === 'boardgame' ? t('Series') : t('Collection')} value={m.collection ? ipDisplayLabel(m.collection) : null} linkTo="franchise" />
           {/* Whether a dub in your language exists is not shown: no provider we use says (TMDB's translations are titles and synopses, not audio). */}
           <Fact label={t('Original language')} value={m.originalLanguage} />
           <Fact label={t('Country')} value={m.country} />
-          <Fact label="Avg playtime" value={m.playtimeHours ? `${m.playtimeHours}h` : null} />
-          <Fact label="Time to beat" value={m.timeToBeat?.normally != null ? `${m.timeToBeat.normally}h` : null} />
+          <Fact label={t('Avg playtime')} value={m.playtimeHours ? t('{n} h', { n: m.playtimeHours }) : null} />
+          <Fact label={t('Time to beat')} value={m.timeToBeat?.normally != null ? t('{n} h', { n: m.timeToBeat.normally }) : null} />
           <Fact label={t('Budget')} value={m.budget ? money(m.budget) : null} />
           <Fact label={t('Box office')} value={m.revenue ? money(m.revenue) : null} />
         </View>
