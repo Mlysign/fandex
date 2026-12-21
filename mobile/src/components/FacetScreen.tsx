@@ -52,7 +52,6 @@ import { longDate, todayIso } from '~/lib/dates';
 import { providerFacet, type FacetPerson, type ProviderFacet, type ProviderHalf } from '~/lib/facetProviders';
 import { PROVIDER_LINKS_COLUMN, titleIndex } from '~/lib/titleIdentity';
 import { PhotoGallery } from '~/components/PhotoGallery';
-import { count } from '~/lib/plural';
 import { setFollow } from '~/lib/itemActions';
 import { REC_NAME, recFor, recSentence } from '~/lib/recommend';
 import { byRecommendation, useRecommend, useRowRecs } from '~/lib/RecommendProvider';
@@ -60,11 +59,12 @@ import { useRowScores, useScores } from '~/lib/ScoreProvider';
 import { PULL_SHOWN } from '~/lib/scoreReasons';
 import { TYPE_ICONS } from '~/lib/typeIcons';
 import { color, font, radius, type, TYPE_PLURAL } from '~/theme';
+import { num, t, tn, textRecord } from '~/lib/i18n';
 
 export type { FacetKind } from '~/components/FacetHeader';
 
 type Sort = 'popularity' | 'releaseDate' | 'rating' | 'fandexScore' | 'recommendation';
-const SORTS: [Sort, string][] = [['fandexScore', 'Fandex Score'], ['recommendation', 'Recommendation'], ['popularity', 'Popularity'], ['releaseDate', 'Release date'], ['rating', 'Rating']];
+const SORTS = (): [Sort, string][] => [['fandexScore', t('Fandex Score')], ['recommendation', t('Recommendation')], ['popularity', t('Popularity')], ['releaseDate', t('Release date')], ['rating', t('Rating')]];
 
 interface StoredFacet { kind: string; key: string; label: string; role?: string; category?: string; series?: string[] }
 
@@ -80,7 +80,7 @@ function CompletionRing({ mine, all }: { mine: number; all: number }) {
   const C = 2 * Math.PI * R;
   const share = all ? Math.min(1, mine / all) : 0;
   return (
-    <View style={styles.circle} accessible accessibilityLabel={`In your library: ${mine} of ${all} titles`}>
+    <View style={styles.circle} accessible accessibilityLabel={t('In your library: {mine} of {all} titles', { mine, all })}>
       <Svg width={CIRCLE} height={CIRCLE} viewBox="0 0 56 56" style={StyleSheet.absoluteFill}>
         <Circle cx="28" cy="28" r={R} fill="none" stroke="rgba(237,231,220,0.08)" strokeWidth={5} />
         {share > 0 ? <Circle cx="28" cy="28" r={R} fill="none" stroke={color.accent} strokeWidth={5} strokeLinecap="round" strokeDasharray={`${C * share} ${C}`} transform="rotate(-90 28 28)" /> : null}
@@ -93,8 +93,8 @@ function CompletionRing({ mine, all }: { mine: number; all: number }) {
 /** What you gave it: your average, or a hyphen with nothing rated. */
 function YouCircle({ avg, rated }: { avg: number | null; rated: number }) {
   return (
-    <View style={[styles.circle, styles.you]} accessible accessibilityLabel={avg != null ? `Your average ${avg.toFixed(1)} over ${rated} rated` : 'You have not rated any of these'}>
-      <Text style={styles.youWord}>YOU</Text>
+    <View style={[styles.circle, styles.you]} accessible accessibilityLabel={avg != null ? t('Your average {avg} over {rated} rated', { avg: avg.toFixed(1), rated }) : t('You have not rated any of these')}>
+      <Text style={styles.youWord}>{t('YOU')}</Text>
       <Text style={styles.circleValue}>{avg != null ? avg.toFixed(1) : '-'}</Text>
     </View>
   );
@@ -102,7 +102,7 @@ function YouCircle({ avg, rated }: { avg: number | null; rated: number }) {
 
 /** "with this tag", "with Christopher Nolan": how a sentence names what carries the page. */
 const WHAT_IT_IS: Record<FacetKind, (name: string) => string> = {
-  tag: (n) => `tagged ${n}`, person: (n) => `with ${n}`, studio: (n) => `from ${n}`, franchise: (n) => `in ${n}`,
+  tag: (n) => t('tagged {n}', { n }), person: (n) => t('with {n}', { n }), studio: (n) => t('from {n}', { n }), franchise: (n) => t('in {n}', { n }),
 };
 
 /**
@@ -116,13 +116,13 @@ function CountsSheet({ open, onClose, name, what, yours, usual, listed }: {
   listed: number;
   yours: { held: number; wished: number; all: number; rated: number; avg: number | null; full: boolean }; usual: number | null;
 }) {
-  const mine = `${yours.held === 0 ? 'none of them is' : `${yours.held} of them ${yours.held === 1 ? 'is' : 'are'}`} in your library${yours.wished ? `, with ${yours.wished} more on your wishlist` : ''}`;
+  const mine = (yours.held === 0 ? t('none of them is in your library') : tn('{n} of them is in your library', '{n} of them are in your library', yours.held))
+    + (yours.wished ? t(', with {n} more on your wishlist', { n: yours.wished }) : '');
   const share = yours.all ? Math.round((100 * yours.held) / yours.all) : 0;
-  const titles = (n: number) => count(n, 'title');
   const against = yours.avg == null || usual == null ? ''
-    : yours.avg - usual >= 0.3 ? `, which is above your usual of ${usual.toFixed(1)}`
-    : yours.avg - usual <= -0.3 ? `, which is below your usual of ${usual.toFixed(1)}`
-    : `, about your usual of ${usual.toFixed(1)}`;
+    : yours.avg - usual >= 0.3 ? t(', which is above your usual of {usual}', { usual: usual.toFixed(1) })
+    : yours.avg - usual <= -0.3 ? t(', which is below your usual of {usual}', { usual: usual.toFixed(1) })
+    : t(', about your usual of {usual}', { usual: usual.toFixed(1) });
   const line = (head: string, value: string, body: string) => (
     <View style={styles.countRow}>
       <View style={styles.countHead}>
@@ -135,35 +135,35 @@ function CountsSheet({ open, onClose, name, what, yours, usual, listed }: {
   return (
     <Sheet open={open} onClose={onClose} title={name}>
       <View style={styles.countsBody}>
-        {line('Completion', `${share}%`,
+        {line(t('Completion'), `${share}%`,
           yours.all
             ? yours.full
-              ? `${titles(yours.all)} ${what(name)} ${yours.all === 1 ? 'is' : 'are'} out so far, counting every film and show TMDB lists, and ${mine}. That is ${share}% of them.${listed > yours.all ? ' The list below also shows titles that are not counted: ones still to come, and books from other sources.' : ''}`
-              : `Fandex's catalog has ${titles(yours.all)} ${what(name)}, and ${mine}. That is ${share}% of them.${listed > yours.all ? ' The list below also shows titles from other sources that are not in the catalog yet.' : ''}`
-            : `Fandex holds no titles ${what(name)} on this device yet.`)}
-        {line('Your average', yours.avg != null ? yours.avg.toFixed(1) : '-',
+              ? `${tn('{n} title {what} is out so far, counting every film and show TMDB lists, and {mine}. That is {share}% of them.', '{n} titles {what} are out so far, counting every film and show TMDB lists, and {mine}. That is {share}% of them.', yours.all, { what: what(name), mine, share })}${listed > yours.all ? ` ${t('The list below also shows titles that are not counted: ones still to come, and books from other sources.')}` : ''}`
+              : `${tn('Fandex’s catalog has {n} title {what}, and {mine}. That is {share}% of them.', 'Fandex’s catalog has {n} titles {what}, and {mine}. That is {share}% of them.', yours.all, { what: what(name), mine, share })}${listed > yours.all ? ` ${t('The list below also shows titles from other sources that are not in the catalog yet.')}` : ''}`
+            : t('Fandex holds no titles {what} on this device yet.', { what: what(name) }))}
+        {line(t('Your average'), yours.avg != null ? yours.avg.toFixed(1) : '-',
           yours.avg != null
-            ? `You rated ${titles(yours.rated)} ${what(name)}, ${yours.avg.toFixed(1)} on average${against}.`
-            : `You have not rated a title ${what(name)} yet.`)}
-        <Text style={styles.countsNote}>Your average counts each rating against what you usually give its kind of title, so a show and a game weigh the same.</Text>
+            ? tn('You rated {n} title {what}, {avg} on average{against}.', 'You rated {n} titles {what}, {avg} on average{against}.', yours.rated, { what: what(name), avg: yours.avg.toFixed(1), against })
+            : t('You have not rated a title {what} yet.', { what: what(name) }))}
+        <Text style={styles.countsNote}>{t('Your average counts each rating against what you usually give its kind of title, so a show and a game weigh the same.')}</Text>
       </View>
     </Sheet>
   );
 }
 
 /** What each provider half brings, for the line that says one failed. */
-const HALF_NOUN: Record<ProviderHalf, string> = { tmdb: 'films and shows', books: 'books', games: 'games' };
+const HALF_NOUN = textRecord<ProviderHalf>(() => ({ tmdb: t('films and shows'), books: t('books'), games: t('games') }));
 
 /** "films and shows or books": the halves that failed, in words. */
 function failedNouns(failed: ProviderHalf[]): string {
   const nouns = [...new Set(failed)].map((h) => HALF_NOUN[h]);
-  return nouns.length <= 1 ? (nouns[0] ?? 'titles') : `${nouns.slice(0, -1).join(', ')} or ${nouns[nouns.length - 1]}`;
+  return nouns.length <= 1 ? (nouns[0] ?? t('titles')) : t('{some} or {last}', { some: nouns.slice(0, -1).join(', '), last: nouns[nouns.length - 1] });
 }
 
 /** A row of media types under the numbers: tap one to keep that type, tap again to drop it, none kept shows every type. */
 function TypeRow({ offered, kept, onToggle }: { offered: MediaType[]; kept: Set<string>; onToggle: (t: string) => void }) {
   return (
-    <View style={styles.typeRow} accessibilityLabel="Show only these types">
+    <View style={styles.typeRow} accessibilityLabel={t('Show only these types')}>
       {offered.map((t) => {
         const Icon = TYPE_ICONS[t];
         const on = kept.has(t);
@@ -450,7 +450,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
     const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
     return [
       { label: 'titles', value: String(all.length) },
-      { label: 'crowd average', value: crowd.length ? (avg(crowd.map((c) => c.communityScore as number)) / 10).toFixed(1) : '-' },
+      { label: t('crowd average'), value: crowd.length ? (avg(crowd.map((c) => c.communityScore as number)) / 10).toFixed(1) : '-' },
     ];
   }, [cards]);
   // Signed in: how much of it is in your library, and what you gave it. Both over the device's own
@@ -514,30 +514,30 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
 
   const person = more?.person ?? null;
   const name = found.label || person?.name || key.replace(/-/g, ' ');
-  const life = person ? [person.birthday ? `Born ${longDate(person.birthday) ?? person.birthday}` : null, person.deathday ? `died ${longDate(person.deathday) ?? person.deathday}` : null, person.placeOfBirth].filter(Boolean).join(' · ') : '';
+  const life = person ? [person.birthday ? t('Born {date}', { date: longDate(person.birthday) ?? person.birthday }) : null, person.deathday ? t('died {date}', { date: longDate(person.deathday) ?? person.deathday }) : null, person.placeOfBirth].filter(Boolean).join(' · ') : '';
   const signedIn = auth.status === 'signedIn';
   // A tag's place in the taxonomy rides on the line over its name: "Tag · Mood / Tone".
   const eyebrow = tagCategory ? `${facetEyebrow(kind, found.roles)} · ${tagCategory}` : facetEyebrow(kind, found.roles);
   // Why the seal is empty, when it is: the pull fit or the profile is still on its way, or too little is known.
-  const noRec = recommend.status === 'cold' ? `Rate three titles and this page will say how strongly Fandex recommends ${name}.`
-    : recommend.status === 'working' ? 'Working out how often you pick things like this.'
-    : recommend.status === 'off' ? 'Reading your taste profile.'
-    : yours.rated || yours.held ? 'Too few of your titles carry this to say how strongly Fandex recommends it.'
-    : 'None of your titles carries this yet, so there is nothing to go by.';
+  const noRec = recommend.status === 'cold' ? t('Rate three titles and this page will say how strongly Fandex recommends {name}.', { name })
+    : recommend.status === 'working' ? t('Working out how often you pick things like this.')
+    : recommend.status === 'off' ? t('Reading your taste profile.')
+    : yours.rated || yours.held ? t('Too few of your titles carry this to say how strongly Fandex recommends it.')
+    : t('None of your titles carries this yet, so there is nothing to go by.');
   const followMode = followIds.every((id) => follows.get(id) === 'follow') ? 'follow' : followIds.every((id) => follows.get(id) === 'avoid') ? 'avoid' : null;
   const narrowed = kept.size > 0 || countActive(filters) > 0;
   const typesHere = offered.filter((t) => scored.some((c) => c.type === t));
   const header = (
     <FacetHeader
       back={(
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover' as never))} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={backButtonStyle}>
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover' as never))} accessibilityRole="button" accessibilityLabel={t('Back')} hitSlop={8} style={backButtonStyle}>
           <ArrowLeft size={16} color={color.textSecondary} />
         </Pressable>
       )}
       aside={signedIn ? (
         // Both circles are one button: what they count, in words (Nils, 2026-11-29).
         <Pressable
-          onPress={() => { haptics.tap(); setCountsOpen(true); }} accessibilityRole="button" accessibilityLabel="What these two numbers mean" hitSlop={6}
+          onPress={() => { haptics.tap(); setCountsOpen(true); }} accessibilityRole="button" accessibilityLabel={t('What these two numbers mean')} hitSlop={6}
           style={({ pressed }) => [styles.circles, pressed && { opacity: 0.7 }]}>
           {/* A person's ring waits for the filmography: it would read 100% first and drop a second later. */}
           {yours.all && (kind !== 'person' || more) ? <CompletionRing mine={yours.held} all={yours.all} /> : null}
@@ -549,16 +549,16 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
       avatar={person?.profileUrl ? (
         // The portrait opens every photo TMDB holds of them (Nils, 2026-10-17).
         person.photos.length ? (
-          <Pressable onPress={() => setPhotoAt(0)} accessibilityRole="button" accessibilityLabel={`${count(person.photos.length, 'photo')} of ${name}`}
+          <Pressable onPress={() => setPhotoAt(0)} accessibilityRole="button" accessibilityLabel={tn('{n} photo of {name}', '{n} photos of {name}', person.photos.length, { name })}
             style={(s) => [{ borderRadius: 999 }, (s as { hovered?: boolean }).hovered && { opacity: 0.85 }]}>
             <Avatar src={person.profileUrl} name={name} size={84} />
             {person.photos.length > 1 ? <View style={styles.photoCount}><Text style={styles.photoCountText}>{person.photos.length}</Text></View> : null}
           </Pressable>
         ) : <Avatar src={person.profileUrl} name={name} size={84} />
       ) : null}
-      life={life || (akas.length ? `Also known as: ${akas.join(', ')}` : undefined)}
+      life={life || (akas.length ? t('Also known as: {names}', { names: akas.join(', ') }) : undefined)}
       bio={person?.biography ? (
-        <Pressable onPress={() => setBioOpen((v) => !v)} accessibilityRole="button" accessibilityLabel={bioOpen ? 'Show less of the biography' : 'Show the whole biography'}>
+        <Pressable onPress={() => setBioOpen((v) => !v)} accessibilityRole="button" accessibilityLabel={bioOpen ? t('Show less of the biography') : t('Show the whole biography')}>
           <Text numberOfLines={bioOpen ? undefined : 4} style={[type.bodySm, styles.bio]}>{person.biography}</Text>
         </Pressable>
       ) : null}
@@ -570,15 +570,15 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
               show, the seal is drawn empty and the line beside it says why. */}
           {signedIn ? (
             <View style={styles.rec}>
-              <Text style={[type.eyebrow, { color: color.accent, opacity: 0.75 }]}>Impact &amp; recommendation</Text>
+              <Text style={[type.eyebrow, { color: color.accent, opacity: 0.75 }]}>{t('Impact & recommendation')}</Text>
               {/* The seal and its words are one button across the page's width (Nils, 2026-11-29). */}
               <Pressable
                 disabled={!rec} onPress={() => { haptics.tap(); setWhyOpen(true); }} accessibilityRole="button"
-                accessibilityLabel={rec ? `${REC_NAME[rec.level]}. ${recSentence(rec)} Show why` : noRec}
+                accessibilityLabel={rec ? `${REC_NAME[rec.level]}. ${recSentence(rec)} ${t('Show why')}` : noRec}
                 style={({ pressed }) => [styles.recRow, pressed && { opacity: 0.7 }]}>
                 <RecMedallion level={rec ? rec.level : null} value={rec ? sealNumber(rec.imp) : undefined} hint={!!rec} />
                 <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                  <Text style={[styles.recName, rec && { color: REC_TONE[rec.level] }]}>{rec ? REC_NAME[rec.level] : recommend.status === 'ready' || recommend.status === 'cold' ? 'No recommendation yet' : 'Working it out…'}</Text>
+                  <Text style={[styles.recName, rec && { color: REC_TONE[rec.level] }]}>{rec ? REC_NAME[rec.level] : recommend.status === 'ready' || recommend.status === 'cold' ? t('No recommendation yet') : t('Working it out…')}</Text>
                   <Text style={styles.recLine}>{rec ? recSentence(rec) : noRec}</Text>
                 </View>
               </Pressable>
@@ -588,12 +588,12 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
           {PULL_SHOWN && auth.status === 'signedIn' && followIds.length ? (
             // Follow: this counts as the most you could seek out, on every title that carries it. Not interested: the least. Neither touches how you rate it.
             <View style={styles.followRow}>
-              {([['follow', 'Follow', 'Following'], ['avoid', 'Not interested', 'Avoiding']] as const).map(([mode, off, on]) => {
+              {([['follow', t('Follow'), t('Following')], ['avoid', t('Not interested'), t('Avoiding')]] as const).map(([mode, off, on]) => {
                 const active = followMode === mode;
                 return (
                   <Pressable
                     key={mode} disabled={followBusy} hitSlop={6} accessibilityRole="button" accessibilityState={{ selected: active }}
-                    accessibilityLabel={active ? `${on} ${name}, undo` : `${off}: ${name}`}
+                    accessibilityLabel={active ? t('{state} {name}, undo', { state: on, name }) : `${off}: ${name}`}
                     onPress={() => {
                       setFollowBusy(true);
                       setFollow(db, followIds.map((id) => ({ facetId: id, label: name })), active ? null : mode)
@@ -607,24 +607,24 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
                 );
               })}
               <Text style={[type.caption, { flexShrink: 1 }]}>
-                {followMode === 'follow' ? 'Counts as the most you could seek out, on every title with it.' : followMode === 'avoid' ? 'Counts as the least, on every title with it.' : 'Tell the match you seek this out, or that you do not.'}
+                {followMode === 'follow' ? t('Counts as the most you could seek out, on every title with it.') : followMode === 'avoid' ? t('Counts as the least, on every title with it.') : t('Tell the match you seek this out, or that you do not.')}
               </Text>
             </View>
           ) : null}
         </>
       )}
-      count={`titles · ${sorted.length}${narrowed && sorted.length !== (cards ?? []).length ? ` of ${(cards ?? []).length}` : ''}`}
+      count={`${t('titles')} · ${narrowed && sorted.length !== (cards ?? []).length ? t('{shown} of {all}', { shown: sorted.length, all: (cards ?? []).length }) : num(sorted.length)}`}
       status={asking ? (
         <View style={styles.status} accessibilityLiveRegion="polite">
           <ActivityIndicator size="small" color={color.accent} />
-          <Text style={type.caption}>Looking for more titles…</Text>
+          <Text style={type.caption}>{t('Looking for more titles…')}</Text>
         </View>
       ) : more?.failed.length ? (
         <View style={styles.status} accessibilityLiveRegion="polite">
-          <Text style={[type.caption, { flexShrink: 1 }]}>Couldn&apos;t load more {failedNouns(more.failed)} just now.</Text>
-          <Pressable onPress={() => setAttempt((n) => n + 1)} accessibilityRole="button" accessibilityLabel={`Try loading more ${failedNouns(more.failed)} again`} hitSlop={6}
+          <Text style={[type.caption, { flexShrink: 1 }]}>{t('Couldn’t load more {what} just now.', { what: failedNouns(more.failed) })}</Text>
+          <Pressable onPress={() => setAttempt((n) => n + 1)} accessibilityRole="button" accessibilityLabel={t('Try loading more {what} again', { what: failedNouns(more.failed) })} hitSlop={6}
             style={({ pressed }) => [styles.followBtn, pressed && { opacity: 0.6 }]}>
-            <Text style={[type.caption, { color: color.textPrimary }]}>Try again</Text>
+            <Text style={[type.caption, { color: color.textPrimary }]}>{t('Try again')}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -632,7 +632,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
         <View style={styles.controls}>
           {typesHere.length > 1 ? <TypeRow offered={typesHere} kept={kept} onToggle={(t) => setKept((s) => { const n = new Set(s); if (n.has(t)) n.delete(t); else n.add(t); return n; })} /> : null}
           <FiltersButton active={countActive(filters)} onPress={() => setSheet(true)} />
-          <SortMenu value={sort} options={center == null ? SORTS.filter(([k]) => k !== 'fandexScore' && k !== 'recommendation') : SORTS} onChange={setSort} />
+          <SortMenu value={sort} options={center == null ? SORTS().filter(([k]) => k !== 'fandexScore' && k !== 'recommendation') : SORTS()} onChange={setSort} />
         </View>
       )}
     />
@@ -648,13 +648,13 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
             {header}
             <View style={styles.series}>
               {split.series.map((s) => <CardRail key={s.id} title={s.label} items={s.items} />)}
-              {split.rest.length ? <RailHeader title="Everything else" /> : null}
+              {split.rest.length ? <RailHeader title={t('Everything else')} /> : null}
             </View>
           </>
         ) : header}
         empty={grouped ? undefined : asking ? <StateBlock loading />
-          : narrowed ? <EmptyState title="Nothing matches these filters" hint="Widen the types or the filters above." />
-          : <EmptyState title="Nothing here yet" hint={sync.state === 'syncing' ? 'The catalog is still downloading.' : more?.failed.length ? 'Some providers could not be reached. Try again above.' : 'No title in the catalog or at the providers carries this.'} />}
+          : narrowed ? <EmptyState title={t('Nothing matches these filters')} hint={t('Widen the types or the filters above.')} />
+          : <EmptyState title={t('Nothing here yet')} hint={sync.state === 'syncing' ? t('The catalog is still downloading.') : more?.failed.length ? t('Some providers could not be reached. Try again above.') : t('No title in the catalog or at the providers carries this.')} />}
       />
       <FilterSheet
         open={sheet} onClose={() => setSheet(false)} filters={filters} onChange={setFilters}

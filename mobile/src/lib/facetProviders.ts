@@ -20,6 +20,7 @@ import { slimCredit, type FilmCredit } from '~/lib/filmography';
 import { holdCards } from '~/lib/homeFeed';
 import { bookPart, numberedPart, releaseOrderNumbers } from '~/lib/seriesParts';
 import { byPopularity } from '~/lib/sortCards';
+import { t } from '~/lib/i18n/core';
 
 const BASE = 'https://api.themoviedb.org/3';
 
@@ -65,7 +66,7 @@ function card(c: any, mediaHint?: 'movie' | 'tv'): CardItem {
   const type = (c.media_type ?? mediaHint) === 'tv' ? 'show' : 'movie';
   return {
     key: `tmdb:${type}:${c.id}`, id: null, source: 'tmdb', sourceId: String(c.id), type,
-    title: c.title || c.name || 'Untitled',
+    title: c.title || c.name || t('Untitled'),
     releaseDate: c.release_date || c.first_air_date || null,
     posterUrl: c.poster_path ? `https://image.tmdb.org/t/p/w342${c.poster_path}` : null,
     communityScore: typeof c.vote_average === 'number' && c.vote_average > 0 ? Math.round(c.vote_average * 10) : null,

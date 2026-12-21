@@ -6,7 +6,7 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { StateBlock } from '~/components/ui';
 import { AuthProvider } from '~/lib/AuthProvider';
@@ -15,6 +15,7 @@ import { DATABASE_NAME, migrate } from '~/lib/db';
 // Loaded here, before the router starts, for what it reads at load: the address a Google sign-in came back on.
 import '~/lib/google';
 import { dropPlaceholder } from '~/lib/prerender';
+import { LanguageProvider, t, useT } from '~/lib/i18n';
 import { CandidatePoolProvider } from '~/lib/CandidatePoolProvider';
 import { RecommendProvider } from '~/lib/RecommendProvider';
 import { ScoreProvider } from '~/lib/ScoreProvider';
@@ -75,12 +76,12 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, backgroundColor: color.surface }}>
       <StateBlock
-        title="Fandex could not start"
+        title={t('Fandex could not start')}
         detail={locked
-          ? 'Its storage is held by another tab. Reload this page; if that does not help, close the other Fandex tabs first.'
-          : error.message || 'Something went wrong while opening the app.'}
+          ? t('Its storage is held by another tab. Reload this page; if that does not help, close the other Fandex tabs first.')
+          : error.message || t('Something went wrong while opening the app.')}
         action={{
-          label: 'Try again',
+          label: t('Try again'),
           // In a browser a retry inside the same page cannot reopen the
           // database (see above). Only a new page can.
           onPress: () => (web ? globalThis.location?.reload() : void retry()),
@@ -123,6 +124,26 @@ function DatabaseOpened() {
 const OWN_CONNECTION = Platform.OS === 'android' ? { useNewConnection: true } : undefined;
 
 export default function RootLayout() {
+  return (
+    <LanguageProvider>
+      <Root />
+    </LanguageProvider>
+  );
+}
+
+/**
+ * Draws every screen again on a change of app language: the texts are read at
+ * render (lib/i18n), and the React Compiler keeps a constant text call's result for the
+ * life of a component, so only a fresh mount shows the new words. It reads the
+ * language itself because `SQLiteProvider` is memoised on its own props and
+ * never passes a new child down: a key set in `Root` would never arrive.
+ */
+function ByLanguage({ children }: { children: ReactNode }) {
+  const { language } = useT();
+  return <Fragment key={language.code}>{children}</Fragment>;
+}
+
+function Root() {
   const [fontsLoaded, fontError] = useFonts({
     DMSerifDisplay_400Regular,
     SpaceGrotesk_400Regular,
@@ -158,6 +179,7 @@ export default function RootLayout() {
         <ReleaseReminders />
         {/* Anonymous usage counts, sent when the app goes to the background. Phone only, renders nothing, off until switched on. */}
         <UsageCounts />
+        <ByLanguage>
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: color.surface },
@@ -172,8 +194,9 @@ export default function RootLayout() {
           <Stack.Screen name="auth/google" options={{ headerShown: false }} />
           <Stack.Screen name="auth/discord" options={{ headerShown: false }} />
           <Stack.Screen name="auth/steam" options={{ headerShown: false }} />
-          <Stack.Screen name="+not-found" options={{ headerShown: false, title: 'Nothing here' }} />
+          <Stack.Screen name="+not-found" options={() => ({ headerShown: false, title: t('Nothing here') })} />
         </Stack>
+        </ByLanguage>
       </ToastProvider>
       </TypeFilterProvider>
       </CandidatePoolProvider>

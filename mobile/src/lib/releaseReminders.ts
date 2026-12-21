@@ -20,6 +20,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { itemHref } from '~/lib/cardHref';
 import { getMeta, setMeta } from '~/lib/db';
 import { premiereRows } from '~/lib/seasonPremieres';
+import { t, textRecord } from '~/lib/i18n/core';
 
 export const NOTIFY_RELEASES_KEY = 'notify_releases';
 export const NOTIFY_SEASONS_KEY = 'notify_seasons';
@@ -65,7 +66,10 @@ export interface WishlistRelease { id: string; type: string; title: string; slug
 export interface SeasonStart { id: string; title: string; slug: string | null; season: number; release_date: string }
 export interface EpisodeStart { id: string; title: string; slug: string | null; season: number; episode: number; release_date: string }
 
-const TYPE_WORD: Record<string, string> = { movie: 'movie', show: 'show', game: 'game', book: 'book', boardgame: 'board game' };
+const ON_WISHLIST = textRecord<string>(() => ({
+  movie: t('The movie on your wishlist.'), show: t('The show on your wishlist.'), game: t('The game on your wishlist.'),
+  book: t('The book on your wishlist.'), boardgame: t('The board game on your wishlist.'),
+}));
 
 /** A local day ("2026-11-21") as today's string. */
 export function localDay(d: Date): string {
@@ -103,8 +107,8 @@ export function planReminders(input: {
     out.push({
       identifier: `${RELEASE_PREFIX}${r.id}:${r.release_date}`,
       at,
-      title: `${r.title} is out today`,
-      body: `The ${TYPE_WORD[r.type] ?? 'title'} on your wishlist.`,
+      title: t('{title} is out today', { title: r.title }),
+      body: ON_WISHLIST[r.type] ?? t('The title on your wishlist.'),
       url: itemHref({ id: r.id, type: r.type, slug: r.slug }),
     });
   }
@@ -114,8 +118,8 @@ export function planReminders(input: {
     out.push({
       identifier: `${SEASON_PREFIX}${s.id}:${s.season}:${s.release_date}`,
       at,
-      title: `${s.title}: season ${s.season} starts today`,
-      body: 'A new season of a show you watch.',
+      title: t('{title}: season {season} starts today', { title: s.title, season: s.season }),
+      body: t('A new season of a show you watch.'),
       url: itemHref({ id: s.id, type: 'show', slug: s.slug }),
     });
   }
@@ -127,8 +131,8 @@ export function planReminders(input: {
     out.push({
       identifier: `${EPISODE_PREFIX}${e.id}:${e.season}:${e.episode}:${e.release_date}`,
       at,
-      title: `New episode of ${e.title} today`,
-      body: `Season ${e.season}, episode ${e.episode}.`,
+      title: t('New episode of {title} today', { title: e.title }),
+      body: t('Season {season}, episode {episode}.', { season: e.season, episode: e.episode }),
       url: itemHref({ id: e.id, type: 'show', slug: e.slug }),
     });
   }

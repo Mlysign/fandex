@@ -24,6 +24,7 @@
 import * as Crypto from 'expo-crypto';
 import { TRAKT_CLIENT_ID } from '~/lib/config';
 import { secretDelete, secretGet, secretSet } from '~/lib/storage';
+import { t } from '~/lib/i18n/core';
 
 const BASE = 'https://api.trakt.tv';
 const TOKENS_KEY = 'fandex.trakt.tokens';
@@ -241,7 +242,7 @@ export class TraktAuthError extends Error {
    * the device that got them, so that is not something "again" describes.
    */
   readonly hadSignIn: boolean;
-  constructor(message = 'Trakt needs you to sign in again.', hadSignIn = true) {
+  constructor(message = t('Trakt needs you to sign in again.'), hadSignIn = true) {
     super(message);
     this.name = 'TraktAuthError';
     this.hadSignIn = hadSignIn;
@@ -250,16 +251,16 @@ export class TraktAuthError extends Error {
 
 /** What to tell the person about a TraktAuthError, followed by where to fix it. */
 export function traktSignInMessage(e: TraktAuthError, where: string): string {
-  if (e.hadSignIn) return `Trakt needs you to sign in again. ${where}`.trim();
+  if (e.hadSignIn) return t('Trakt needs you to sign in again. {where}', { where }).trim();
   // A browser has a document and the Android app does not. Not Platform.OS:
   // react-native cannot load under the tests that import this file.
-  const here = typeof document === 'undefined' ? 'This device' : 'This browser';
-  return `${here} is not signed in to Trakt yet. ${where}`.trim();
+  const here = typeof document === 'undefined' ? t('This device') : t('This browser');
+  return t('{here} is not signed in to Trakt yet. {where}', { here, where }).trim();
 }
 
 /** Trakt is reachable and will not answer right now: it limits how often an account may ask. Ask again later. */
 export class TraktBusyError extends Error {
-  constructor(message = 'Trakt is limiting how often it can be asked.') {
+  constructor(message = t('Trakt is limiting how often it can be asked.')) {
     super(message);
     this.name = 'TraktBusyError';
   }

@@ -15,6 +15,7 @@ import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { isWebUrl } from '~/components/ExtLink';
 import { Img } from '~/components/Img';
 import { color, radius } from '~/theme';
+import { t } from '~/lib/i18n';
 
 // The page the player frame sits in. YouTube refuses to play an embed that
 // arrives with no referrer (error 153), and a page loaded from a string has
@@ -72,7 +73,7 @@ export function Trailer({ youtubeKey, title }: { youtubeKey: string; title: stri
     <Pressable
       onPress={() => setPlaying(youtubeKey)}
       accessibilityRole="button"
-      accessibilityLabel={`Play the trailer for ${title}`}
+      accessibilityLabel={t('Play the trailer for {title}', { title })}
       style={({ pressed }) => [styles.frame, pressed && { opacity: 0.8 }]}>
       <Img uri={`https://i.ytimg.com/vi/${youtubeKey}/hqdefault.jpg`} width={360} style={styles.still} alt="" />
       <View style={styles.play}>

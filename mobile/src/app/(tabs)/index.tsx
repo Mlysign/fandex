@@ -25,6 +25,7 @@ import { useHomeRails } from '~/lib/useHomeRails';
 import { usePopularPeople } from '~/lib/popularPeople';
 import { useTypeFilter } from '~/lib/typeFilter';
 import { breakpoint, color, radius, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 const EMPHASIZED = REasing.bezier(0.2, 0, 0, 1);
 const SECTION_MOVE = LinearTransition.duration(FEEL.layoutMs + 60).easing(EMPHASIZED);
@@ -78,9 +79,9 @@ export default function HomeScreen() {
       <Section key={`${title}:none`}>
       <Rail title={title} forYou={forYou} seeAllHref={seeAllHref}>
         <Text style={[type.bodySm, { paddingVertical: 24 }]}>
-          Nothing here matches the types you track.{' '}
+          {t('Nothing here matches the types you track.')}{' '}
           <Text accessibilityRole="link" onPress={() => router.push('/settings')} style={{ color: color.accent, textDecorationLine: 'underline' }}>
-            Change that
+            {t('Change that')}
           </Text>
           .
         </Text>
@@ -99,13 +100,13 @@ export default function HomeScreen() {
         <LayoutAnimationConfig skipEntering>
         {auth.status === 'signedOut' ? (
           <Panel style={styles.guest}>
-            <Eyebrow>Guest mode</Eyebrow>
-            <Text style={[type.serifLg, { marginTop: 6, marginBottom: 12 }]}>Sign in to unlock your Fandex Score</Text>
+            <Eyebrow>{t('Guest mode')}</Eyebrow>
+            <Text style={[type.serifLg, { marginTop: 6, marginBottom: 12 }]}>{t('Sign in to unlock your Fandex Score')}</Text>
             <View style={styles.guestActions}>
               {/* "Sign in", not "with Trakt": the card it opens offers Trakt, Google and Discord (2026-10-23). */}
-              <Button label="Sign in" variant="primary" pill onPress={() => router.push('/profile')} />
+              <Button label={t('Sign in')} variant="primary" pill onPress={() => router.push('/profile')} />
               <Text accessibilityRole="link" onPress={() => router.push('/discover')} style={[type.label, { color: color.textSecondary }]}>
-                Browse without an account →
+                {t('Browse without an account →')}
               </Text>
             </View>
           </Panel>
@@ -113,10 +114,10 @@ export default function HomeScreen() {
         {/* Its own card under the sign-in card, for an Android phone's browser, once there is a Play listing (lib/launch.ts). */}
         {auth.status === 'signedOut' && offersApp(Platform.OS, typeof navigator === 'undefined' ? undefined : navigator.userAgent) ? (
           <Panel style={styles.guest}>
-            <Eyebrow>Fandex for Android</Eyebrow>
-            <Text style={[type.body, { marginTop: 6, marginBottom: 12 }]}>Reminders on release day, and it works offline.</Text>
+            <Eyebrow>{t('Fandex for Android')}</Eyebrow>
+            <Text style={[type.body, { marginTop: 6, marginBottom: 12 }]}>{t('Reminders on release day, and it works offline.')}</Text>
             <View style={styles.guestActions}>
-              <Button label="Get it on Google Play" variant="primary" pill href={PLAY_STORE_URL} />
+              <Button label={t('Get it on Google Play')} variant="primary" pill href={PLAY_STORE_URL} />
             </View>
           </Panel>
         ) : null}
@@ -125,35 +126,35 @@ export default function HomeScreen() {
 
         {failed && !feed ? (
           <EmptyState
-            title="Couldn't load today's page"
-            hint="The release feed did not answer. What is on this device still works."
-            actions={<Button label="Try again" variant="secondary" size="md" onPress={load} />}
+            title={t('Couldn\'t load today\'s page')}
+            hint={t('The release feed did not answer. What is on this device still works.')}
+            actions={<Button label={t('Try again')} variant="secondary" size="md" onPress={load} />}
           />
         ) : !feed ? (
           <>
-            {signedIn ? <RailSkeleton title="Recommended for you" /> : null}
-            <RailSkeleton title="Popular right now" />
+            {signedIn ? <RailSkeleton title={t('Recommended for you')} /> : null}
+            <RailSkeleton title={t('Popular right now')} />
           </>
         ) : !hasRails && !personalPending ? (
-          <EmptyState title="Nothing to show right now" hint="The providers didn't return any releases for today's page." />
+          <EmptyState title={t('Nothing to show right now')} hint={t('The providers didn\'t return any releases for today\'s page.')} />
         ) : (
           <>
-            {personalPending ? <RailSkeleton title="Recommended for you" /> : rail('Recommended for you', recommendation, '/recommendations', true)}
-            {rail('Popular right now', trending ?? feed.trending, '/discover')}
-            {rail('Upcoming', upcoming?.length ? upcoming : feed.upcoming, '/calendar')}
+            {personalPending ? <RailSkeleton title={t('Recommended for you')} /> : rail(t('Recommended for you'), recommendation, '/recommendations', true)}
+            {rail(t('Popular right now'), trending ?? feed.trending, '/discover')}
+            {rail(t('Upcoming'), upcoming?.length ? upcoming : feed.upcoming, '/calendar')}
             {/* Follows the type filter since 2026-12-13 (Nils): only Games showing is game
                 directors and writers, only Books is authors (lib/popularPeople.ts). The old
                 site left it unfiltered. */}
             {people.length ? (
               <Section key="people">
-                <Rail title="Popular people" seeAllHref="/discover">
+                <Rail title={t('Popular people')} seeAllHref="/discover">
                   {people.map((person) => <PersonCard key={person.key} person={person} />)}
                 </Rail>
               </Section>
             ) : noneForTypes ? (
               <Section key="people:none">
-                <Rail title="Popular people" seeAllHref="/discover">
-                  <Text style={[type.bodySm, { paddingVertical: 24 }]}>Nobody is credited for the types you are showing.</Text>
+                <Rail title={t('Popular people')} seeAllHref="/discover">
+                  <Text style={[type.bodySm, { paddingVertical: 24 }]}>{t('Nobody is credited for the types you are showing.')}</Text>
                 </Rail>
               </Section>
             ) : null}

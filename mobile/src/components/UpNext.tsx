@@ -25,6 +25,7 @@ import { isNetworkError } from '~/lib/network';
 import { TraktAuthError, TraktBusyError, traktSignInMessage } from '~/lib/trakt';
 import { markEpisodeWatched, refreshUpNext, upNextList, upNextPending, type UpNextEntry } from '~/lib/upNext';
 import { color, font, radius, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 export const EPISODE_ROW_H = 76;
 export const EPISODE_ROW_GAP = 8;
@@ -44,16 +45,16 @@ const NATIVE = Platform.OS !== 'web';
  */
 export const UP_NEXT_LAYOUT = LinearTransition.duration(FEEL.layoutMs).easing(REasing.bezier(0.2, 0, 0, 1));
 
-export const epLabel =(season: number, episode: number) => `S.${String(season).padStart(2, '0')} E.${String(episode).padStart(2, '0')}`;
+export const epLabel =(season: number, episode: number) => t('S.{season} E.{episode}', { season: String(season).padStart(2, '0'), episode: String(episode).padStart(2, '0') });
 const entryKey = (e: UpNextEntry) => `${e.mediaItemId}:${e.season}:${e.episode}`;
 
 function describeTrakt(e: unknown): string {
-  if (e instanceof TraktAuthError) return traktSignInMessage(e, 'You can do that under You.');
+  if (e instanceof TraktAuthError) return traktSignInMessage(e, t('You can do that under You.'));
   // Not "No connection": the device is online and Trakt is the one saying no.
-  if (e instanceof TraktBusyError) return 'Trakt is not answering right now: it limits how often it can be asked. Showing what this device already knows.';
+  if (e instanceof TraktBusyError) return t('Trakt is not answering right now: it limits how often it can be asked. Showing what this device already knows.');
   // TMDB and Trakt are fetched directly, the Worker through lib/api.ts: both ways of saying "no answer".
-  if (isNetworkError(e) || (e instanceof ApiError && e.code === 'offline')) return 'No connection. Showing what this device already knows.';
-  return e instanceof Error ? e.message : 'Trakt did not answer.';
+  if (isNetworkError(e) || (e instanceof ApiError && e.code === 'offline')) return t('No connection. Showing what this device already knows.');
+  return e instanceof Error ? e.message : t('Trakt did not answer.');
 }
 
 // ── The row ──────────────────────────────────────────────────────────────────
@@ -102,7 +103,7 @@ export function EpisodeRow({ entry, ticked, exiting, onTick }: {
           <View style={styles.chip}><Text style={styles.chipText}>{epLabel(entry.season, entry.episode)}</Text></View>
           <Text numberOfLines={1} style={[type.serifSm, { flexShrink: 1 }]}>{entry.title}</Text>
         </View>
-        <Text numberOfLines={1} style={type.meta}>{entry.episodeTitle || `Episode ${entry.episode}`}</Text>
+        <Text numberOfLines={1} style={type.meta}>{entry.episodeTitle || t('Episode {episode}', { episode: entry.episode })}</Text>
       </Pressable>
       <Pressable
         onPress={onTickPress}
@@ -111,7 +112,7 @@ export function EpisodeRow({ entry, ticked, exiting, onTick }: {
         disabled={ticked}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: ticked }}
-        accessibilityLabel={`Mark ${entry.title} ${epLabel(entry.season, entry.episode)} watched`}
+        accessibilityLabel={t('Mark {title} {episode} watched', { title: entry.title, episode: epLabel(entry.season, entry.episode) })}
         style={styles.tick}>
         <Animated.View
           pointerEvents="none"
@@ -250,7 +251,7 @@ export function UpNextRail() {
   if (up.entries === null) {
     return (
       <View aria-hidden>
-        <RailHeader title="Up next" />
+        <RailHeader title={t('Up next')} />
         <View style={{ height: SCROLLER_H, gap: EPISODE_ROW_GAP, overflow: 'hidden' }}>
           {[0, 1, 2].map((i) => <Skeleton key={i} style={{ height: EPISODE_ROW_H, borderRadius: radius.lg }} />)}
         </View>
@@ -260,13 +261,13 @@ export function UpNextRail() {
   if (!up.entries.length) {
     return (
       <View>
-        <RailHeader title="Up next" />
+        <RailHeader title={t('Up next')} />
         <Panel style={{ paddingHorizontal: 16, paddingVertical: 14 }}>
           <Text style={type.bodySm}>
-            {up.refreshing ? 'Checking what is next…'
+            {up.refreshing ? t('Checking what is next…')
               : up.error ? up.error
-              : up.filling ? 'Loading your shows…'
-              : 'You are caught up. A show appears here when it has an episode out that you have not watched.'}
+              : up.filling ? t('Loading your shows…')
+              : t('You are caught up. A show appears here when it has an episode out that you have not watched.')}
           </Text>
         </Panel>
       </View>
@@ -274,7 +275,7 @@ export function UpNextRail() {
   }
   return (
     <View>
-      <RailHeader title="Up next" seeAllHref="/wishlist?tab=progress" />
+      <RailHeader title={t('Up next')} seeAllHref="/wishlist?tab=progress" />
       <ScrollView nestedScrollEnabled style={{ height: SCROLLER_H }} contentContainerStyle={{ gap: EPISODE_ROW_GAP }}>
         {up.entries.map((e) => {
           const k = up.entryKey(e);

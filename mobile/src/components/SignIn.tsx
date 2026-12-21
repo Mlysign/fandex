@@ -25,6 +25,7 @@ import { discordAvailable } from '~/lib/discord';
 import { googleAvailable } from '~/lib/google';
 import { activationUrl } from '~/lib/trakt';
 import { color, font, radius, space, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 /**
  * Sign in with Google, coming back to the page this was pressed on. In a
@@ -47,8 +48,8 @@ export function useGoogleSignIn(): { start: () => void; leaving: boolean; error:
         console.warn('google_sign_in_not_started', e instanceof Error ? `${e.name}: ${e.message}` : String(e));
         setLeaving(false);
         setError(web
-          ? 'Could not open Google from this window. A private window that blocks storage cannot sign in this way.'
-          : e instanceof Error ? e.message : 'Could not open Google.');
+          ? t('Could not open Google from this window. A private window that blocks storage cannot sign in this way.')
+          : e instanceof Error ? e.message : t('Could not open Google.'));
       },
     );
   };
@@ -69,7 +70,7 @@ export function useDiscordSignIn(): { start: () => void; leaving: boolean; error
       () => { if (Platform.OS !== 'web') setLeaving(false); },
       (e: unknown) => {
         setLeaving(false);
-        setError(e instanceof Error ? e.message : 'Could not open Discord.');
+        setError(e instanceof Error ? e.message : t('Could not open Discord.'));
       },
     );
   };
@@ -90,7 +91,7 @@ export function useSteamConnect(): { start: () => void; leaving: boolean; error:
       () => { if (Platform.OS !== 'web') setLeaving(false); },
       (e: unknown) => {
         setLeaving(false);
-        setError(e instanceof Error ? e.message : 'Could not open Steam.');
+        setError(e instanceof Error ? e.message : t('Could not open Steam.'));
       },
     );
   };
@@ -114,31 +115,31 @@ export function TraktCodeCard() {
   const copy = () => void Clipboard.setStringAsync(flow.userCode).then(() => setCopied(true));
   return (
     <Panel style={styles.card}>
-      <Text style={type.serifMd}>Confirm this code on Trakt</Text>
+      <Text style={type.serifMd}>{t('Confirm this code on Trakt')}</Text>
       <Text style={type.bodySm}>
-        Open Trakt and the code is already filled in. Confirm it there and this screen carries on by itself.
+        {t('Open Trakt and the code is already filled in. Confirm it there and this screen carries on by itself.')}
       </Text>
       <Pressable
         onPress={copy}
         accessibilityRole="button"
-        accessibilityLabel={`Code ${flow.userCode.split('').join(' ')}. Tap to copy.`}
+        accessibilityLabel={t('Code {code}. Tap to copy.', { code: flow.userCode.split('').join(' ') })}
         style={({ pressed }) => [styles.codeBox, pressed && { opacity: 0.6 }]}>
         <Text style={styles.code}>{flow.userCode}</Text>
-        <Text style={[type.meta, { color: copied ? color.accent : color.textMuted }]}>{copied ? 'Copied' : 'Tap to copy'}</Text>
+        <Text style={[type.meta, { color: copied ? color.accent : color.textMuted }]}>{copied ? t('Copied') : t('Tap to copy')}</Text>
       </Pressable>
       <View style={styles.actions}>
-        <Button label="Open Trakt" variant="primary" size="md" pill onPress={open} />
-        <Button label="Cancel" variant="outline" size="md" pill onPress={auth.cancelTraktSignIn} />
+        <Button label={t('Open Trakt')} variant="primary" size="md" pill onPress={open} />
+        <Button label={t('Cancel')} variant="outline" size="md" pill onPress={auth.cancelTraktSignIn} />
       </View>
       <View style={styles.waiting}>
         <ActivityIndicator size="small" color={color.accent} />
-        <Text style={type.caption}>Waiting for Trakt…</Text>
+        <Text style={type.caption}>{t('Waiting for Trakt…')}</Text>
       </View>
     </Panel>
   );
 }
 
-export function SignIn({ title = 'Sign in', hint }: { title?: string; hint?: string }) {
+export function SignIn({ title = t('Sign in'), hint }: { title?: string; hint?: string }) {
   const auth = useAuth();
   const flow = auth.trakt;
   const google = useGoogleSignIn();
@@ -153,7 +154,7 @@ export function SignIn({ title = 'Sign in', hint }: { title?: string; hint?: str
     <Panel style={styles.card}>
       <Text style={type.serifMd}>{title}</Text>
       <Text style={type.bodySm}>
-        {hint ?? 'Your library, ratings and wishlist live in your Fandex account. Sign in with Trakt to bring them to this device.'}
+        {hint ?? t('Your library, ratings and wishlist live in your Fandex account. Sign in with Trakt to bring them to this device.')}
       </Text>
       {flow.phase === 'error' ? <Text style={[type.caption, { color: color.danger }]}>{flow.message}</Text> : null}
       {google.error ? <Text style={[type.caption, { color: color.danger }]}>{google.error}</Text> : null}
@@ -162,34 +163,34 @@ export function SignIn({ title = 'Sign in', hint }: { title?: string; hint?: str
         <View style={styles.waiting}>
           <ActivityIndicator size="small" color={color.accent} />
           <Text style={type.caption}>
-            {google.leaving ? 'Opening Google…' : discord.leaving ? 'Waiting for Discord…' : flow.phase === 'starting' ? 'Waiting for Trakt…' : 'Signing you in…'}
+            {google.leaving ? t('Opening Google…') : discord.leaving ? t('Waiting for Discord…') : flow.phase === 'starting' ? t('Waiting for Trakt…') : t('Signing you in…')}
           </Text>
         </View>
       ) : (
         <View style={styles.actions}>
           <Button
-            label="Continue with Trakt" variant="secondary" size="lg" onPress={auth.startTraktSignIn}
+            label={t('Continue with Trakt')} variant="secondary" size="lg" onPress={auth.startTraktSignIn}
             icon={<BrandGlyph source="trakt" size={16} />}
           />
           {withGoogle ? (
-            <Button label="Continue with Google" variant="secondary" size="lg" onPress={google.start} icon={<GoogleMark size={16} />} />
+            <Button label={t('Continue with Google')} variant="secondary" size="lg" onPress={google.start} icon={<GoogleMark size={16} />} />
           ) : null}
           {withDiscord ? (
-            <Button label="Continue with Discord" variant="secondary" size="lg" onPress={discord.start} icon={<BrandGlyph source="discord" size={16} />} />
+            <Button label={t('Continue with Discord')} variant="secondary" size="lg" onPress={discord.start} icon={<BrandGlyph source="discord" size={16} />} />
           ) : null}
-          {Platform.OS !== 'web' ? <Button label="Use a code instead" variant="ghost" size="lg" onPress={auth.startTraktCodeSignIn} /> : null}
+          {Platform.OS !== 'web' ? <Button label={t('Use a code instead')} variant="ghost" size="lg" onPress={auth.startTraktCodeSignIn} /> : null}
         </View>
       )}
       {(withGoogle || withDiscord) && !busy ? (
         <Text style={type.caption}>
-          Trakt brings what you have watched and rated there. {withGoogle && withDiscord ? 'Google and Discord only sign' : withGoogle ? 'Google only signs' : 'Discord only signs'} you in, and you can add Trakt later in Settings.
+          {t('Trakt brings what you have watched and rated there.')} {withGoogle && withDiscord ? t('Google and Discord only sign you in, and you can add Trakt later in Settings.') : withGoogle ? t('Google only signs you in, and you can add Trakt later in Settings.') : t('Discord only signs you in, and you can add Trakt later in Settings.')}
         </Text>
       ) : null}
       {/* Only when the app talks to a Worker on this machine (lib/config.ts). The accounts are made for wrecking. */}
       {LOCAL_API && !busy ? (
         <View style={styles.actions}>
-          <Button label="Test account" variant="outline" size="md" onPress={() => void auth.devSignIn('smoketest')} />
-          <Button label="Second test account" variant="ghost" size="md" onPress={() => void auth.devSignIn('plain')} />
+          <Button label={t('Test account')} variant="outline" size="md" onPress={() => void auth.devSignIn('smoketest')} />
+          <Button label={t('Second test account')} variant="ghost" size="md" onPress={() => void auth.devSignIn('plain')} />
         </View>
       ) : null}
     </Panel>

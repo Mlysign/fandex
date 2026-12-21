@@ -10,6 +10,7 @@ import { lastSyncedAt, resetCatalog, rowsNameTitlesNotHeld, syncCatalog } from '
 import { catalogCount } from '~/lib/db';
 import { fillRegionalDates, pointDatesAt } from '~/lib/localDates';
 import { pointTitlesAt } from '~/lib/localTitles';
+import { t, useT } from '~/lib/i18n';
 
 export type SyncState = 'idle' | 'syncing' | 'done' | 'error';
 
@@ -42,10 +43,10 @@ const REVISION_EVERY_MS = 2500;
 
 function describe(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.code === 'offline') return 'No connection. Showing what is already on this device.';
-    return `The catalog server answered ${e.status || e.code}.`;
+    if (e.code === 'offline') return t('No connection. Showing what is already on this device.');
+    return t('The catalog server answered {status}.', { status: String(e.status || e.code) });
   }
-  return e instanceof Error ? e.message : 'The sync failed.';
+  return e instanceof Error ? e.message : t('The sync failed.');
 }
 
 export function CatalogSyncProvider({ children }: { children: ReactNode }) {
@@ -158,8 +159,6 @@ export function CatalogSyncProvider({ children }: { children: ReactNode }) {
         const r: string = wantedRegion.current;
         try {
           if (await pointDatesAt(db, r)) setRevision((v) => v + 1);
-          // Titles in that country's languages, the same way (lib/localTitles.ts).
-          if (await pointTitlesAt(db, r)) setRevision((v) => v + 1);
           if ((await fillRegionalDates(db, r)) > 0) setRevision((v) => v + 1);
         } catch (e) {
           // The worldwide date stays where nothing better is known.
@@ -170,6 +169,17 @@ export function CatalogSyncProvider({ children }: { children: ReactNode }) {
       dating.current = false;
     })();
   }, [db, region, state, syncedAt]);
+
+  // Titles in the app's language (lib/localTitles.ts, lib/i18n): pointed at it
+  // from what this device holds, after every sync and on a change of language.
+  const { titleLangs } = useT();
+  const titleKey = titleLangs.join(',');
+  useEffect(() => {
+    if (state === 'syncing') return;
+    pointTitlesAt(db, titleKey.split(','))
+      .then((moved) => { if (moved) setRevision((v) => v + 1); })
+      .catch((e: unknown) => console.warn('local_titles_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e)));
+  }, [db, titleKey, state, syncedAt]);
 
   const sync = useCallback(() => void run(false), [run]);
   const resync = useCallback(() => void run(true), [run]);

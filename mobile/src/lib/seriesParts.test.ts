@@ -10,10 +10,10 @@ const card = (title: string, releaseDate: string | null, part?: CardPart, type: 
 describe("a title's part in its series", () => {
   it('says a numbered part by its number and everything beside the parts by its kind', () => {
     expect(bookPart({ position: 2, kind: 'main' })).toEqual({ label: 'Part 2', rank: 0, order: 2 });
-    expect(bookPart({ position: 3.5, kind: 'novella' })).toEqual({ label: 'Novella', rank: 1, order: 3.5 });
+    expect(bookPart({ position: 3.5, kind: 'novella' })).toEqual({ label: 'Novella', rank: 1, order: 3.5, kind: 'novella' });
     expect(bookPart({ position: 0.5, kind: 'short' })?.label).toBe('Short story');
     expect(bookPart({ position: 0.2, kind: 'side' })?.label).toBe('Side story');
-    expect(bookPart({ position: null, kind: 'collection' })).toEqual({ label: 'Collection', rank: 2, order: 0 });
+    expect(bookPart({ position: null, kind: 'collection' })).toEqual({ label: 'Collection', rank: 2, order: 0, kind: 'collection' });
     // An answer from a Worker before 2026-11-29 carries none, and a kind this app does not know prints nothing.
     expect(bookPart(undefined)).toBeUndefined();
     expect(bookPart({ position: 1, kind: 'prequel' } as never)).toBeUndefined();

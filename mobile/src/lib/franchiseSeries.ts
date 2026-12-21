@@ -19,12 +19,15 @@ import { ipDisplayLabel, ipKey } from '@/lib/facets';
 import type { CardItem } from '~/lib/cards';
 import { orderByPart } from '~/lib/seriesParts';
 import { titleIndex } from '~/lib/titleIdentity';
+import { t } from '~/lib/i18n/core';
 
 /** Fewer titles than this is not a series. The item page's series rail starts at three too. */
 export const SERIES_MIN = 3;
 
 /** How a medium is named in a series' title: "Harry Potter books". */
-const PLURAL: Record<string, string> = { movie: 'films', show: 'shows', game: 'games', book: 'books', boardgame: 'board games' };
+const SERIES_OF = (name: string, type: string): string =>
+  type === 'movie' ? t('{name} films', { name }) : type === 'show' ? t('{name} shows', { name }) : type === 'game' ? t('{name} games', { name })
+  : type === 'book' ? t('{name} books', { name }) : type === 'boardgame' ? t('{name} board games', { name }) : `${name} ${type}`;
 /** Series that start the same year: the source before the screen, the screen before the game. */
 const MEDIA_ORDER = ['book', 'movie', 'show', 'game', 'boardgame'];
 
@@ -95,7 +98,7 @@ export function splitSeries(input: {
     if (list.length < SERIES_MIN) continue;
     const type = g.slice(g.lastIndexOf('|') + 1);
     // In the order a series is read: its numbered parts, then what sits between them, then the rest oldest first.
-    series.push({ id: g, label: `${labels.get(g)} ${PLURAL[type] ?? type}`, items: orderByPart(list) });
+    series.push({ id: g, label: SERIES_OF(labels.get(g) ?? '', type), items: orderByPart(list) });
   }
   const grouped = new Set(series.flatMap((s) => s.items));
   // The grid keeps the order it was given: the page's sort.

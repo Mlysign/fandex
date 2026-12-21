@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Img } from '~/components/Img';
 import { color, font, radius, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 export interface PopularPerson {
   key: string;
@@ -23,10 +24,10 @@ export interface PopularPerson {
 /** The site's roleLabel (src/lib/personRail.ts). A book's creator is its author, a board game's its designer. */
 export function roleLabel(role: string, topType?: string): string {
   switch (role) {
-    case 'director': return 'Director';
-    case 'writer': return 'Writer';
-    case 'creator': return topType === 'book' ? 'Author' : topType === 'boardgame' ? 'Designer' : 'Creator';
-    case 'cast': return 'Actor';
+    case 'director': return t('Director');
+    case 'writer': return t('Writer');
+    case 'creator': return topType === 'book' ? t('Author') : topType === 'boardgame' ? t('Designer') : t('Creator');
+    case 'cast': return t('Actor');
     default: return role.charAt(0).toUpperCase() + role.slice(1);
   }
 }

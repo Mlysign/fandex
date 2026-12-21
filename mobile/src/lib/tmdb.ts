@@ -7,10 +7,10 @@
 
 import { ipDisplayLabel } from '@/lib/facets';
 import { tmdbGenreNames } from '@/lib/tmdbGenres';
-import { titleLanguagesFor } from '@/lib/titles';
 import { TMDB_API_KEY, tmdbConfigured } from '~/lib/config';
 import type { MediaType } from '~/lib/api';
 import { releaseOrderNumbers } from '~/lib/seriesParts';
+import { t } from '~/lib/i18n/core';
 
 export interface ProviderCard {
   source: 'tmdb' | 'igdb' | 'openlibrary' | 'hardcover' | 'bgg';
@@ -27,15 +27,16 @@ export interface ProviderCard {
 const BASE = 'https://api.themoviedb.org/3';
 
 /**
- * The language TMDB answers a country in ("de-DE"): its titles then come in
- * the account's language (2026-11-21). TMDB matches every language's title and
- * its other names whatever is asked ("Kimi no Na wa" finds Your Name.), and
- * answers one card per film.
+ * The language TMDB answers in ("de-DE"): the app's title language with the
+ * country, so its titles come as the rest of the app shows them (titles follow
+ * the app language since 2026-12-20; before, the country's). TMDB matches every
+ * language's title and its other names whatever is asked ("Kimi no Na wa"
+ * finds Your Name.), and answers one card per film.
  */
-export function tmdbLanguage(region: string | null | undefined): string {
+export function tmdbLanguage(region: string | null | undefined, titleLang = 'en'): string {
   const country = String(region ?? '').trim().toUpperCase();
-  const lang = titleLanguagesFor(country)[0];
-  return /^[A-Z]{2}$/.test(country) ? `${lang}-${country}` : 'en-US';
+  const lang = /^[a-z]{2}$/.test(titleLang) ? titleLang : 'en';
+  return /^[A-Z]{2}$/.test(country) ? `${lang}-${country}` : `${lang}-${lang === 'en' ? 'US' : lang.toUpperCase()}`;
 }
 
 /** Films and shows matching a title, most-voted first, titled in `language` (`tmdbLanguage`). Empty when no key is configured. */
@@ -51,7 +52,7 @@ export async function searchTmdb(query: string, signal?: AbortSignal, language =
       source: 'tmdb',
       sourceId: String(r.id),
       type: r.media_type === 'movie' ? 'movie' : 'show',
-      title: r.title ?? r.name ?? 'Untitled',
+      title: r.title ?? r.name ?? t('Untitled'),
       releaseDate: r.release_date || r.first_air_date || null,
       posterUrl: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : null,
       votes: typeof r.vote_count === 'number' ? r.vote_count : 0,
@@ -207,7 +208,7 @@ export async function tmdbUpcoming(type: 'movie' | 'show', page: number, region:
       source: 'tmdb',
       sourceId: String(r.id),
       type,
-      title: r.title ?? r.name ?? 'Untitled',
+      title: r.title ?? r.name ?? t('Untitled'),
       releaseDate: r.release_date || r.first_air_date || null,
       posterUrl: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : null,
       votes: typeof r.vote_count === 'number' ? r.vote_count : 0,
@@ -230,7 +231,7 @@ export async function tmdbTrending(type: 'movie' | 'show', page: number, signal?
       source: 'tmdb' as const,
       sourceId: String(r.id),
       type,
-      title: r.title ?? r.name ?? 'Untitled',
+      title: r.title ?? r.name ?? t('Untitled'),
       releaseDate: r.release_date || r.first_air_date || null,
       posterUrl: `https://image.tmdb.org/t/p/w342${r.poster_path}`,
       votes: typeof r.vote_count === 'number' ? r.vote_count : 0,
@@ -260,7 +261,7 @@ function collectionOf(c: any, name: string, ownId: string | null): TmdbCollectio
   const parts = all
     .filter((p) => String(p.id) !== ownId && p.poster_path)
     .map((p): CollectionPart => ({
-      source: 'tmdb', sourceId: String(p.id), type: 'movie', title: p.title ?? 'Untitled',
+      source: 'tmdb', sourceId: String(p.id), type: 'movie', title: p.title ?? t('Untitled'),
       releaseDate: p.release_date || null, posterUrl: `https://image.tmdb.org/t/p/w342${p.poster_path}`,
       votes: typeof p.vote_count === 'number' ? p.vote_count : 0,
       ...(numbers.has(String(p.id)) ? { number: numbers.get(String(p.id)) } : {}),

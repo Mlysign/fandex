@@ -16,9 +16,10 @@ import { GOOGLE_APP_RETURN, takeGoogleReturn } from '~/lib/google';
 import { signInLanding } from '~/lib/returnTo';
 import { usePageTitle } from '~/lib/pageTitle';
 import { color, space, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 export default function GoogleReturn() {
-  usePageTitle('Signing in');
+  usePageTitle(t('Signing in'));
   const auth = useAuth();
   const router = useRouter();
   const [failed, setFailed] = useState<{ message: string; returnTo: string } | null>(null);
@@ -40,12 +41,12 @@ export default function GoogleReturn() {
     if (!back.ok) {
       // Saying no at Google is a decision, not a failure: back to where they were.
       if (back.reason === 'declined') router.replace(returnTo);
-      else setFailed({ message: 'This sign-in did not come from this window, or it was already used. Start it again.', returnTo: back.returnTo });
+      else setFailed({ message: t('This sign-in did not come from this window, or it was already used. Start it again.'), returnTo: back.returnTo });
       return;
     }
     finishGoogleSignIn(back.idToken, back.secret).then(
       (outcome) => router.replace((signInLanding(outcome, back.returnTo) ?? returnTo) as Href),
-      (e: unknown) => setFailed({ message: e instanceof Error ? e.message : 'The sign-in did not finish.', returnTo: back.returnTo }),
+      (e: unknown) => setFailed({ message: e instanceof Error ? e.message : t('The sign-in did not finish.'), returnTo: back.returnTo }),
     );
   }, [ready, finishGoogleSignIn, router]);
 
@@ -53,20 +54,20 @@ export default function GoogleReturn() {
     <View style={styles.screen}>
       {GOOGLE_APP_RETURN ? (
         <View style={styles.box}>
-          <Text style={type.serifMd}>Back to the Fandex app</Text>
-          <Text style={type.bodySm}>Your Google sign-in continues in the app. If it did not open, tap the button.</Text>
-          <Button label="Open the app" variant="primary" size="md" pill onPress={() => { window.location.href = GOOGLE_APP_RETURN as string; }} />
+          <Text style={type.serifMd}>{t('Back to the Fandex app')}</Text>
+          <Text style={type.bodySm}>{t('Your Google sign-in continues in the app. If it did not open, tap the button.')}</Text>
+          <Button label={t('Open the app')} variant="primary" size="md" pill onPress={() => { window.location.href = GOOGLE_APP_RETURN as string; }} />
         </View>
       ) : failed ? (
         <View style={styles.box}>
-          <Text style={type.serifMd}>Google sign-in did not finish</Text>
+          <Text style={type.serifMd}>{t('Google sign-in did not finish')}</Text>
           <Text style={type.bodySm}>{failed.message}</Text>
-          <Button label="Back" variant="primary" size="md" pill onPress={() => router.replace(failed.returnTo as Href)} />
+          <Button label={t('Back')} variant="primary" size="md" pill onPress={() => router.replace(failed.returnTo as Href)} />
         </View>
       ) : (
         <View style={styles.waiting}>
           <ActivityIndicator size="small" color={color.accent} />
-          <Text style={type.caption}>Signing you in…</Text>
+          <Text style={type.caption}>{t('Signing you in…')}</Text>
         </View>
       )}
     </View>

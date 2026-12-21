@@ -26,6 +26,7 @@ import { facetVocab, matchVocab, type VocabEntry } from '~/lib/facetVocab';
 import { handSearchQuery } from '~/lib/searchHandoff';
 import { catalogSearchNames } from '~/lib/localTitles';
 import { color, font, radius, type, TYPE_LABEL } from '~/theme';
+import { t } from '~/lib/i18n';
 
 const MIN_CHARS = 3;
 const PER_GROUP = 5;
@@ -67,7 +68,7 @@ const facetOption = (group: 'People' | 'Tags', e: VocabEntry): Option => ({
   group,
   href: e.kind === 'person' ? `/person/${keyToSlug(e.key)}` : `/tag/${keyToSlug(spokenKey(e.key))}`,
   label: e.label,
-  meta: `${e.kind === 'person' ? 'person' : 'tag'} · ${e.count}`,
+  meta: `${e.kind === 'person' ? t('person') : t('tag')} · ${e.count}`,
   key: `${e.kind}|${e.key}`,
 });
 
@@ -147,7 +148,7 @@ export function NavSearch() {
       <Pressable
         onPress={() => { setOpen(true); setTimeout(() => input.current?.focus(), 0); }}
         accessibilityRole="button"
-        accessibilityLabel="Search titles, people and tags"
+        accessibilityLabel={t('Search titles, people and tags')}
         hitSlop={4}
         style={styles.circle}>
         <Search size={16} color={color.textSecondary} />
@@ -165,9 +166,9 @@ export function NavSearch() {
           onChangeText={setQ}
           onKeyPress={onKey as never}
           onSubmitEditing={onSubmit}
-          placeholder="Search titles, people, tags…"
+          placeholder={t('Search titles, people, tags…')}
           placeholderTextColor={color.textSecondary}
-          accessibilityLabel="Search titles, people and tags"
+          accessibilityLabel={t('Search titles, people and tags')}
           returnKeyType="search"
           autoCorrect={false}
           style={styles.input}
@@ -177,16 +178,16 @@ export function NavSearch() {
         <View style={styles.list} accessibilityRole={Platform.OS === 'web' ? ('listbox' as never) : undefined}>
           {noMatches ? (
             <View>
-              <Text style={[type.caption, styles.none]}>No matches in the catalog</Text>
+              <Text style={[type.caption, styles.none]}>{t('No matches in the catalog')}</Text>
               <Pressable onPress={() => searchAll(q.trim())} style={(s) => [styles.row, (s as { hovered?: boolean }).hovered && styles.rowOn]}>
                 <Text style={[type.bodySm, { color: color.textSecondary }]} numberOfLines={1}>
-                  Search all of Fandex for <Text style={{ color: color.textPrimary }}>{q.trim()}</Text> →
+                  {t('Search all of Fandex for')} <Text style={{ color: color.textPrimary }}>{q.trim()}</Text> →
                 </Text>
               </Pressable>
             </View>
           ) : groups.map(({ g, rows }) => (
             <View key={g}>
-              <Text style={styles.group}>{g}</Text>
+              <Text style={styles.group}>{g === 'People' ? t('People') : g === 'Tags' ? t('Tags') : t('Titles')}</Text>
               {rows.map(({ o, i }) => (
                 <Pressable
                   key={o.key}

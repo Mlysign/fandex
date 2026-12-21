@@ -27,6 +27,7 @@ import { useTitleRecs } from '~/lib/RecommendProvider';
 import { axisRows, PULL_SHOWN, pullSentence, scoreSentence, signed, tasteSentence } from '~/lib/scoreReasons';
 import { parseFacets, useScores } from '~/lib/ScoreProvider';
 import { color, font, radius, type, TYPE_LABEL } from '~/theme';
+import { t } from '~/lib/i18n';
 
 /** The whole match for one title, worked out once it is shown. */
 function useMatch(item: CardItem, enabled: boolean): FandexScore | null {
@@ -113,7 +114,7 @@ export function ScoreExplainerBody({ item, match: row, state }: { item: CardItem
           {row.level != null ? <Text style={[type.caption, { color: REC_TONE[row.level] }]}>{REC_NAME[row.level]}</Text> : null}
           {rated || state.wishlisted ? (
             <Text style={type.caption}>
-              {rated ? `★ ${state.rating!.toFixed(1)}/10` : ''}{rated && state.wishlisted ? ' · ' : ''}{state.wishlisted ? 'On your wishlist' : ''}
+              {rated ? `★ ${state.rating!.toFixed(1)}/10` : ''}{rated && state.wishlisted ? ' · ' : ''}{state.wishlisted ? t('On your wishlist') : ''}
             </Text>
           ) : null}
           {top.length ? (
@@ -132,12 +133,12 @@ export function ScoreExplainerBody({ item, match: row, state }: { item: CardItem
         </>
       ) : (
         <>
-          <Text style={type.meta}>{item.releaseDate ? shortDate(item.releaseDate) : 'TBA'} · {TYPE_LABEL[item.type] ?? item.type}</Text>
+          <Text style={type.meta}>{item.releaseDate ? shortDate(item.releaseDate) : t('TBA')} · {TYPE_LABEL[item.type] ?? item.type}</Text>
           {/* Said in words: an explainer showing only what the card already says reads as broken (the site, 2026-09-03). */}
           <Text style={type.caption}>
-            {auth.status !== 'signedIn' ? 'Sign in and rate a few titles to see what you would probably rate this.'
-              : !item.id ? 'Not in the catalog yet, so there is nothing to score it on.'
-              : 'Not enough about this title, or about your taste yet, to score it.'}
+            {auth.status !== 'signedIn' ? t('Sign in and rate a few titles to see what you would probably rate this.')
+              : !item.id ? t('Not in the catalog yet, so there is nothing to score it on.')
+              : t('Not enough about this title, or about your taste yet, to score it.')}
           </Text>
         </>
       )}

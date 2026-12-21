@@ -28,7 +28,8 @@ import { REC_TONE, RecIcon, SEAL_BAND_TONE } from '~/components/RecSeal';
 import { facetId, type FandexScore, type FollowMode, type ScoreReason } from '~/lib/fandexScore';
 import { REC_NAME, REC_WORD, type FacetRec, type TitleLabel, type TitleReason } from '~/lib/recommend';
 import { axisRows, cappedRows, PULL_SHOWN, pullLine, pullSentence, reasonHref, tasteSentence } from '~/lib/scoreReasons';
-import { color, font, radius, TYPE_LABEL } from '~/theme';
+import { color, font, radius, TYPE_LABEL, TYPE_NOUNS } from '~/theme';
+import { t, textRecord } from '~/lib/i18n';
 
 /** `settling`: signed in, and your library is still arriving on this device. */
 export type ScorePanelState = 'anon' | 'settling' | 'cold' | 'none' | 'scored';
@@ -41,10 +42,10 @@ export const SEAL_SIZE = 88;
 
 // The site's ROLE_LABELS (src/lib/constants.ts). Franchise is singular on
 // purpose: a title belongs to one, so it reads as a row heading.
-const ROLE_LABELS: Record<string, string> = {
-  director: 'Director', writer: 'Writer', creator: 'Creator', cast: 'Cast',
-  developer: 'Developer', publisher: 'Publisher', studio: 'Studio', network: 'Network', ip: 'Franchise',
-};
+const ROLE_LABELS = textRecord<string>(() => ({
+  director: t('Director'), writer: t('Writer'), creator: t('Creator'), cast: t('Cast'),
+  developer: t('Developer'), publisher: t('Publisher'), studio: t('Studio'), network: t('Network'), ip: t('Franchise'),
+}));
 
 /** A row's points on the score's own scale, whole (the number is whole, so its parts are too). Under half a point is "0", unsigned. */
 const points = (n: number) => {
@@ -53,13 +54,13 @@ const points = (n: number) => {
 };
 
 /** What the seal says in words, for a screen reader and for the states with no number. */
-const SAYS: Record<ScorePanelState, string> = {
-  anon: 'Sign in to see your Fandex Score',
-  settling: 'Your Fandex Score: reading your library',
-  cold: 'Your Fandex Score: rate a few titles to unlock it',
-  none: 'Your Fandex Score: not enough ratings yet to score this',
-  scored: 'Your Fandex Score',
-};
+const SAYS = textRecord<ScorePanelState>(() => ({
+  anon: t('Sign in to see your Fandex Score'),
+  settling: t('Your Fandex Score: reading your library'),
+  cold: t('Your Fandex Score: rate a few titles to unlock it'),
+  none: t('Your Fandex Score: not enough ratings yet to score this'),
+  scored: t('Your Fandex Score'),
+}));
 
 export function ScoreSeal({ state, fandex, size = SEAL_SIZE, onWhy, onSignIn, signInHref }: {
   /** Null while the session or the profile is still being read: the empty ring. */
@@ -97,7 +98,7 @@ export function ScoreSeal({ state, fandex, size = SEAL_SIZE, onWhy, onSignIn, si
           />
         ) : null}
         <SvgText fontFamily={font.mono} fontSize={6.4} letterSpacing={2.3} fill={color.accent}>
-          <TextPath href={`#${id}`} startOffset="2%">YOUR FANDEX SCORE · YOUR FANDEX SCORE ·</TextPath>
+          <TextPath href={`#${id}`} startOffset="2%">{t('YOUR FANDEX SCORE · YOUR FANDEX SCORE ·')}</TextPath>
         </SvgText>
       </Svg>
       {shown != null ? (
@@ -106,14 +107,14 @@ export function ScoreSeal({ state, fandex, size = SEAL_SIZE, onWhy, onSignIn, si
         <Text style={[styles.number, { color: color.textSecondary, fontSize: size * 0.24, lineHeight: size * 0.3 }]}>…</Text>
       ) : state && state !== 'scored' ? (
         <Text style={[styles.word, state === 'anon' && { color: color.accent }]}>
-          {state === 'anon' ? 'Sign in' : state === 'cold' ? 'Rate\na few' : 'No score\nyet'}
+          {state === 'anon' ? t('Sign in') : state === 'cold' ? t('Rate\na few') : t('No score\nyet')}
         </Text>
       ) : null}
       {why ? <View style={styles.q}><Text style={styles.qText}>?</Text></View> : null}
     </Animated.View>
   );
 
-  const label = scored ? `${SAYS.scored} ${shown}${why ? '. Show why' : ''}` : state ? SAYS[state] : 'Your Fandex Score';
+  const label = scored ? `${SAYS.scored} ${shown}${why ? `. ${t('Show why')}` : ''}` : state ? SAYS[state] : t('Your Fandex Score');
   if (state === 'anon') {
     // On a page with no script (the website's static title page) it is a link instead: `signInHref`.
     const anchor = signInHref && Platform.OS === 'web' ? ({ href: signInHref } as object) : null;
@@ -168,7 +169,7 @@ function WhyRing({ rows, fandex, size = 132 }: { rows: ScoreReason[]; fandex: Fa
         }) : null}
       </Svg>
       <Text style={[styles.ringNumber, { color: bandColor(fandex.band) }]}>{Math.round(fandex.score)}</Text>
-      <Text style={styles.ringUsual}>USUAL {Math.round(fandex.center)}</Text>
+      <Text style={styles.ringUsual}>{t('USUAL')} {Math.round(fandex.center)}</Text>
     </View>
   );
 }
@@ -203,28 +204,28 @@ function RecommendedBlock({ recommended, onOpen, band }: { recommended: TitleLab
   };
   return (
     <View style={styles.rows}>
-      <Text style={styles.groupTitle}>How strongly Fandex recommends it · not in the number</Text>
+      <Text style={styles.groupTitle}>{t('How strongly Fandex recommends it · not in the number')}</Text>
       <View style={styles.recHead}>
         <RecIcon level={level} size={26} tone={tone} />
         <Text style={[styles.recName, { color: tone }]}>{REC_NAME[level]}</Text>
       </View>
       {rec.for.length ? (
         <View style={styles.recGroup}>
-          <Text style={styles.sentence}>What speaks for it</Text>
+          <Text style={styles.sentence}>{t('What speaks for it')}</Text>
           {rec.for.slice(0, REC_FOR_SHOWN).map(line)}
           {rec.for.length > REC_FOR_SHOWN ? <Text style={styles.sentence}>and {rec.for.length - REC_FOR_SHOWN} more</Text> : null}
         </View>
       ) : null}
       {rec.against.length ? (
         <View style={styles.recGroup}>
-          <Text style={styles.sentence}>What speaks against it</Text>
+          <Text style={styles.sentence}>{t('What speaks against it')}</Text>
           {rec.against.slice(0, REC_AGAINST_SHOWN).map(line)}
           {rec.against.length > REC_AGAINST_SHOWN ? <Text style={styles.sentence}>and {rec.against.length - REC_AGAINST_SHOWN} more</Text> : null}
         </View>
       ) : null}
-      {!rec.for.length && !rec.against.length ? <Text style={styles.small}>Nothing on this title stands out for you either way.</Text> : null}
+      {!rec.for.length && !rec.against.length ? <Text style={styles.small}>{t('Nothing on this title stands out for you either way.')}</Text> : null}
       <Text style={styles.sentence}>
-        The seal&apos;s shape goes by how you rate what this title carries and how often you pick it. The number is what you would probably rate the title itself.
+        {t('The seal’s shape goes by how you rate what this title carries and how often you pick it. The number is what you would probably rate the title itself.')}
       </Text>
     </View>
   );
@@ -256,8 +257,8 @@ export function WhySheet({ open, onClose, fandex, title, type: mediaType, catego
   const pullRows = PULL_SHOWN ? axisRows(fandex.reasons, 'pull') : [];
   const tasteRows = axisRows(fandex.reasons, 'taste');
   const capped = cappedRows(fandex.reasons);
-  const groupLabel = (r: ScoreReason) => (r.kind === 'tag' ? categoryLabel(r.category ?? 'other') ?? r.category ?? 'other' : ROLE_LABELS[r.role ?? ''] ?? 'Person');
-  const medium = mediaType ? (TYPE_LABEL[mediaType] ?? mediaType).toLowerCase() : null;
+  const groupLabel = (r: ScoreReason) => (r.kind === 'tag' ? categoryLabel(r.category ?? 'other') ?? r.category ?? 'other' : ROLE_LABELS[r.role ?? ''] ?? t('Person'));
+  const medium = mediaType ? TYPE_NOUNS[mediaType] ?? mediaType : null;
 
   const row = (r: ScoreReason) => {
     const tint = FACET_HEX[facetClassOf(r)];
@@ -283,9 +284,9 @@ export function WhySheet({ open, onClose, fandex, title, type: mediaType, catego
         {r.axis === 'pull' && onFollow ? (
           <Pressable
             onPress={() => onFollow(r, mode === 'follow' ? null : 'follow')} hitSlop={8} accessibilityRole="button"
-            accessibilityLabel={mode === 'follow' ? `Stop following ${r.label}` : `Follow ${r.label}`}
+            accessibilityLabel={mode === 'follow' ? t('Stop following {label}', { label: r.label }) : t('Follow {label}', { label: r.label })}
             style={({ pressed }) => [styles.follow, mode === 'follow' && styles.followOn, pressed && { opacity: 0.6 }]}>
-            <Text style={[styles.followText, mode === 'follow' && { color: color.textOnAccent }]}>{mode === 'follow' ? 'Following' : 'Follow'}</Text>
+            <Text style={[styles.followText, mode === 'follow' && { color: color.textOnAccent }]}>{mode === 'follow' ? t('Following') : t('Follow')}</Text>
           </Pressable>
         ) : null}
         {/* A pull row carries no points: it is beside the number, not in it. */}
@@ -295,38 +296,38 @@ export function WhySheet({ open, onClose, fandex, title, type: mediaType, catego
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title={`Why ${shown}?`}>
+    <Sheet open={open} onClose={onClose} title={t('Why {shown}?', { shown })}>
       <ScrollView style={{ maxHeight: 600 }} contentContainerStyle={styles.breakdown}>
         <View style={styles.lead}>
           <WhyRing rows={tasteRows} fandex={fandex} />
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
             <Text style={styles.leadTitle} numberOfLines={3}>{title}</Text>
             <Text style={styles.leadNote}>
-              {medium ? `Your usual for ${medium}s ${Math.round(fandex.center)}` : `Your usual ${Math.round(fandex.center)}`}
-              {'\n'}Solid: pushed it up · striped: down
+              {medium ? t('Your usual for {medium} {center}', { medium, center: Math.round(fandex.center) }) : t('Your usual {center}', { center: Math.round(fandex.center) })}
+              {'\n'}{t('Solid: pushed it up · striped: down')}
             </Text>
           </View>
         </View>
 
         <View style={styles.rows}>
-          {tasteRows.length ? tasteRows.map(row) : <Text style={styles.small}>None of your ratings touch this title&apos;s facets.</Text>}
+          {tasteRows.length ? tasteRows.map(row) : <Text style={styles.small}>{t('None of your ratings touch this title’s facets.')}</Text>}
         </View>
 
         {recommended ? <RecommendedBlock recommended={recommended} band={fandex.band} onOpen={onOpenFacet ? (href) => { onClose(); onOpenFacet(href); } : undefined} /> : null}
 
         {!PULL_SHOWN ? null : fandex.pull ? (
           <View style={styles.rows}>
-            <Text style={styles.groupTitle}>What you pick · not in the number</Text>
+            <Text style={styles.groupTitle}>{t('What you pick · not in the number')}</Text>
             {pull ? <Text style={styles.small}>{pull}</Text> : null}
-            {pullRows.length ? pullRows.map(row) : <Text style={styles.small}>Nothing on this title stands out from how often you usually pick things.</Text>}
+            {pullRows.length ? pullRows.map(row) : <Text style={styles.small}>{t('Nothing on this title stands out from how often you usually pick things.')}</Text>}
           </View>
         ) : (
-          <Text style={styles.small}>How often you pick this kind of thing is not measured here yet: the ordinary titles it is compared with are still arriving on this device.</Text>
+          <Text style={styles.small}>{t('How often you pick this kind of thing is not measured here yet: the ordinary titles it is compared with are still arriving on this device.')}</Text>
         )}
 
         {capped.length ? (
           <View style={{ gap: 8 }}>
-            <Text style={styles.groupTitle}>Also here, not counted: only the strongest few of each kind count</Text>
+            <Text style={styles.groupTitle}>{t('Also here, not counted: only the strongest few of each kind count')}</Text>
             <View style={styles.cappedWrap}>
               {capped.slice(0, 12).map((r) => (
                 <Text key={`${r.axis}|${r.kind}|${r.role ?? ''}|${r.label}`} style={styles.cappedChip} numberOfLines={1}>{r.label} {points(r.impact)}</Text>
@@ -340,7 +341,7 @@ export function WhySheet({ open, onClose, fandex, title, type: mediaType, catego
           {...(Platform.OS === 'web' && !onOpenFacet ? ({ href: HOW_IT_WORKS } as object) : null)}
           onPress={onOpenFacet ? () => { onClose(); onOpenFacet(HOW_IT_WORKS); } : undefined}
           accessibilityRole="link" hitSlop={8} style={({ pressed }) => [styles.how, pressed && { opacity: 0.6 }]}>
-          <Text style={[styles.small, { color: color.accent }]}>How the score works</Text>
+          <Text style={[styles.small, { color: color.accent }]}>{t('How the score works')}</Text>
         </Pressable>
       </ScrollView>
     </Sheet>

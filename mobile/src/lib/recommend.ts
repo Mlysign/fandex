@@ -33,6 +33,7 @@ import { seedFor } from '@/lib/dailyRotation';
 import { spokenKey } from './facetImpact';
 import { facetId, facetImpact, MIN_RATED_FOR_FANDEX_SCORE, occurrenceWeight, resolveFacets, type Profile, type ScoreFacet, type Taxonomy } from './fandexScore';
 import type { PickRatio } from './seekOut';
+import { num, t, textRecord } from '~/lib/i18n/core';
 
 /** 0 LOW, 1 AVERAGE, 2 HIGH, 3 VERY HIGH. */
 export type RecLevel = 0 | 1 | 2 | 3;
@@ -452,14 +453,19 @@ export function discoveryFacets(recs: FacetRecs, day: string): DiscoveryFacet[] 
 // ── In words ─────────────────────────────────────────────────────────────────
 
 /** The word on the seal's rim. */
-export const REC_WORD = ['Low', 'Average', 'High', 'Very high'] as const;
+export const REC_WORD = textRecord<RecLevel>(() => ({ 0: t('Low'), 1: t('Average'), 2: t('High'), 3: t('Very high') }));
 /** The label as a line of its own. Placeholders Nils kept from the drafts; his to rename. */
-export const REC_NAME = ['Low recommendation', 'Average recommendation', 'Highly recommended', 'Very highly recommended'] as const;
+export const REC_NAME = textRecord<RecLevel>(() => ({
+  0: t('Low recommendation'), 1: t('Average recommendation'), 2: t('Highly recommended'), 3: t('Very highly recommended'),
+}));
 
-const WHAT: Record<ScoreFacet['kind'], string> = { tag: 'this tag', person: 'this person', company: 'this studio', ip: 'this franchise' };
+const WHAT = textRecord<ScoreFacet['kind']>(() => ({ tag: t('this tag'), person: t('this person'), company: t('this studio'), ip: t('this franchise') }));
+const WHAT_TITLES = textRecord<ScoreFacet['kind']>(() => ({
+  tag: t('titles with this tag'), person: t('titles with this person'), company: t('titles from this studio'), ip: t('titles in this franchise'),
+}));
 
 /** "6 times", "1.6 times": a whole number from two up. */
-const timesWord = (x: number) => (x >= 1.95 ? `${Math.round(x)} times` : `${x.toFixed(1)} times`);
+const timesWord = (x: number) => t('{times} times', { times: x >= 1.95 ? num(Math.round(x)) : num(Number(x.toFixed(1))) });
 
 /**
  * The label in a sentence: how you rate it, and how often you pick it.
@@ -467,22 +473,22 @@ const timesWord = (x: number) => (x >= 1.95 ? `${Math.round(x)} times` : `${x.to
  * more often than average."
  */
 export function recSentence(rec: FacetRec): string {
-  const what = `titles ${rec.kind === 'ip' ? 'in' : rec.kind === 'company' ? 'from' : 'with'} ${WHAT[rec.kind]}`;
+  const what = WHAT_TITLES[rec.kind];
   const rated = rec.impact != null || rec.wouldBe != null;
   const rate = !rated ? null
-    : rec.imp >= 1 ? 'above your average'
-    : rec.imp >= 0.3 ? 'a little above your average'
-    : rec.imp > -0.3 ? 'about your average'
-    : rec.imp > -1 ? 'a little below your average'
-    : 'below your average';
-  const pick = rec.pull ? `${timesWord(rec.pull)} more often than average` : null;
+    : rec.imp >= 1 ? t('above your average')
+    : rec.imp >= 0.3 ? t('a little above your average')
+    : rec.imp > -0.3 ? t('about your average')
+    : rec.imp > -1 ? t('a little below your average')
+    : t('below your average');
+  const pick = rec.pull ? t('{times} more often than average', { times: timesWord(rec.pull) }) : null;
   if (rate && pick) {
     // Picked often and rated low is the case worth a "but".
     return rec.imp <= -0.3
-      ? `You pick ${what} ${pick}, but rate them ${rate}.`
-      : `You rate ${what} ${rate} and pick them ${pick}.`;
+      ? t('You pick {what} {pick}, but rate them {rate}.', { what, pick, rate })
+      : t('You rate {what} {rate} and pick them {pick}.', { what, rate, pick });
   }
-  if (rate) return `You rate ${what} ${rate}. You do not pick them more often than average.`;
-  if (pick) return `You pick ${what} ${pick}. You have not rated any of them yet.`;
-  return `Too few of your titles carry ${WHAT[rec.kind]} to say more.`;
+  if (rate) return t('You rate {what} {rate}. You do not pick them more often than average.', { what, rate });
+  if (pick) return t('You pick {what} {pick}. You have not rated any of them yet.', { what, pick });
+  return t('Too few of your titles carry {what} to say more.', { what: WHAT[rec.kind] });
 }

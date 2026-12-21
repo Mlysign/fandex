@@ -6,17 +6,20 @@
 // row is on every public page and on the You tab, and not only behind a menu.
 
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { t } from '~/lib/i18n';
+import { currentLanguage } from '~/lib/i18n/core';
 import { launchLinks } from '~/lib/launch';
 import { color, font, space } from '~/theme';
 
 export const SITE_URL = 'https://fandex.org';
 
 // The old site's four, in its order and under its labels (src/components/legal/LegalLinks.tsx).
-const DOCS: [string, string][] = [
-  ['privacy', 'Privacy'],
-  ['terms', 'Terms'],
-  ['support', 'Contact'],
-  ['imprint', 'Imprint'],
+// The site has each page in English and German: German for a German app, English otherwise.
+const DOCS = (): [string, string][] => [
+  ['privacy', t('Privacy')],
+  ['terms', t('Terms')],
+  ['support', t('Contact')],
+  ['imprint', t('Imprint')],
 ];
 
 export function LegalLinks() {
@@ -24,10 +27,10 @@ export function LegalLinks() {
   // The launch pages (/app, /press, …) join the row only once LAUNCHED is true (lib/launch.ts).
   const links: [string, string][] = [
     ...launchLinks().map((p): [string, string] => [p.path, p.label]),
-    ...DOCS.map(([doc, label]): [string, string] => [`/legal/en/${doc}`, label]),
+    ...DOCS().map(([doc, label]): [string, string] => [`/legal/${currentLanguage().code === 'de' ? 'de' : 'en'}/${doc}`, label]),
   ];
   return (
-    <View style={styles.row} accessibilityRole={web ? ('navigation' as never) : undefined} accessibilityLabel="Legal">
+    <View style={styles.row} accessibilityRole={web ? ('navigation' as never) : undefined} accessibilityLabel={t('Legal')}>
       {links.map(([path, label]) => {
         // react-native-web renders a Text with an `href` as an <a>. React Native
         // itself has no such prop, hence the cast.

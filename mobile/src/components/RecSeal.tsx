@@ -29,6 +29,7 @@ import { PRESS, usePressScale } from '~/components/pressFeel';
 import { REC_NAME, REC_WORD, type FacetRec, type FacetRecs, type RecLevel } from '~/lib/recommend';
 import { signed } from '~/lib/scoreReasons';
 import { color, font } from '~/theme';
+import { t, textRecord } from '~/lib/i18n';
 
 /** The level's colour: two golds for the recommended steps, the baseline grey, the secondary grey. */
 export const REC_TONE: Record<RecLevel, string> = { 3: color.accentHover, 2: color.accent, 1: color.scoreBaseline, 0: color.textSecondary };
@@ -103,7 +104,7 @@ export const SEAL_BAND_TONE: Record<'high' | 'usual' | 'low', string> = { high: 
  * HIGH: beads and the dotted inner ring. AVERAGE: a plain rim and the inner
  * ring. LOW: a dashed rim and nothing inside it. The rim lettering on all four.
  */
-export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLION_SIZE, onWhy, says, backed, hint, tone: toneOver }: {
+export function RecMedallion({ level, value, caption = t('Impact'), size = MEDALLION_SIZE, onWhy, says, backed, hint, tone: toneOver }: {
   /** The colour, in place of the level's: a title's seal wears its score's band (`SEAL_BAND_TONE`). */
   tone?: string;
   /** Null: no label to show (still being worked out, or nothing to go by). The seal is drawn empty. */
@@ -128,7 +129,7 @@ export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLIO
   const beads = level === 3 || level === 2;
   const onRim = veryHigh ? color.surface : tone;
   const width = medallionWidth(level, size);
-  const label = says ?? (level == null ? 'No recommendation yet' : `${REC_NAME[level]}${value ? `. ${caption} ${value}` : ''}${onWhy ? '. Show why' : ''}`);
+  const label = says ?? (level == null ? t('No recommendation yet') : `${REC_NAME[level]}${value ? `. ${caption} ${value}` : ''}${onWhy ? `. ${t('Show why')}` : ''}`);
 
   const face = (
     <Animated.View style={{ width, height: size, transform: [{ scale: press.scale }] }}>
@@ -151,7 +152,7 @@ export function RecMedallion({ level, value, caption = 'Impact', size = MEDALLIO
         {level != null ? (
           <>
             <ArcWord text={REC_WORD[level].toUpperCase()} radius={40.5} size={8.4} spacing={2.6} family={font.sansBold} fill={onRim} at="top" />
-            <ArcWord text="RECOMMENDATION" radius={46.8} size={6} spacing={2} family={font.mono} fill={onRim} at="bottom" />
+            <ArcWord text={t('RECOMMENDATION')} radius={46.8} size={6} spacing={2} family={font.mono} fill={onRim} at="bottom" />
             {beads ? (
               <>
                 <G transform="translate(16.5 60)"><Path d={SPARK} fill={onRim} /></G>
@@ -209,7 +210,7 @@ export function RecIcon({ level, text, size = 34, says, tone: toneOver }: {
   const cx = wide ? 32 : 20;
   const fontSize = !text ? 0 : text.length <= 2 ? 21 : text.length === 3 ? 17 : text.length === 4 ? 14 : 12;
   return (
-    <View accessible accessibilityLabel={says ?? (level == null ? 'No recommendation yet' : `${REC_NAME[level]}${text ? `, ${text}` : ''}`)}>
+    <View accessible accessibilityLabel={says ?? (level == null ? t('No recommendation yet') : `${REC_NAME[level]}${text ? `, ${text}` : ''}`)}>
       <Svg width={recIconWidth(level, size)} height={size} viewBox={wide ? '0 0 64 40' : '0 0 40 40'}>
         {wide ? (
           // The tails sit behind the seal, outlined in the page colour so they hold on a light poster too.
@@ -240,35 +241,35 @@ export function RecIcon({ level, text, size = 34, says, tone: toneOver }: {
 
 // ── Why this label ───────────────────────────────────────────────────────────
 
-const ROLE_WORD: Record<string, string> = { cast: 'Cast', writer: 'Writer', director: 'Director', creator: 'Creator', developer: 'Developer', publisher: 'Publisher', studio: 'Studio', network: 'Network', author: 'Author' };
+const ROLE_WORD = textRecord<string>(() => ({ cast: t('Cast'), writer: t('Writer'), director: t('Director'), creator: t('Creator'), developer: t('Developer'), publisher: t('Publisher'), studio: t('Studio'), network: t('Network'), author: t('Author') }));
 
 /** How you rate it, in words: the same steps `recSentence` uses. */
 const rateWords = (rec: FacetRec): string => {
-  if (rec.impact == null && rec.wouldBe == null) return 'You have not rated anything with it yet.';
+  if (rec.impact == null && rec.wouldBe == null) return t('You have not rated anything with it yet.');
   const i = rec.imp;
-  return i >= 1 ? 'You rate it well above your usual.'
-    : i >= 0.3 ? 'You rate it a little above your usual.'
-    : i > -0.3 ? 'You rate it about your usual.'
-    : i > -1 ? 'You rate it a little below your usual.'
-    : 'You rate it well below your usual.';
+  return i >= 1 ? t('You rate it well above your usual.')
+    : i >= 0.3 ? t('You rate it a little above your usual.')
+    : i > -0.3 ? t('You rate it about your usual.')
+    : i > -1 ? t('You rate it a little below your usual.')
+    : t('You rate it well below your usual.');
 };
 
 /** How often you pick it, in words. */
 const pickWords = (rec: FacetRec, known: boolean): string => {
-  if (!known) return 'How often you pick it is still being measured on this device.';
-  if (!rec.pull) return 'You pick it about as often as most people do.';
-  return rec.pull >= 4 ? 'You pick it far more often than most people do.' : 'You pick it more often than most people do.';
+  if (!known) return t('How often you pick it is still being measured on this device.');
+  if (!rec.pull) return t('You pick it about as often as most people do.');
+  return rec.pull >= 4 ? t('You pick it far more often than most people do.') : t('You pick it more often than most people do.');
 };
 
-const SO_WORD: Record<RecLevel, string> = { 3: 'very highly recommended', 2: 'highly recommended', 1: 'an average recommendation', 0: 'a low recommendation' };
+const SO_WORD = textRecord<RecLevel>(() => ({ 3: t('very highly recommended'), 2: t('highly recommended'), 1: t('an average recommendation'), 0: t('a low recommendation') }));
 
 /** What the level means, in one sentence: where it sits among everything Fandex knows about your taste. */
-const LEVEL_MEANS: Record<RecLevel, string> = {
-  3: 'That puts it among the top tenth of what Fandex knows about your taste.',
-  2: 'That puts it in your top third, just short of the very top.',
-  1: 'That is the middle ground, where most things sit.',
-  0: 'That puts it among the bottom sixth of what Fandex knows about your taste.',
-};
+const LEVEL_MEANS = textRecord<RecLevel>(() => ({
+  3: t('That puts it among the top tenth of what Fandex knows about your taste.'),
+  2: t('That puts it in your top third, just short of the very top.'),
+  1: t('That is the middle ground, where most things sit.'),
+  0: t('That puts it among the bottom sixth of what Fandex knows about your taste.'),
+}));
 
 /**
  * How a facet's label came about, as one person would say it to another
@@ -279,9 +280,9 @@ const LEVEL_MEANS: Record<RecLevel, string> = {
 export function RecWhySheet({ open, onClose, rec, recs, name }: { open: boolean; onClose: () => void; rec: FacetRec | null; recs: FacetRecs | null; name: string }) {
   if (!rec || !recs) return null;
   const stood = rec.impact == null && rec.wouldBe != null;
-  const classWord = rec.kind === 'tag' ? 'tags of this kind' : rec.kind === 'ip' ? 'franchises' : `${(ROLE_WORD[rec.ratedRole ?? ''] ?? 'these').toLowerCase()} credits`;
+  const classWord = rec.kind === 'tag' ? t('tags of this kind') : rec.kind === 'ip' ? t('franchises') : t('credits as {role}', { role: ROLE_WORD[rec.ratedRole ?? ''] ?? t('these') });
   const adds = rec.impact == null && rec.wouldBe == null ? null
-    : `The ${sealNumber(rec.imp)} in the seal is how much it moves the Fandex Score of a title that has it.${stood ? ` The score leaves ${classWord} out, so this is what it would add if it counted them.` : ''}`;
+    : `${t('The {number} in the seal is how much it moves the Fandex Score of a title that has it.', { number: sealNumber(rec.imp) })}${stood ? ` ${t('The score leaves {what} out, so this is what it would add if it counted them.', { what: classWord })}` : ''}`;
   const row = (head: string, body: string) => (
     <View style={styles.row}>
       <Text style={styles.rowTitle}>{head}</Text>
@@ -289,7 +290,7 @@ export function RecWhySheet({ open, onClose, rec, recs, name }: { open: boolean;
     </View>
   );
   return (
-    <Sheet open={open} onClose={onClose} title={`Why ${REC_WORD[rec.level].toLowerCase()}?`}>
+    <Sheet open={open} onClose={onClose} title={t('Why {level}?', { level: REC_WORD[rec.level] })}>
       <ScrollView style={{ maxHeight: 600 }} contentContainerStyle={styles.sheet}>
         <View style={styles.lead}>
           <RecMedallion level={rec.level} value={sealNumber(rec.imp)} size={96} />
@@ -299,13 +300,13 @@ export function RecWhySheet({ open, onClose, rec, recs, name }: { open: boolean;
           </View>
         </View>
 
-        {row('How you rate it', adds ? `${rateWords(rec)} ${adds}` : rateWords(rec))}
-        {row('How often you pick it', pickWords(rec, recs.pullKnown))}
-        {row('So', rec.capped
-          ? 'You pick it often, but you rate it too low for Fandex to recommend it.'
-          : `${rec.pull && rec.level >= 2 ? 'Both together make' : 'That makes'} it ${SO_WORD[rec.level]}. ${LEVEL_MEANS[rec.level]}`)}
+        {row(t('How you rate it'), adds ? `${rateWords(rec)} ${adds}` : rateWords(rec))}
+        {row(t('How often you pick it'), pickWords(rec, recs.pullKnown))}
+        {row(t('So'), rec.capped
+          ? t('You pick it often, but you rate it too low for Fandex to recommend it.')
+          : `${rec.pull && rec.level >= 2 ? t('Both together make it {level}.', { level: SO_WORD[rec.level] }) : t('That makes it {level}.', { level: SO_WORD[rec.level] })} ${LEVEL_MEANS[rec.level]}`)}
 
-        <Text style={styles.note}>This says how strongly Fandex recommends it. The Fandex Score is a different thing: a guess at what you would rate a title.</Text>
+        <Text style={styles.note}>{t('This says how strongly Fandex recommends it. The Fandex Score is a different thing: a guess at what you would rate a title.')}</Text>
       </ScrollView>
     </Sheet>
   );

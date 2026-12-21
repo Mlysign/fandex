@@ -16,6 +16,7 @@ import {
   seasonStarts, wishlistReleases, type EpisodeStart, type Reminder, type ReminderKind, type ReminderPrefs, type SeasonStart, type WishlistRelease,
 } from '~/lib/releaseReminders';
 import { tmdbShowStatus } from '~/lib/tmdb';
+import { t } from '~/lib/i18n/core';
 
 const CHANNEL = 'releases';
 export const remindersAvailable = Platform.OS === 'android' || Platform.OS === 'ios';
@@ -80,7 +81,7 @@ export async function syncReminders(db: SQLiteDatabase, signedIn: boolean, opts:
   if (run.permission !== 'granted') return run;
 
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(CHANNEL, { name: 'Releases', importance: Notifications.AndroidImportance.DEFAULT });
+    await Notifications.setNotificationChannelAsync(CHANNEL, { name: t('Releases'), importance: Notifications.AndroidImportance.DEFAULT });
   }
 
   const releases = prefs.releases ? await wishlistReleases(db, localDay(now)) : [];
@@ -148,7 +149,7 @@ export async function sendTestReminders(db: SQLiteDatabase): Promise<number> {
   setHandler();
   if ((await reminderPermission()) !== 'granted') throw new Error('Notifications are not allowed for Fandex.');
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(CHANNEL, { name: 'Releases', importance: Notifications.AndroidImportance.DEFAULT });
+    await Notifications.setNotificationChannelAsync(CHANNEL, { name: t('Releases'), importance: Notifications.AndroidImportance.DEFAULT });
   }
   const now = new Date();
   const day = (n: number) => localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));

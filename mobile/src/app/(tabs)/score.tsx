@@ -18,34 +18,35 @@ import { usePageTitle } from '~/lib/pageTitle';
 import { useScores } from '~/lib/ScoreProvider';
 import { calibrationLine } from '~/lib/scoreReasons';
 import { color, radius, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
-const SECTIONS: { title: string; text: string }[] = [
+const SECTIONS = (): { title: string; text: string }[] => [
   {
-    title: 'One number',
-    text: 'Your Fandex Score is what you would probably rate a title, times ten. A 72 means you would probably give it about a 7. It is right to about a point, not to a tenth.',
+    title: t('One number'),
+    text: t('Your Fandex Score is what you would probably rate a title, times ten. A 72 means you would probably give it about a 7. It is right to about a point, not to a tenth.'),
   },
   {
-    title: 'It starts at your average',
-    text: 'Every title starts from your own average for its medium. If you give films 6.4 on average, a film starts at 64. A title nothing else can be said about stays there.',
+    title: t('It starts at your average'),
+    text: t('Every title starts from your own average for its medium. If you give films 6.4 on average, a film starts at 64. A title nothing else can be said about stays there.'),
   },
   {
-    title: 'What moves it',
-    text: 'A title is made of genres, tags, people, a studio and a franchise. Each one moves the number by how you rated the other titles that have it. Something you have met once barely moves it. Something you have met forty times moves it fully.',
+    title: t('What moves it'),
+    text: t('A title is made of genres, tags, people, a studio and a franchise. Each one moves the number by how you rated the other titles that have it. Something you have met once barely moves it. Something you have met forty times moves it fully.'),
   },
   {
-    title: 'Only your ratings',
-    text: 'Only ratings you gave count. The crowd\'s ratings and what is popular never do.',
+    title: t('Only your ratings'),
+    text: t('Only ratings you gave count. The crowd’s ratings and what is popular never do.'),
   },
   {
-    title: 'It never quotes you',
-    text: 'A title you rated is scored as if you had not rated it, so the number never just repeats your own rating back to you.',
+    title: t('It never quotes you'),
+    text: t('A title you rated is scored as if you had not rated it, so the number never just repeats your own rating back to you.'),
   },
 ];
 
 const MEDIA = ['movie', 'show', 'game', 'book'] as const;
 
 export default function ScoreScreen() {
-  usePageTitle('How the score works');
+  usePageTitle(t('How the score works'));
   const router = useRouter();
   const auth = useAuth();
   const { calibrationFor } = useScores();
@@ -57,15 +58,15 @@ export default function ScoreScreen() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.main}>
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/' as never))} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={styles.back}>
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/' as never))} accessibilityRole="button" accessibilityLabel={t('Back')} hitSlop={8} style={styles.back}>
           <ArrowLeft size={16} color={color.textSecondary} />
         </Pressable>
         <View>
-          <Eyebrow>Your Fandex Score</Eyebrow>
-          <Text accessibilityRole="header" style={[type.serifXl, { marginTop: 4 }]}>How the score works</Text>
+          <Eyebrow>{t('Your Fandex Score')}</Eyebrow>
+          <Text accessibilityRole="header" style={[type.serifXl, { marginTop: 4 }]}>{t('How the score works')}</Text>
         </View>
 
-        {SECTIONS.map((s) => (
+        {SECTIONS().map((s) => (
           <View key={s.title} style={styles.section}>
             <Text style={type.label}>{s.title}</Text>
             <Text style={[type.bodySm, styles.text]}>{s.text}</Text>
@@ -74,13 +75,13 @@ export default function ScoreScreen() {
 
         {auth.status === 'signedIn' && lines.length ? (
           <View style={styles.section}>
-            <Text style={type.label}>How right it has been for you</Text>
+            <Text style={type.label}>{t('How right it has been for you')}</Text>
             {lines.map((l) => <Text key={l} style={[type.bodySm, styles.text]}>{l}</Text>)}
-            <Text style={[type.caption, styles.text]}>Measured on this device, on titles you rated, each scored as if you had not.</Text>
+            <Text style={[type.caption, styles.text]}>{t('Measured on this device, on titles you rated, each scored as if you had not.')}</Text>
           </View>
         ) : null}
 
-        <Text style={[type.caption, styles.text]}>Tap &quot;Why?&quot; under a title&apos;s score to see what moved its number.</Text>
+        <Text style={[type.caption, styles.text]}>{t('Tap “Why?” under a title’s score to see what moved its number.')}</Text>
         <LegalLinks />
       </ScrollView>
     </Screen>

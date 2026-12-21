@@ -5,7 +5,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Bookmark, Eye, EyeOff, Star } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import { displayTitle, titleLanguagesFor } from '@/lib/titles';
+import { displayTitle } from '@/lib/titles';
+import { t, useT } from '~/lib/i18n';
 import { CardRail } from '~/components/cards';
 import { SavePopGlyph, StarPicker, useSavePop } from '~/components/feel';
 import { EpisodeTracker } from '~/components/EpisodeTracker';
@@ -191,11 +192,11 @@ function Related({ itemId, self, facets, tmdbMovieId, igdbId, bookSeries }: {
       {/* See all opens the franchise's page, split into its series (Nils, 2026-10-18). */}
       {rails.franchise?.items.length ? (
         <CardRail
-          title={`More from ${rails.franchise.label}`} items={rails.franchise.items} note={rails.franchise.note}
+          title={t('More from {label}', { label: rails.franchise.label })} items={rails.franchise.items} note={rails.franchise.note}
           seeAllHref={rails.franchise.key ? `/franchise/${keyToSlug(rails.franchise.key)}` : undefined}
         />
       ) : null}
-      {rails.similar.length ? <CardRail title="More like this" items={rails.similar} /> : null}
+      {rails.similar.length ? <CardRail title={t('More like this')} items={rails.similar} /> : null}
     </View>
   );
 }
@@ -210,6 +211,7 @@ export default function ItemScreen() {
   const address = params.id ?? `${params.type}/${params.slug}`;
   const auth = useAuth();
   const region = auth.region;
+  const titleKey = useT().titleLangs.join(',');
   const router = useRouter();
   // The hero runs under the status bar and the page under Android's navigation
   // buttons, so the hero's buttons and the last line each have to clear one.
@@ -227,30 +229,30 @@ export default function ItemScreen() {
     // An address that is not a title's shape (a mistyped link, a probe) is
     // answered here, without asking the Worker.
     if (!known) {
-      setError({ title: 'Nothing here', detail: 'Fandex has no page at this address.', gone: true });
+      setError({ title: t('Nothing here'), detail: t('Fandex has no page at this address.'), gone: true });
       return;
     }
     try {
       const got = await api.item(address, region);
       // Titled in the account's language, everywhere on the page (src/lib/titles.ts, 2026-11-21).
-      const title = displayTitle(got.merged, titleLanguagesFor(region));
+      const title = displayTitle(got.merged, titleKey.split(','));
       if (mine === loadSeq.current) setItem(title === got.merged.title ? got : { ...got, merged: { ...got.merged, title } });
     } catch (e) {
       if (mine !== loadSeq.current) return;
       const code = e instanceof ApiError ? e.code : '';
       setError(
         code === 'offline'
-          ? { title: 'No connection', detail: 'This page needs a connection to load.' }
+          ? { title: t('No connection'), detail: t('This page needs a connection to load.') }
           : code === 'not-found'
-            ? { title: 'Not in the catalog', detail: 'Fandex does not hold a title at this address.', gone: true }
+            ? { title: t('Not in the catalog'), detail: t('Fandex does not hold a title at this address.'), gone: true }
             // The Worker refuses an id that is not an id at all (`/item/not-a-uuid`).
             // Asking again cannot change that, so no Try again (SM82).
             : code === 'bad-request'
-            ? { title: 'Nothing here', detail: 'Fandex has no page at this address.', gone: true }
-            : { title: 'Could not load this title', detail: 'Something went wrong.' },
+            ? { title: t('Nothing here'), detail: t('Fandex has no page at this address.'), gone: true }
+            : { title: t('Could not load this title'), detail: t('Something went wrong.') },
       );
     }
-  }, [address, known, region]);
+  }, [address, known, region, titleKey]);
 
   useEffect(() => {
     void load();
@@ -309,11 +311,11 @@ export default function ItemScreen() {
       .catch((e: unknown) => {
         console.warn('item_action_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e));
         setActionError(
-          e instanceof TraktAuthError ? traktSignInMessage(e, 'You can do that on the You tab.')
-          : e instanceof ApiError && e.code === 'offline' ? 'No connection. Nothing was changed.'
-          : e instanceof ApiError && e.code === 'budget-exhausted' ? 'Fandex cannot save more changes until tomorrow.'
-          : e instanceof ApiError ? 'Fandex could not save that. Nothing was changed.'
-          : e instanceof Error ? e.message : 'That did not work. Nothing was changed.',
+          e instanceof TraktAuthError ? traktSignInMessage(e, t('You can do that on the You tab.'))
+          : e instanceof ApiError && e.code === 'offline' ? t('No connection. Nothing was changed.')
+          : e instanceof ApiError && e.code === 'budget-exhausted' ? t('Fandex cannot save more changes until tomorrow.')
+          : e instanceof ApiError ? t('Fandex could not save that. Nothing was changed.')
+          : e instanceof Error ? e.message : t('That did not work. Nothing was changed.'),
         );
       })
       .finally(() => setBusy(false));
@@ -325,7 +327,7 @@ export default function ItemScreen() {
         {/* Trying again cannot bring back a title that is not there. Search can find the one that was meant. */}
         <StateBlock
           title={error.title} detail={error.detail}
-          action={error.gone ? { label: 'Search the catalog', onPress: () => router.replace('/discover' as never) } : { label: 'Try again', onPress: () => void load() }}
+          action={error.gone ? { label: t('Search the catalog'), onPress: () => router.replace('/discover' as never) } : { label: t('Try again'), onPress: () => void load() }}
         />
       </Screen>
     );
@@ -377,15 +379,15 @@ export default function ItemScreen() {
     <View style={styles.mine}>
       <T variant="label" style={{ color: color.accent }}>
         {[
-          mine.inLibrary ? (mine.status ? `In your library · ${mine.status}` : 'In your library') : null,
-          mine.inWishlist ? 'On your wishlist' : null,
+          mine.inLibrary ? (mine.status ? t('In your library · {status}', { status: mine.status }) : t('In your library')) : null,
+          mine.inWishlist ? t('On your wishlist') : null,
         ].filter(Boolean).join(' · ')}
       </T>
       {/* The site's RatingsSection: the status names the accounts that report it, and when. */}
       {mine.status ? (
         <T variant="label">
           ✓ {mine.status}
-          {mine.statusSources.length ? ` on ${mine.statusSources.map((s) => SOURCE_LABEL[s] ?? s).join(' · ')}` : ''}
+          {mine.statusSources.length ? ` ${t('on {sources}', { sources: mine.statusSources.map((s) => SOURCE_LABEL[s] ?? s).join(' · ') })}` : ''}
           {mine.reviewedAt ? ` · ${shortDate(mine.reviewedAt)}` : ''}
         </T>
       ) : null}
@@ -406,12 +408,12 @@ export default function ItemScreen() {
               The rating shows on the button itself, once. */}
           <View style={styles.pair}>
             <Button
-              label={mine.rating != null ? `${mine.rating}/10` : 'Rate it'} variant={mine.rating != null ? 'outline' : 'secondary'} size="md" disabled={busy}
+              label={mine.rating != null ? `${mine.rating}/10` : t('Rate it')} variant={mine.rating != null ? 'outline' : 'secondary'} size="md" disabled={busy}
               icon={<Star size={14} color={mine.rating != null ? color.accent : color.textPrimary} fill={mine.rating != null ? color.accent : 'none'} />}
               onPress={() => setPicking((v) => !v)} style={{ flex: 1 }}
             />
             <Button
-              label="Save" variant={mine.inWishlist ? 'outline' : 'secondary'} size="md" disabled={busy}
+              label={t('Save')} variant={mine.inWishlist ? 'outline' : 'secondary'} size="md" disabled={busy}
               icon={(
                 <SavePopGlyph pop={save}>
                   <Bookmark size={14} color={mine.inWishlist ? color.accent : color.textPrimary} fill={mine.inWishlist ? color.accent : 'none'} />
@@ -432,7 +434,7 @@ export default function ItemScreen() {
             </View>
           ) : null}
           {libraryLine}
-          {mine.review ? <T variant="bodySm" style={{ fontStyle: 'italic' }}>&quot;{mine.review}&quot;</T> : null}
+          {mine.review ? <T variant="bodySm" style={{ fontStyle: 'italic' }}>“{mine.review}”</T> : null}
           {/* Each account's own number, when more than one holds a rating: the one above is their average. */}
           {mine.ratings.length > 1 ? (
             <View style={styles.breakdown}>
@@ -456,8 +458,8 @@ export default function ItemScreen() {
               <Pressable
                 onPress={() => {
                   setRemoving(true);
-                  toast(`Removed ${item.merged.title}${mine.rating != null ? ' and your rating' : ''} from your library.`, 'info', {
-                    action: { label: 'Undo' },
+                  toast(mine.rating != null ? t('Removed {title} and your rating from your library.', { title: item.merged.title }) : t('Removed {title} from your library.', { title: item.merged.title }), 'info', {
+                    action: { label: t('Undo') },
                     onEnd: (how) => {
                       if (how === 'action') { setRemoving(false); return; }
                       act(() => removeFromLibrary(db, target).finally(() => setRemoving(false)));
@@ -465,18 +467,18 @@ export default function ItemScreen() {
                   });
                 }}
                 disabled={busy || removing} hitSlop={12} accessibilityRole="button" style={(busy || removing) && { opacity: 0.4 }}>
-                <Text style={styles.quiet}>{removing ? 'Removing…' : 'Remove from library'}</Text>
+                <Text style={styles.quiet}>{removing ? t('Removing…') : t('Remove from library')}</Text>
               </Pressable>
             ) : null}
             <Pressable
               onPress={() => act(() => setHidden(db, item.id, !hidden))} disabled={busy} hitSlop={12}
               accessibilityRole="button" {...toggled(hidden)}
               accessibilityLabel={hidden
-                ? 'Hidden from your recommendations and progress. Press to unhide.'
-                : 'Stop showing this in recommendations and progress. It stays searchable.'}
+                ? t('Hidden from your recommendations and progress. Press to unhide.')
+                : t('Stop showing this in recommendations and progress. It stays searchable.')}
               style={[styles.hide, hidden && styles.hideOn, busy && { opacity: 0.4 }]}>
               {hidden ? <EyeOff size={14} color={color.accent} /> : <Eye size={14} color={color.textSecondary} />}
-              <Text style={[styles.quiet, hidden && { color: color.accent }]}>{hidden ? 'Hidden, unhide' : 'Hide from suggestions'}</Text>
+              <Text style={[styles.quiet, hidden && { color: color.accent }]}>{hidden ? t('Hidden, unhide') : t('Hide from suggestions')}</Text>
             </Pressable>
           </View>
           {actionError ? <T variant="caption" style={{ color: color.warning }}>{actionError}</T> : null}
@@ -484,8 +486,8 @@ export default function ItemScreen() {
       ) : auth.status === 'signedOut' ? (
         // Shown to everybody, as on the site: a control that is missing reads as a feature that is missing.
         <View style={styles.pair}>
-          <Button label="Sign in to rate" variant="secondary" size="md" icon={<Star size={14} color={color.textPrimary} />} onPress={signInFirst} style={{ flex: 1 }} />
-          <Button label="Save" variant="secondary" size="md" icon={<Bookmark size={14} color={color.textPrimary} />} onPress={signInFirst} />
+          <Button label={t('Sign in to rate')} variant="secondary" size="md" icon={<Star size={14} color={color.textPrimary} />} onPress={signInFirst} style={{ flex: 1 }} />
+          <Button label={t('Save')} variant="secondary" size="md" icon={<Bookmark size={14} color={color.textPrimary} />} onPress={signInFirst} />
         </View>
       ) : null}
     </>
@@ -504,9 +506,9 @@ export default function ItemScreen() {
         personal={personal}
         seal={recommended && fandex ? (
           <RecMedallion
-            level={recommended.level} value={String(Math.round(fandex.score))} caption="Fandex Score" size={SEAL_SIZE} backed onWhy={openWhy}
+            level={recommended.level} value={String(Math.round(fandex.score))} caption={t('Fandex Score')} size={SEAL_SIZE} backed onWhy={openWhy}
             tone={SEAL_BAND_TONE[fandex.band]}
-            says={`Your Fandex Score ${Math.round(fandex.score)}. ${REC_NAME[recommended.level]}. Show why`}
+            says={t('Your Fandex Score {score}. {level}. Show why', { score: Math.round(fandex.score), level: REC_NAME[recommended.level] })}
           />
         ) : (
           <ScoreSeal state={panel} fandex={fandex} onSignIn={signInFirst} onWhy={openWhy} />

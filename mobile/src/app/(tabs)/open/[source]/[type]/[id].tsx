@@ -21,27 +21,28 @@ import { useCallback, useEffect, useState } from 'react';
 import { Screen, StateBlock } from '~/components/ui';
 import { api, ApiError } from '~/lib/api';
 import { itemHref } from '~/lib/cards';
+import { t } from '~/lib/i18n';
 
 function describe(e: unknown): { title: string; detail: string; retry: boolean } {
   if (e instanceof ApiError) {
     switch (e.code) {
       case 'offline':
-        return { title: 'No connection', detail: 'This title is not on your device yet, so it needs a connection to open.', retry: true };
+        return { title: t('No connection'), detail: t('This title is not on your device yet, so it needs a connection to open.'), retry: true };
       case 'not-found':
-        return { title: 'Not found', detail: 'The database this came from no longer lists this title.', retry: false };
+        return { title: t('Not found'), detail: t('The database this came from no longer lists this title.'), retry: false };
       // An unknown source or type, or an id that is not an id (`/open/tmdb/movie/abc`).
       // Asking again cannot change that (SM82).
       case 'bad-request':
-        return { title: 'Nothing here', detail: 'This link does not point at a title.', retry: false };
+        return { title: t('Nothing here'), detail: t('This link does not point at a title.'), retry: false };
       case 'budget-exhausted':
-        return { title: 'Try again tomorrow', detail: 'Fandex has added all the new titles it can for today. Titles already in the catalog still open.', retry: false };
+        return { title: t('Try again tomorrow'), detail: t('Fandex has added all the new titles it can for today. Titles already in the catalog still open.'), retry: false };
       case 'rate-limited':
-        return { title: 'One moment', detail: 'That was a lot of new titles at once. Give it a minute.', retry: true };
+        return { title: t('One moment'), detail: t('That was a lot of new titles at once. Give it a minute.'), retry: true };
       case 'provider-unavailable':
-        return { title: 'The database is not answering', detail: 'The film or game database this title comes from is down right now.', retry: true };
+        return { title: t('The database is not answering'), detail: t('The film or game database this title comes from is down right now.'), retry: true };
     }
   }
-  return { title: 'Could not open this title', detail: 'Something went wrong.', retry: true };
+  return { title: t('Could not open this title'), detail: t('Something went wrong.'), retry: true };
 }
 
 export default function OpenScreen() {
@@ -88,10 +89,10 @@ export default function OpenScreen() {
         <StateBlock
           title={failure.title}
           detail={failure.detail}
-          action={failure.retry ? { label: 'Try again', onPress: () => void open() } : { label: 'Go back', onPress: () => router.back() }}
+          action={failure.retry ? { label: t('Try again'), onPress: () => void open() } : { label: t('Go back'), onPress: () => router.back() }}
         />
       ) : (
-        <StateBlock loading detail="Opening…" />
+        <StateBlock loading detail={t('Opening…')} />
       )}
     </Screen>
   );

@@ -22,7 +22,8 @@ import { cardDate } from '~/lib/dates';
 import { REC_NAME } from '~/lib/recommend';
 import { TYPE_ICONS } from '~/lib/typeIcons';
 import type { MediaType } from '@/types';
-import { breakpoint, color, font, radius, type, TYPE_LABEL } from '~/theme';
+import { breakpoint, color, font, radius, type, TYPE_LABEL, TYPE_NOUN } from '~/theme';
+import { t } from '~/lib/i18n';
 
 /** Fewer crowd votes than this is no crowd rating on a card: an unreleased film read 9.0 off a handful of festival votes (2026-10-23). */
 const MIN_CROWD_VOTES = 20;
@@ -76,7 +77,7 @@ export function CardFace({ item, match, link, bar, style, dateText, explain }: {
   // season is out (lib/useHomeRails.ts) both say "Season n". It goes in the
   // type chip, never as a line under the poster: that made the card taller
   // than its neighbours and broke the grid's rows.
-  const season = item.season ? `Season ${item.season}` : item.role && /^Season \d+$/.test(item.role) ? item.role : null;
+  const season = item.season ? t('Season {n}', { n: item.season }) : item.role && /^Season \d+$/.test(item.role) ? item.role : null;
   // In a franchise's rail the same place says which part of its series the title is: "Part 2",
   // "Novella", "Spin-off" (lib/seriesParts.ts, 2026-11-29). A card prints no title, so without
   // it nothing on the card says which comes first.
@@ -95,7 +96,7 @@ export function CardFace({ item, match, link, bar, style, dateText, explain }: {
         onHoverIn={() => { setHovered(true); explain?.hover(true, placeOf()); }}
         onHoverOut={() => { setHovered(false); explain?.hover(false); }}
         accessibilityRole="link"
-        accessibilityLabel={`${item.title}${item.part ? `, ${item.part.label}` : ''}, view details`}>
+        accessibilityLabel={t('{title}, view details', { title: `${item.title}${item.part ? `, ${item.part.label}` : ''}` })}>
         <View style={cardStyles.poster}>
           {item.posterUrl && !imgFailed ? (
             <Img uri={item.posterUrl} width={200} alt={item.title} style={cardStyles.fill} onError={() => setImgFailed(true)} />
@@ -111,7 +112,7 @@ export function CardFace({ item, match, link, bar, style, dateText, explain }: {
           {/* The type in its colour as an icon, then its word; a new season rides in the same chip (Nils's C2, 2026-11-07). */}
           <View style={cardStyles.typeChip}>
             {TypeGlyph ? <TypeGlyph size={11} color={color.media[item.type] ?? color.textSecondary} strokeWidth={2.2} /> : null}
-            <Text style={[type.micro, { color: color.textPrimary }]}>{(TYPE_LABEL[item.type] ?? item.type).toLowerCase()}</Text>
+            <Text style={[type.micro, { color: color.textPrimary }]}>{TYPE_NOUN[item.type] ?? item.type}</Text>
             {chipNote ? (
               <>
                 <View style={cardStyles.chipRule} />
@@ -127,7 +128,7 @@ export function CardFace({ item, match, link, bar, style, dateText, explain }: {
             <View pointerEvents="none" style={[cardStyles.seal, { right: SEAL_CENTRE - sealWidth / 2 }]}>
               <RecIcon
                 level={match.level ?? null} text={String(Math.round(match.score))} size={CARD_SEAL} tone={SEAL_BAND_TONE[match.band]}
-                says={`Your Fandex Score ${Math.round(match.score)}${match.level != null ? `. ${REC_NAME[match.level]}` : ''}`}
+                says={`${t('Your Fandex Score {score}', { score: Math.round(match.score) })}${match.level != null ? `. ${REC_NAME[match.level]}` : ''}`}
               />
             </View>
           ) : null}
@@ -155,7 +156,7 @@ export function RailTitle({ title, forYou, action, note }: { title: string; forY
         <View style={cardStyles.railTitle}>
           {/* An <h2> on the web: as a bare header it was a third <h1> on every title page (2026-10-23). */}
           <Text accessibilityRole="header" {...({ 'aria-level': 2 } as object)} style={type.serifMd}>{title}</Text>
-          {forYou ? <View style={cardStyles.forYou}><Text style={[type.micro, { color: color.accent }]}>For you</Text></View> : null}
+          {forYou ? <View style={cardStyles.forYou}><Text style={[type.micro, { color: color.accent }]}>{t('For you')}</Text></View> : null}
         </View>
         {action}
       </View>
@@ -230,7 +231,7 @@ function RailArrow({ dir, title, shown, onPress }: { dir: 1 | -1; title: string;
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Scroll ${title} ${dir < 0 ? 'left' : 'right'}`}
+      accessibilityLabel={dir < 0 ? t('Scroll {title} left', { title }) : t('Scroll {title} right', { title })}
       pointerEvents={shown ? 'auto' : 'none'}
       style={[cardStyles.railArrow, dir < 0 ? { left: -18 } : { right: -18 }, { opacity: shown ? 1 : 0 }]}>
       <Icon size={16} color={color.textPrimary} />
@@ -246,12 +247,12 @@ function RailArrow({ dir, title, shown, onPress }: { dir: 1 | -1; title: string;
 export function StaticPosterCard({ item, style, dateText }: { item: CardItem; style?: StyleProp<ViewStyle>; dateText?: string }) {
   const bar = (
     <View style={cardStyles.bar}>
-      <Pressable {...({ href: '/profile' } as object)} accessibilityRole="link" accessibilityLabel="Sign in to rate this"
+      <Pressable {...({ href: '/profile' } as object)} accessibilityRole="link" accessibilityLabel={t('Sign in to rate this')}
         style={[cardStyles.barBtn, { flex: 1 }, cardStyles.barBtnIdle]}>
         <Star size={14} color={color.textPrimary} fill="none" />
-        <Text style={[type.label, { color: color.textPrimary }]}>Rate</Text>
+        <Text style={[type.label, { color: color.textPrimary }]}>{t('Rate')}</Text>
       </Pressable>
-      <Pressable {...({ href: '/profile' } as object)} accessibilityRole="link" accessibilityLabel="Sign in to add this to your wishlist"
+      <Pressable {...({ href: '/profile' } as object)} accessibilityRole="link" accessibilityLabel={t('Sign in to add this to your wishlist')}
         style={[cardStyles.barBtn, { width: 32 }, cardStyles.barBtnIdle]}>
         <Bookmark size={14} color={color.textSecondary} fill="none" />
       </Pressable>
@@ -264,7 +265,7 @@ export function StaticPosterCard({ item, style, dateText }: { item: CardItem; st
 export function StaticSeeAll({ href }: { href: string }) {
   return (
     <Pressable {...({ href } as object)} accessibilityRole="link" style={cardStyles.seeAll}>
-      <Text style={[type.caption, { color: color.textSecondary }]}>See all</Text>
+      <Text style={[type.caption, { color: color.textSecondary }]}>{t('See all')}</Text>
     </Pressable>
   );
 }
