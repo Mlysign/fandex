@@ -29,26 +29,25 @@ import { usePageTitle } from '~/lib/pageTitle';
 import { useOutsideClose } from '~/lib/useOutsideClose';
 import { cardFromCatalog, cardHref, premiereCard, type CardItem, type CardState, type CardStateOf } from '~/lib/cards';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
-import { currentMonth, monthLabel, shiftMonth, todayIso } from '~/lib/dates';
+import { currentMonth, longDay, monthLabel, monthName, monthShort, shiftMonth, todayIso, weekdayLetter, weekdayName } from '~/lib/dates';
 import { catalogHas, type CatalogRow } from '~/lib/db';
 import { attachFacets, lookupHeld, toCard } from '~/lib/homeFeed';
 import { ownWindow, placeInMonth, regionalDates } from '~/lib/regionalDates';
 import { premiereRows } from '~/lib/seasonPremieres';
 import { useTypeFilter } from '~/lib/typeFilter';
-import { breakpoint, color, font, radius, type } from '~/theme';
+import { breakpoint, color, font, radius, type, TYPE_NOUN } from '~/theme';
+import { t } from '~/lib/i18n';
 
 type Scope = 'wishlist' | 'library' | 'popular';
-const SCOPES: { key: Scope; label: string; Icon: typeof Flame }[] = [
-  { key: 'wishlist', label: 'Wishlist releases', Icon: Bookmark },
-  { key: 'library', label: 'Library releases', Icon: Library },
-  { key: 'popular', label: 'Popular releases', Icon: Flame },
+const SCOPES = (): { key: Scope; label: string; Icon: typeof Flame }[] => [
+  { key: 'wishlist', label: t('Wishlist releases'), Icon: Bookmark },
+  { key: 'library', label: t('Library releases'), Icon: Library },
+  { key: 'popular', label: t('Popular releases'), Icon: Flame },
 ];
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 // The grid's columns run Monday to Sunday (Nils, 2026-10-18), as a European calendar does.
 const GRID_DAYS = [1, 2, 3, 4, 5, 6, 0];
 /** A date's column in the grid: Monday 0, Sunday 6. */
 const mondayFirst = (dayOfWeek: number) => (dayOfWeek + 6) % 7;
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MAX_MONTHS_AWAY = 24;
 /** The day rail opening and closing: the grid folds and the rail grows on the app's emphasized curve. */
 const DAY_RAIL_LAYOUT = LinearTransition.duration(280).easing(REasing.bezier(0.2, 0, 0, 1));
@@ -57,21 +56,16 @@ const RAIL_OPEN_PX = 400;
 const RAIL_GAP_PX = 12;
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
-/** "Saturday, October 10" for a YYYY-MM-DD. */
-function longDay(date: string): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  return `${WEEKDAYS[d.getUTCDay()]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
-}
 
 // ── The source circles ───────────────────────────────────────────────────────
 
 function ScopeFilter({ active, onToggle, signedIn, onSignIn }: { active: Scope[]; onToggle: (s: Scope) => void; signedIn: boolean; onSignIn: () => void }) {
-  const roomy = useChipRoom(circlesWidth(SCOPES.length));
+  const roomy = useChipRoom(circlesWidth(SCOPES().length));
   const [open, setOpen] = useState(false);
   const group = useRef<View>(null);
   useOutsideClose(open, useCallback(() => setOpen(false), []), group);
-  const selected = SCOPES.filter((s) => active.includes(s.key));
-  const all = selected.length === SCOPES.length;
+  const selected = SCOPES().filter((s) => active.includes(s.key));
+  const all = selected.length === SCOPES().length;
 
   if (!open && !roomy) {
     const Icon = selected.length === 1 ? selected[0].Icon : Flame;
@@ -79,7 +73,7 @@ function ScopeFilter({ active, onToggle, signedIn, onSignIn }: { active: Scope[]
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={selected.length ? `Filter by source (${selected.map((s) => s.label).join(', ')})` : 'Filter by source, nothing selected'}
+        accessibilityLabel={selected.length ? t('Filter by source ({sources})', { sources: selected.map((s) => s.label).join(', ') }) : t('Filter by source, nothing selected')}
         hitSlop={2}
         style={[styles.circle, !all && { borderColor: color.accent }]}>
         <Icon size={16} color={all ? color.textSecondary : color.accent} />
@@ -88,8 +82,8 @@ function ScopeFilter({ active, onToggle, signedIn, onSignIn }: { active: Scope[]
     );
   }
   return (
-    <View ref={group} style={styles.circles} accessibilityLabel="Filter by source">
-      {SCOPES.map(({ key, label, Icon }) => {
+    <View ref={group} style={styles.circles} accessibilityLabel={t('Filter by source')}>
+      {SCOPES().map(({ key, label, Icon }) => {
         // Your lists need an account. The circle stays, dimmed, and leads to sign-in.
         const locked = !signedIn && key !== 'popular';
         const on = !locked && active.includes(key);
@@ -99,7 +93,7 @@ function ScopeFilter({ active, onToggle, signedIn, onSignIn }: { active: Scope[]
             onPress={() => (locked ? onSignIn() : onToggle(key))}
             accessibilityRole="button"
             {...toggled(on)}
-            accessibilityLabel={locked ? `${label}, sign in to use` : label}
+            accessibilityLabel={locked ? t('{label}, sign in to use', { label }) : label}
             hitSlop={2}
             style={[styles.circle, on && { backgroundColor: color.accent, borderColor: color.accent }, locked && { opacity: 0.45 }]}>
             <Icon size={16} color={on ? color.textOnAccent : color.textSecondary} />
@@ -137,7 +131,7 @@ function Cell({ day, date, items, stateOf, today, selected, desktop, onOpen }: {
   const lead = items.length === 1 || (!desktop && items.length > 1) ? items[0] : null;
   const single = items.length === 1 ? items[0] : null;
   const visible = desktop ? 3 : 2;
-  const label = `${longDay(date)}, ${items.length === 0 ? 'no releases' : single ? `1 release: ${single.title}` : `${items.length} releases`}`;
+  const label = `${longDay(date)}, ${items.length === 0 ? t('no releases') : single ? t('1 release: {title}', { title: single.title }) : t('{n} releases', { n: items.length })}`;
   return (
     <Pressable
       onPress={() => onOpen(date)}
@@ -195,7 +189,7 @@ function Cell({ day, date, items, stateOf, today, selected, desktop, onOpen }: {
 // ── The screen ───────────────────────────────────────────────────────────────
 
 export default function CalendarScreen() {
-  usePageTitle('Calendar');
+  usePageTitle(t('Calendar'));
   const router = useRouter();
   const db = useSQLiteContext();
   const auth = useAuth();
@@ -237,11 +231,11 @@ export default function CalendarScreen() {
         await attachFacets(shown, (ids) => catalogHas(db, ids));
         if (wanted.current !== key) return;
         setPopular(shown);
-        if (res.data.partial) setNote('One of the databases did not answer, so this month may be missing titles.');
+        if (res.data.partial) setNote(t('One of the databases did not answer, so this month may be missing titles.'));
       } catch {
         if (wanted.current !== key) return;
         setPopular([]);
-        setNote('The release feed is not answering. Your own lists are still here.');
+        setNote(t('The release feed is not answering. Your own lists are still here.'));
       } finally {
         if (wanted.current === key) setLoading(false);
       }
@@ -356,8 +350,8 @@ export default function CalendarScreen() {
 
   const railItems = railDay ? byDay.get(railDay) ?? [] : [];
   const close = (
-    <Pressable onPress={() => setSelected(null)} accessibilityRole="button" accessibilityLabel="Close this day" hitSlop={14} style={styles.close}>
-      <Text style={[type.label, { color: color.textSecondary }]}>Close</Text>
+    <Pressable onPress={() => setSelected(null)} accessibilityRole="button" accessibilityLabel={t('Close this day')} hitSlop={14} style={styles.close}>
+      <Text style={[type.label, { color: color.textSecondary }]}>{t('Close')}</Text>
       <X size={14} color={color.textSecondary} />
     </Pressable>
   );
@@ -374,7 +368,7 @@ export default function CalendarScreen() {
             <Pressable
               onPress={() => setMode((v) => (v === 'month' ? 'agenda' : 'month'))}
               accessibilityRole="button"
-              accessibilityLabel={mode === 'month' ? 'Show as a list' : 'Show as a month'}
+              accessibilityLabel={mode === 'month' ? t('Show as a list') : t('Show as a month')}
               hitSlop={2}
               style={styles.circle}>
               {mode === 'month' ? <List size={16} color={color.textSecondary} /> : <CalendarDays size={16} color={color.textSecondary} />}
@@ -388,34 +382,34 @@ export default function CalendarScreen() {
         ) : (
           <>
             <View style={styles.monthHead}>
-              <Pressable onPress={() => go(-1)} disabled={away <= -MAX_MONTHS_AWAY} accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={7} style={styles.arrow}>
+              <Pressable onPress={() => go(-1)} disabled={away <= -MAX_MONTHS_AWAY} accessibilityRole="button" accessibilityLabel={t('Previous month')} hitSlop={7} style={styles.arrow}>
                 <ChevronLeft size={14} color={color.textSecondary} />
               </Pressable>
               <SlideIn key={month} from={slide}><Text accessibilityRole="header" style={type.serifMd}>{monthLabel(month)}</Text></SlideIn>
-              <Pressable onPress={() => go(1)} disabled={away >= MAX_MONTHS_AWAY} accessibilityRole="button" accessibilityLabel="Next month" hitSlop={7} style={styles.arrow}>
+              <Pressable onPress={() => go(1)} disabled={away >= MAX_MONTHS_AWAY} accessibilityRole="button" accessibilityLabel={t('Next month')} hitSlop={7} style={styles.arrow}>
                 <ChevronRight size={14} color={color.textSecondary} />
               </Pressable>
             </View>
             {/* Always 24 tall, whatever it says, so nothing below it moves. */}
             <View style={styles.status}>
-              {loading ? <Text style={type.meta}>Loading releases…</Text>
+              {loading ? <Text style={type.meta}>{t('Loading releases…')}</Text>
                 : monthItemCount > 0 ? <Text style={type.meta}>{monthItemCount} release{monthItemCount !== 1 ? 's' : ''}</Text> : null}
               {month !== here ? (
                 <Pressable onPress={() => { setSlide(0); setMonth(here); }} accessibilityRole="button" hitSlop={12} style={styles.todayChip}>
-                  <Text style={[type.meta, { color: color.accent }]}>Today</Text>
+                  <Text style={[type.meta, { color: color.accent }]}>{t('Today')}</Text>
                 </Pressable>
               ) : null}
             </View>
             <View style={[styles.weekdays, { gap }]}>
-              {GRID_DAYS.map((i) => <Text key={WEEKDAYS[i]} accessibilityLabel={WEEKDAYS[i]} style={[type.micro, styles.weekday]}>{WEEKDAYS[i][0]}</Text>)}
+              {GRID_DAYS.map((i) => <Text key={i} accessibilityLabel={weekdayName(i)} style={[type.micro, styles.weekday]}>{weekdayLetter(i)}</Text>)}
             </View>
 
             <View style={styles.box} onLayout={onBox} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
               {!loading && monthItemCount === 0 ? (
                 <EmptyState
                   icon={<CalendarX size={20} color={color.accent} />}
-                  title={`No releases in ${monthLabel(month)}`}
-                  hint="Swipe or use the arrows to browse another month, or turn on another source above."
+                  title={t('No releases in {month}', { month: monthLabel(month) })}
+                  hint={t('Swipe or use the arrows to browse another month, or turn on another source above.')}
                 />
               ) : (
                 <>
@@ -464,7 +458,7 @@ export default function CalendarScreen() {
                               <Text style={type.serifMd}>{longDay(railDay)}</Text>
                               {close}
                             </View>
-                            <Text style={[type.meta, { paddingHorizontal: 4 }]}>Nothing releasing on this day.</Text>
+                            <Text style={[type.meta, { paddingHorizontal: 4 }]}>{t('Nothing releasing on this day.')}</Text>
                           </View>
                         )}
                       </ScrollView>
@@ -500,8 +494,8 @@ function Agenda({ items, kit }: { items: CardItem[]; kit: ReturnType<typeof useC
       .sort((a, b) => ((a.releaseDate as string) < (b.releaseDate as string) ? -1 : 1));
     for (const item of upcoming) {
       const d = new Date(`${(item.releaseDate as string).slice(0, 10)}T12:00:00`);
-      const label = d <= thisWeek ? 'This week' : d <= nextWeek ? 'Next week'
-        : d.getFullYear() === now.getFullYear() ? MONTHS[d.getMonth()] : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+      const label = d <= thisWeek ? t('This week') : d <= nextWeek ? t('Next week')
+        : d.getFullYear() === now.getFullYear() ? monthName(d.getMonth()) : `${monthName(d.getMonth())} ${String(d.getFullYear())}`;
       const last = out[out.length - 1];
       if (last?.label === label) last.items.push(item); else out.push({ label, items: [item] });
     }
@@ -511,7 +505,7 @@ function Agenda({ items, kit }: { items: CardItem[]; kit: ReturnType<typeof useC
   if (!groups.length) {
     return (
       <View style={{ paddingTop: 24 }}>
-        <EmptyState icon={<CalendarX size={20} color={color.accent} />} title="Nothing scheduled" hint="No upcoming releases match these filters. Clear a filter, or check back later." />
+        <EmptyState icon={<CalendarX size={20} color={color.accent} />} title={t('Nothing scheduled')} hint={t('No upcoming releases match these filters. Clear a filter, or check back later.')} />
       </View>
     );
   }
@@ -531,7 +525,7 @@ function Agenda({ items, kit }: { items: CardItem[]; kit: ReturnType<typeof useC
                 <Pressable onPress={() => router.push(cardHref(item) as never)} accessibilityRole="link" accessibilityLabel={item.title} style={styles.agendaLink}>
                   <View style={{ width: 36, alignItems: 'center' }}>
                     <Text style={type.serifMd}>{d.getUTCDate()}</Text>
-                    <Text style={[type.meta, { marginTop: 4 }]}>{MONTHS[d.getUTCMonth()].slice(0, 3)}</Text>
+                    <Text style={[type.meta, { marginTop: 4 }]}>{monthShort(d.getUTCMonth())}</Text>
                   </View>
                   <View style={styles.agendaPoster}>
                     {item.posterUrl ? <Img uri={item.posterUrl} width={44} alt="" style={styles.fill} />
@@ -539,7 +533,7 @@ function Agenda({ items, kit }: { items: CardItem[]; kit: ReturnType<typeof useC
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text numberOfLines={2} style={type.serifSm}>{item.title}</Text>
-                    <Text style={[type.meta, { marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5, color: tint }]}>{item.role ? `${item.type} · ${item.role}` : item.type}</Text>
+                    <Text style={[type.meta, { marginTop: 4, textTransform: 'uppercase', letterSpacing: 0.5, color: tint }]}>{item.role ? `${TYPE_NOUN[item.type] ?? item.type} · ${item.role}` : TYPE_NOUN[item.type] ?? item.type}</Text>
                   </View>
                 </Pressable>
                 <ActionBar item={item} state={kit.stateOf(item)} actions={kit.actions} compact />

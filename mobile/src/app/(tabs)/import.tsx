@@ -22,20 +22,20 @@ import { useAuth } from '~/lib/AuthProvider';
 import { pickFiles, readFiles, type PickedFile } from '~/lib/files';
 import { analyzeImport, applyImport, ImportParseError, readImportFiles, type ImportAnalysis, type ImportPhase } from '~/lib/listImport';
 import { usePageTitle } from '~/lib/pageTitle';
-import { count } from '~/lib/plural';
 import { count as countUsage } from '~/lib/usageCounts';
 import { color, radius, space } from '~/theme';
+import { t, tn, textRecord } from '~/lib/i18n';
 
 const EXPORT_URL = 'https://letterboxd.com/settings/data/';
 /** Where an analysis waits while a browser leaves for a sign-in and comes back. */
 const HELD_KEY = 'fandex.import.analysis';
 
-const PHASE_LABEL: Record<ImportPhase, string> = {
-  finding: 'Looking the titles up',
-  adding: 'Adding new titles to the catalog',
-  trakt: 'Sending them to Trakt',
-  saving: 'Saving to your library',
-};
+const PHASE_LABEL = textRecord<ImportPhase>(() => ({
+  finding: t('Looking the titles up'),
+  adding: t('Adding new titles to the catalog'),
+  trakt: t('Sending them to Trakt'),
+  saving: t('Saving to your library'),
+}));
 
 type State =
   | { kind: 'idle' }
@@ -56,7 +56,7 @@ function hold(a: ImportAnalysis | null) {
 const isAndroid = () => Platform.OS === 'android' || (Platform.OS === 'web' && /Android/i.test(globalThis.navigator?.userAgent ?? ''));
 
 export default function ImportScreen() {
-  usePageTitle('Import');
+  usePageTitle(t('Import'));
   const db = useSQLiteContext();
   const auth = useAuth();
   const router = useRouter();
@@ -81,7 +81,7 @@ export default function ImportScreen() {
       hold(analysis);
       setState({ kind: 'ready', analysis });
     } catch (e) {
-      setError(e instanceof ImportParseError ? e.message : 'That file could not be read. Please try again.');
+      setError(e instanceof ImportParseError ? e.message : t('That file could not be read. Please try again.'));
       setState({ kind: 'idle' });
     }
   };
@@ -113,14 +113,14 @@ export default function ImportScreen() {
       hold(null);
       countUsage('import');
       const parts = [
-        `${count(res.imported, 'title')} added to your library`,
-        res.keptRated ? `${res.keptRated.toLocaleString('en')} you had already rated kept your rating` : null,
-        res.notAdded ? `${count(res.notAdded, 'new title')} could not be added today, so import the file again tomorrow` : null,
+        tn('{n} title added to your library', '{n} titles added to your library', res.imported),
+        res.keptRated ? tn('{n} you had already rated kept your rating', '{n} you had already rated kept their rating', res.keptRated) : null,
+        res.notAdded ? tn('{n} new title could not be added today, so import the file again tomorrow', '{n} new titles could not be added today, so import the file again tomorrow', res.notAdded) : null,
       ].filter(Boolean);
       toast(`${parts.join('. ')}.`, 'success');
       router.replace('/insights' as never);
     } catch (e) {
-      setError(e instanceof Error && /Trakt/.test(e.message) ? e.message : 'The import could not be finished. What was saved stays saved; import the file again to add the rest.');
+      setError(e instanceof Error && /Trakt/.test(e.message) ? e.message : t('The import could not be finished. What was saved stays saved; import the file again to add the rest.'));
       setState({ kind: 'ready', analysis });
     }
   };
@@ -132,25 +132,24 @@ export default function ImportScreen() {
     <Screen>
       <ScrollView contentContainerStyle={styles.main}>
         <View style={styles.head}>
-          <Eyebrow>Import</Eyebrow>
-          <T variant="serifXl">Bring your films with you</T>
+          <Eyebrow>{t('Import')}</Eyebrow>
+          <T variant="serifXl">{t('Bring your films with you')}</T>
           <T variant="body" style={{ color: color.textSecondary }}>
-            Letterboxd and IMDb both let you download your own data for free. Fandex reads your ratings and your watchlist from it.
-            Nothing else in the file is opened, and the file stays on this device.
+            {t('Letterboxd and IMDb both let you download your own data for free. Fandex reads your ratings and your watchlist from it. Nothing else in the file is opened, and the file stays on this device.')}
           </T>
         </View>
 
         {!analysis ? (
           <>
             <Panel style={styles.panel}>
-              <T variant="title">Get your export</T>
+              <T variant="title">{t('Get your export')}</T>
               <View style={{ gap: 6 }}>
-                <T variant="bodySm">1. Open your Letterboxd data settings and press Export Data.</T>
-                <T variant="bodySm">2. A ZIP file downloads.</T>
-                <T variant="bodySm">3. Choose it below, exactly as it downloaded.</T>
+                <T variant="bodySm">{t('1. Open your Letterboxd data settings and press Export Data.')}</T>
+                <T variant="bodySm">{t('2. A ZIP file downloads.')}</T>
+                <T variant="bodySm">{t('3. Choose it below, exactly as it downloaded.')}</T>
               </View>
               <Button
-                label="Open Letterboxd export page" size="md" style={{ alignSelf: 'flex-start' }}
+                label={t('Open Letterboxd export page')} size="md" style={{ alignSelf: 'flex-start' }}
                 icon={<ArrowUpRight size={14} color={color.textPrimary} />}
                 href={EXPORT_URL} onPress={Platform.OS === 'web' ? undefined : () => void Linking.openURL(EXPORT_URL)}
               />
@@ -160,12 +159,11 @@ export default function ImportScreen() {
                   <AlertTriangle size={16} color={color.warning} />
                   <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
                     <T variant="bodySm">
-                      On Android this link usually opens the Letterboxd app, and the download does not work there. If that happens, tap
-                      the three dots and choose Open in browser.
+                      {t('On Android this link usually opens the Letterboxd app, and the download does not work there. If that happens, tap the three dots and choose Open in browser.')}
                     </T>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Monitor size={12} color={color.textMuted} />
-                      <T variant="caption" style={{ color: color.textMuted, flex: 1 }}>Or open fandex.org/import on a computer, where this takes about ten seconds.</T>
+                      <T variant="caption" style={{ color: color.textMuted, flex: 1 }}>{t('Or open fandex.org/import on a computer, where this takes about ten seconds.')}</T>
                     </View>
                   </View>
                 </View>
@@ -174,12 +172,12 @@ export default function ImportScreen() {
 
             <View ref={drop} style={[styles.drop, dragging && { borderColor: color.accent, backgroundColor: color.surfaceInset }]}>
               <Upload size={22} color={color.textMuted} />
-              <T variant="body">{Platform.OS === 'web' ? 'Drop your export here' : 'Choose your export'}</T>
-              <T variant="caption" style={{ color: color.textMuted }}>The ZIP as downloaded, or a ratings.csv / watchlist.csv</T>
+              <T variant="body">{Platform.OS === 'web' ? t('Drop your export here') : t('Choose your export')}</T>
+              <T variant="caption" style={{ color: color.textMuted }}>{t('The ZIP as downloaded, or a ratings.csv / watchlist.csv')}</T>
               <Button
-                label={state.kind === 'reading' ? 'Reading' : state.kind === 'matching' ? (state.total ? `Matching ${state.done} of ${state.total}` : 'Matching') : 'Choose file'}
+                label={state.kind === 'reading' ? t('Reading') : state.kind === 'matching' ? (state.total ? t('Matching {done} of {total}', { done: state.done, total: state.total }) : t('Matching')) : t('Choose file')}
                 variant="primary" size="md" loading={busy && !(state.kind === 'matching' && state.total)} disabled={busy}
-                onPress={() => void pickFiles().then(read, () => setError('That file could not be opened.'))}
+                onPress={() => void pickFiles().then(read, () => setError(t('That file could not be opened.')))}
               />
             </View>
           </>
@@ -198,19 +196,18 @@ export default function ImportScreen() {
           <Panel style={styles.panel}>
             <View style={{ gap: 4 }}>
               <T variant="title">
-                {(analysis.matchedLocally + analysis.matchedAtProvider).toLocaleString('en')} of {count(analysis.total, 'title')} matched
+                {tn('{matched} of {n} title matched', '{matched} of {n} titles matched', analysis.total, { matched: analysis.matchedLocally + analysis.matchedAtProvider })}
               </T>
               <T variant="bodySm">
                 {[
-                  count(analysis.ratings, 'rating'),
-                  analysis.unrated ? `${count(analysis.unrated, 'title')} with no score` : null,
-                  count(analysis.wishlist, 'watchlist entry', 'watchlist entries'),
-                ].filter(Boolean).join(', ')}, read from {analysis.filesRead.join(' and ')}.
+                  tn('{n} rating', '{n} ratings', analysis.ratings),
+                  analysis.unrated ? tn('{n} title with no score', '{n} titles with no score', analysis.unrated) : null,
+                  tn('{n} watchlist entry', '{n} watchlist entries', analysis.wishlist),
+                ].filter(Boolean).join(', ')}{t(', read from {files}.', { files: analysis.filesRead.join(t(' and ')) })}
               </T>
               {analysis.matchedAtProvider > 0 ? (
                 <T variant="bodySm">
-                  {analysis.matchedLocally.toLocaleString('en')} were already in the catalog. The other {analysis.matchedAtProvider.toLocaleString('en')} were found on TMDB
-                  and are added when you import.
+                  {t('{here} were already in the catalog. The other {found} were found on TMDB and are added when you import.', { here: analysis.matchedLocally, found: analysis.matchedAtProvider })}
                 </T>
               ) : null}
             </View>
@@ -228,40 +225,40 @@ export default function ImportScreen() {
             {analysis.unmatched > 0 ? (
               // Shown before anything is written. An import that quietly drops a tail is the failure this exists to avoid.
               <View style={{ gap: 4 }}>
-                <T variant="bodySm">{analysis.unmatched.toLocaleString('en')} could not be identified, in the catalog or on TMDB:</T>
+                <T variant="bodySm">{t('{n} could not be identified, in the catalog or on TMDB:', { n: analysis.unmatched })}</T>
                 <T variant="caption" style={{ color: color.textMuted }}>
                   {analysis.rows.filter((r) => !r.mediaItemId && r.tmdbId == null).slice(0, 30).map((r) => `${r.title}${r.year ? ` (${r.year})` : ''}`).join(', ')}
-                  {analysis.unmatched > 30 ? `, and ${(analysis.unmatched - 30).toLocaleString('en')} more` : ''}
+                  {analysis.unmatched > 30 ? t(', and {n} more', { n: analysis.unmatched - 30 }) : ''}
                 </T>
               </View>
             ) : null}
 
             <T variant="bodySm" style={{ color: color.textMuted }}>
-              Titles you have already rated keep your rating. {auth.traktSync.onDevice && signedIn ? 'With Trakt signed in on this device, the new ratings and watchlist go to Trakt too.' : ''}
+              {t('Titles you have already rated keep your rating.')} {auth.traktSync.onDevice && signedIn ? t('With Trakt signed in on this device, the new ratings and watchlist go to Trakt too.') : ''}
             </T>
 
             {state.kind === 'applying' ? (
               <View style={styles.progress}>
-                <T variant="bodySm">{PHASE_LABEL[state.phase]}{state.total ? ` · ${state.done.toLocaleString('en')} of ${state.total.toLocaleString('en')}` : ''}</T>
+                <T variant="bodySm">{PHASE_LABEL[state.phase]}{state.total ? ` · ${t('{done} of {total}', { done: state.done, total: state.total })}` : ''}</T>
                 {state.phase === 'adding' && state.total > 30 ? (
-                  <T variant="caption" style={{ color: color.textMuted }}>About {Math.ceil((state.total - state.done) / 30)} min: the catalog adds 30 titles a minute.</T>
+                  <T variant="caption" style={{ color: color.textMuted }}>{t('About {minutes} min: the catalog adds 30 titles a minute.', { minutes: Math.ceil((state.total - state.done) / 30) })}</T>
                 ) : null}
               </View>
             ) : signedIn ? (
               <Button
-                label={`Import ${count(analysis.matchedLocally + analysis.matchedAtProvider, 'title')}`}
+                label={tn('Import {n} title', 'Import {n} titles', analysis.matchedLocally + analysis.matchedAtProvider)}
                 variant="primary" size="lg" icon={<Check size={14} color={color.surface} />}
                 onPress={() => void apply(analysis)}
               />
             ) : (
               // Import before signup: they have seen what they get, a better reason to make an account than a wall.
               <View style={{ gap: 12 }}>
-                <T variant="bodySm">Sign in to keep these. They wait here while you do.</T>
-                <SignIn title="Sign in to keep these" />
+                <T variant="bodySm">{t('Sign in to keep these. They wait here while you do.')}</T>
+                <SignIn title={t('Sign in to keep these')} />
               </View>
             )}
             {state.kind === 'ready' ? (
-              <Button label="Choose another file" variant="ghost" onPress={() => { hold(null); setState({ kind: 'idle' }); }} />
+              <Button label={t('Choose another file')} variant="ghost" onPress={() => { hold(null); setState({ kind: 'idle' }); }} />
             ) : null}
           </Panel>
         ) : null}

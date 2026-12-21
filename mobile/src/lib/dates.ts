@@ -8,9 +8,19 @@ import { num, t } from '~/lib/i18n/core';
 // The names come from the app language (lib/i18n): one text each for the
 // months, their short forms and the weekdays, the words space-separated.
 const words = (text: string, n: number, i: number): string => text.split(' ')[i] ?? text.split(' ')[i % n] ?? '';
-const monthName = (i: number) => words(t('January February March April May June July August September October November December'), 12, i);
-const monthShort = (i: number) => words(t('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'), 12, i);
+export const monthName = (i: number) => words(t('January February March April May June July August September October November December'), 12, i);
+export const monthShort = (i: number) => words(t('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'), 12, i);
 const weekday = (i: number) => words(t('Sun Mon Tue Wed Thu Fri Sat'), 7, i);
+/** A weekday's whole name, Sunday 0. */
+export const weekdayName = (i: number) => words(t('Sunday Monday Tuesday Wednesday Thursday Friday Saturday'), 7, i);
+/** A weekday as one letter, for a calendar's column heads, Sunday 0. */
+export const weekdayLetter = (i: number) => words(t('S M T W T F S'), 7, i);
+
+/** "Saturday, October 10" for a YYYY-MM-DD. */
+export function longDay(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  return t('{weekday}, {month} {day}', { weekday: weekdayName(d.getUTCDay()), month: monthName(d.getUTCMonth()), day: String(d.getUTCDate()) });
+}
 
 export function currentMonth(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;

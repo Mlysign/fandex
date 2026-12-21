@@ -114,7 +114,7 @@ export function ScoreSeal({ state, fandex, size = SEAL_SIZE, onWhy, onSignIn, si
     </Animated.View>
   );
 
-  const label = scored ? t('{scored} {shown}{x}', { scored: SAYS.scored, shown, x: why ? '. Show why' : '' }) : state ? SAYS[state] : t('Your Fandex Score');
+  const label = scored ? `${SAYS.scored} ${shown}${why ? `. ${t('Show why')}` : ''}` : state ? SAYS[state] : t('Your Fandex Score');
   if (state === 'anon') {
     // On a page with no script (the website's static title page) it is a link instead: `signInHref`.
     const anchor = signInHref && Platform.OS === 'web' ? ({ href: signInHref } as object) : null;
@@ -272,7 +272,7 @@ export function WhySheet({ open, onClose, fandex, title, type: mediaType, catego
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={styles.reasonHead}>
             {href && onOpenFacet ? (
-              <Pressable onPress={() => { onClose(); onOpenFacet(href); }} accessibilityRole="link" accessibilityLabel={r.label} style={({ pressed }) => [styles.chip, { backgroundColor: t('{tint}21', { tint }) }, pressed && { opacity: 0.6 }]}>
+              <Pressable onPress={() => { onClose(); onOpenFacet(href); }} accessibilityRole="link" accessibilityLabel={r.label} style={({ pressed }) => [styles.chip, { backgroundColor: `${tint}21` }, pressed && { opacity: 0.6 }]}>
                 <Text numberOfLines={1} style={[styles.small, { color: tint }]}>{r.label}</Text>
               </Pressable>
             ) : <Text numberOfLines={1} style={[styles.small, { color: tint, flexShrink: 1 }]}>{r.label}</Text>}

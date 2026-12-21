@@ -109,7 +109,7 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
       'SELECT season, episode FROM episode_state WHERE media_item_id = ?', [mediaItemId],
     );
     if (mine !== watchedSeq.current) return;
-    const seen = new Set(rows.map((r) => t('{season}:{episode}', { season: r.season, episode: r.episode })));
+    const seen = new Set(rows.map((r) => `${r.season}:${r.episode}`));
     for (const [key, p] of pending.current) {
       const [show, ep] = key.split('|');
       if (show !== mediaItemId) continue;
@@ -203,8 +203,8 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
     if (!changing.length) return false;
     const optimistic = new Set(watched);
     for (const e of changing) {
-      if (next) optimistic.add(t('{season}:{episode}', { season: e.season, episode: e.episode }));
-      else optimistic.delete(t('{season}:{episode}', { season: e.season, episode: e.episode }));
+      if (next) optimistic.add(`${e.season}:${e.episode}`);
+      else optimistic.delete(`${e.season}:${e.episode}`);
     }
     setWatched(optimistic);
     setWatchedCount(countBySeason(optimistic));
@@ -282,7 +282,7 @@ export function EpisodeTracker({ mediaItemId, sources, onSignIn }: {
                     <View style={styles.metaLine}>
                       <T variant="micro" style={styles.seasonMeta}>
                         {/* A season nobody has listed episodes for yet: "0/0" read as a count. */}
-                        {s.episodeCount ? t('{done}/{episodeCount}', { done, episodeCount: s.episodeCount }) : t('No episodes yet')}{s.airDate ? ` · ${shortDate(s.airDate)}` : ''}
+                        {s.episodeCount ? `${done}/${s.episodeCount}` : t('No episodes yet')}{s.airDate ? ` · ${shortDate(s.airDate)}` : ''}
                       </T>
                       {seasonSaving && !isOpen ? <SavingDots /> : null}
                     </View>

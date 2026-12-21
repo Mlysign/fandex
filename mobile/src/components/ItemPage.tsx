@@ -760,7 +760,7 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
           <View>
             <SectionHeading>{t('Where to buy')}</SectionHeading>
             {buy.links.map((l) => (
-              <ExtLink key={l.shop} href={l.href} label={t('{name}: {title}, {format}', { name: l.name, title: buy.title, format: l.format })} style={styles.providerRow}>
+              <ExtLink key={l.shop} href={l.href} label={`${l.name}: ${buy.title}, ${l.format}`} style={styles.providerRow}>
                 <View style={styles.providerLogo}>
                   <T variant="meta">{l.name.slice(0, 3).toUpperCase()}</T>
                 </View>

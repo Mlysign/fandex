@@ -408,7 +408,7 @@ export default function ItemScreen() {
               The rating shows on the button itself, once. */}
           <View style={styles.pair}>
             <Button
-              label={mine.rating != null ? t('{rating}/10', { rating: mine.rating }) : t('Rate it')} variant={mine.rating != null ? 'outline' : 'secondary'} size="md" disabled={busy}
+              label={mine.rating != null ? `${mine.rating}/10` : t('Rate it')} variant={mine.rating != null ? 'outline' : 'secondary'} size="md" disabled={busy}
               icon={<Star size={14} color={mine.rating != null ? color.accent : color.textPrimary} fill={mine.rating != null ? color.accent : 'none'} />}
               onPress={() => setPicking((v) => !v)} style={{ flex: 1 }}
             />

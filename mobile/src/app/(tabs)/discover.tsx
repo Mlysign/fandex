@@ -51,7 +51,7 @@ import { color, radius, type } from '~/theme';
 // the grid opens on with nothing typed. A search has no use for it: typing
 // sorts by Popularity until another sort is chosen.
 type Sort = 'picks' | 'releaseDate' | 'popularity' | 'rating' | 'fandexScore' | 'recommendation';
-const SORTS: [Sort, string][] = [['fandexScore', 'Fandex Score'], ['recommendation', 'Recommendation'], ['picks', 'Picks'], ['releaseDate', 'Release date'], ['popularity', 'Popularity'], ['rating', 'Rating']];
+const SORTS = (): [Sort, string][] => [['fandexScore', t('Fandex Score')], ['recommendation', t('Recommendation')], ['picks', t('Picks')], ['releaseDate', t('Release date')], ['popularity', t('Popularity')], ['rating', t('Rating')]];
 /** Away from Search this long, and Picks deals a new hand on the way back. Back from a title is quicker than this. */
 const PICKS_AWAY_MS = 10 * 60 * 1000;
 const newSeed = () => Math.floor(Math.random() * 2 ** 32);
@@ -105,7 +105,7 @@ function MatchGroup({ title, matches }: { title: string; matches: VocabEntry[] }
 const crowdOf = (c: CardItem) => ({ type: c.type, score: c.communityScore, votes: c.communityVotes ?? 0 });
 
 export default function DiscoverScreen() {
-  usePageTitle('Search');
+  usePageTitle(t('Search'));
   const db = useSQLiteContext();
   const sync = useCatalogSync();
   const types = useTypeFilter();
@@ -373,35 +373,35 @@ export default function DiscoverScreen() {
       const m = c.releaseDate?.slice(0, 7) ?? 'none';
       const last = out[out.length - 1];
       if (last?.key === m) last.items.push(c);
-      else out.push({ key: m, label: m === 'none' ? 'No date yet' : monthLabel(m), past: m < now, current: m === now, items: [c] });
+      else out.push({ key: m, label: m === 'none' ? t('No date yet') : monthLabel(m), past: m < now, current: m === now, items: [c] });
     }
     return out;
   }, [sortNow, page]);
 
   const searching = screen.state === 'loading' || games.state === 'loading' || shelf.state === 'loading';
   const notes = [
-    norm && !tmdbConfigured() ? 'Film and show search is not set up in this build.' : null,
-    screen.state === 'error' ? 'Film and show search is not answering.' : null,
-    games.state === 'error' ? 'Game search is not answering.' : null,
-    shelf.state === 'error' ? 'Book search is not answering.' : null,
-    !norm && feed.loading && feed.page > 0 ? 'Asking for more upcoming titles…' : null,
-    !norm && feed.failed ? 'Upcoming titles from TMDB and IGDB are not answering. Showing the catalog on this device.' : null,
-    !norm && sync.state === 'syncing' && sync.written > 0 ? `Downloading the catalog… ${sync.total.toLocaleString('en')} so far` : null,
+    norm && !tmdbConfigured() ? t('Film and show search is not set up in this build.') : null,
+    screen.state === 'error' ? t('Film and show search is not answering.') : null,
+    games.state === 'error' ? t('Game search is not answering.') : null,
+    shelf.state === 'error' ? t('Book search is not answering.') : null,
+    !norm && feed.loading && feed.page > 0 ? t('Asking for more upcoming titles…') : null,
+    !norm && feed.failed ? t('Upcoming titles from TMDB and IGDB are not answering. Showing the catalog on this device.') : null,
+    !norm && sync.state === 'syncing' && sync.written > 0 ? t('Downloading the catalog… {n} so far', { n: sync.total }) : null,
   ].filter(Boolean);
 
   const empty = pool === null || picksPending ? <StateBlock loading />
-    : searching ? <StateBlock loading title="Searching" />
-    : norm ? <EmptyState title="Nothing found" hint={term.length < 2 ? 'Type one more letter to search the databases.' : 'Nothing by that name in games, movies, shows, books or board games.'} />
-    : sync.state === 'syncing' ? <StateBlock loading title="Downloading the catalog" detail="This happens once. After that only changes are fetched." />
-    : sync.state === 'error' ? <EmptyState title="The catalog is not on this device yet" hint={sync.error} />
-    : <EmptyState title="Nothing here" hint="No titles of the types you are looking at." />;
+    : searching ? <StateBlock loading title={t('Searching')} />
+    : norm ? <EmptyState title={t('Nothing found')} hint={term.length < 2 ? t('Type one more letter to search the databases.') : t('Nothing by that name in games, movies, shows, books or board games.')} />
+    : sync.state === 'syncing' ? <StateBlock loading title={t('Downloading the catalog')} detail={t('This happens once. After that only changes are fetched.')} />
+    : sync.state === 'error' ? <EmptyState title={t('The catalog is not on this device yet')} hint={sync.error} />
+    : <EmptyState title={t('Nothing here')} hint={t('No titles of the types you are looking at.')} />;
 
   return (
     <Screen wide>
       <SubBar
-        search={{ value: query, onChange: setQuery, placeholder: 'Search games, movies, shows, books…' }}
+        search={{ value: query, onChange: setQuery, placeholder: t('Search games, movies, shows, books…') }}
         count={pool ? { noun: t('titles'), n: sorted.length } : null}
-        sort={{ value: sortNow, options: SORTS.filter(([k]) => ((k !== 'fandexScore' && k !== 'recommendation') || center != null) && (k !== 'picks' || !norm)), onChange: setSort }}
+        sort={{ value: sortNow, options: SORTS().filter(([k]) => ((k !== 'fandexScore' && k !== 'recommendation') || center != null) && (k !== 'picks' || !norm)), onChange: setSort }}
         trailing={<FiltersButton active={countActive(filters)} onPress={() => setSheet(true)} />}
       />
       <PosterGrid
@@ -413,10 +413,10 @@ export default function DiscoverScreen() {
           <View>
             {norm ? (
               <>
-                <MatchGroup title="People" matches={vocabMatches.people} />
-                <MatchGroup title="Tags" matches={vocabMatches.tags} />
+                <MatchGroup title={t('People')} matches={vocabMatches.people} />
+                <MatchGroup title={t('Tags')} matches={vocabMatches.tags} />
                 {vocabMatches.people.length || vocabMatches.tags.length
-                  ? <Text style={[type.eyebrow, { color: color.textSecondary, marginBottom: 8 }]}>Titles</Text> : null}
+                  ? <Text style={[type.eyebrow, { color: color.textSecondary, marginBottom: 8 }]}>{t('Titles')}</Text> : null}
               </>
             ) : null}
             {notes.length ? (

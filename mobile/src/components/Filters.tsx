@@ -215,7 +215,7 @@ function FacetPicker({ picked, tint, onAdd, onRemove }: { picked: FacetPill[]; t
       {picked.length ? (
         <View style={styles.pills}>
           {picked.map((p, i) => (
-            <Pressable key={pillId(p)} onPress={() => onRemove(i)} accessibilityRole="button" accessibilityLabel={t('Remove {label}', { label: p.label })} style={[styles.pill, { backgroundColor: t('{tint}24', { tint }) }]}>
+            <Pressable key={pillId(p)} onPress={() => onRemove(i)} accessibilityRole="button" accessibilityLabel={t('Remove {label}', { label: p.label })} style={[styles.pill, { backgroundColor: `${tint}24` }]}>
               <Text style={[type.label, { color: tint }]}>{p.label}</Text>
               <X size={12} color={tint} />
             </Pressable>

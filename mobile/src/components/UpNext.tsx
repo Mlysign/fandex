@@ -97,7 +97,7 @@ export function EpisodeRow({ entry, ticked, exiting, onTick }: {
       <Pressable
         onPress={() => router.push(itemHref({ id: entry.mediaItemId, type: 'show', slug: entry.slug }) as never)}
         accessibilityRole="link"
-        accessibilityLabel={t('{title}, {x}', { title: entry.title, x: epLabel(entry.season, entry.episode) })}
+        accessibilityLabel={`${entry.title}, ${epLabel(entry.season, entry.episode)}`}
         style={styles.body}>
         <View style={styles.titleLine}>
           <View style={styles.chip}><Text style={styles.chipText}>{epLabel(entry.season, entry.episode)}</Text></View>

@@ -40,7 +40,7 @@ export function useGoogleSignIn(): { start: () => void; leaving: boolean; error:
     setLeaving(true);
     setError(null);
     const web = Platform.OS === 'web';
-    const here = web ? t('{pathname}{search}', { pathname: window.location.pathname, search: window.location.search }) : '/profile';
+    const here = web ? `${window.location.pathname}${window.location.search}` : '/profile';
     auth.startGoogleSignIn(here).then(
       // In a browser the page has left; on a phone the sheet has closed.
       () => { if (!web) setLeaving(false); },
@@ -64,7 +64,7 @@ export function useDiscordSignIn(): { start: () => void; leaving: boolean; error
   const start = () => {
     setLeaving(true);
     setError(null);
-    const here = Platform.OS === 'web' ? t('{pathname}{search}', { pathname: window.location.pathname, search: window.location.search }) : '/profile';
+    const here = Platform.OS === 'web' ? `${window.location.pathname}${window.location.search}` : '/profile';
     auth.startDiscordSignIn(here).then(
       // In a browser the page has left; on a phone the sheet has closed.
       () => { if (Platform.OS !== 'web') setLeaving(false); },
@@ -85,7 +85,7 @@ export function useSteamConnect(): { start: () => void; leaving: boolean; error:
   const start = () => {
     setLeaving(true);
     setError(null);
-    const here = Platform.OS === 'web' ? t('{pathname}{search}', { pathname: window.location.pathname, search: window.location.search }) : '/settings';
+    const here = Platform.OS === 'web' ? `${window.location.pathname}${window.location.search}` : '/settings';
     auth.startSteamConnect(here).then(
       // In a browser the page has left; on a phone the sheet has closed.
       () => { if (Platform.OS !== 'web') setLeaving(false); },

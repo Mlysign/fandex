@@ -31,28 +31,29 @@ import { byRecommendation, useRowRecs } from '~/lib/RecommendProvider';
 import { useRowScores } from '~/lib/ScoreProvider';
 import { useTypeFilter } from '~/lib/typeFilter';
 import { color, type } from '~/theme';
+import { t, textRecord } from '~/lib/i18n';
 
 type Tab = 'wishlist' | 'progress' | 'library';
-const TABS: TabDef<Tab>[] = [
-  { key: 'wishlist', label: 'Wishlist', Icon: Bookmark },
-  { key: 'progress', label: 'Progress', Icon: CirclePlay },
-  { key: 'library', label: 'Library', Icon: Library },
+const TABS = (): TabDef<Tab>[] => [
+  { key: 'wishlist', label: t('Wishlist'), Icon: Bookmark },
+  { key: 'progress', label: t('Progress'), Icon: CirclePlay },
+  { key: 'library', label: t('Library'), Icon: Library },
 ];
 const isTab = (v: unknown): v is Tab => v === 'wishlist' || v === 'progress' || v === 'library';
 
 // The site's sort lists (src/components/discovery/types.ts), in its order and words.
 type Sort = 'addedAt' | 'releaseDate' | 'popularity' | 'rating' | 'fandexScore' | 'recommendation';
-const LIBRARY_SORTS: [Sort, string][] = [
-  ['fandexScore', 'Fandex Score'], ['recommendation', 'Recommendation'], ['addedAt', 'Recently added'], ['releaseDate', 'Release date'], ['popularity', 'Popularity'], ['rating', 'Rating'],
+const LIBRARY_SORTS = (): [Sort, string][] => [
+  ['fandexScore', t('Fandex Score')], ['recommendation', t('Recommendation')], ['addedAt', t('Recently added')], ['releaseDate', t('Release date')], ['popularity', t('Popularity')], ['rating', t('Rating')],
 ];
 type ProgressSort = 'upNext' | 'releaseDate' | 'popularity' | 'rating';
-const PROGRESS_SORTS: [ProgressSort, string][] = [
-  ['upNext', 'Up next'], ['releaseDate', 'Release date'], ['popularity', 'Popularity'], ['rating', 'Rating'],
+const PROGRESS_SORTS = (): [ProgressSort, string][] => [
+  ['upNext', t('Up next')], ['releaseDate', t('Release date')], ['popularity', t('Popularity')], ['rating', t('Rating')],
 ];
 
-const PLACEHOLDER: Record<Tab, string> = {
-  wishlist: 'Search your wishlist…', progress: 'Search shows you’re watching…', library: 'Search your library…',
-};
+const PLACEHOLDER = textRecord<Tab>(() => ({
+  wishlist: t('Search your wishlist…'), progress: t('Search shows you’re watching…'), library: t('Search your library…'),
+}));
 const NOUN: Record<Tab, string> = { wishlist: 'saved', progress: 'shows', library: 'titles' };
 
 /** Cut a date-sorted list into months. Titles with no date go last, under their own heading. */
@@ -66,7 +67,7 @@ function byRatingBand(rows: CardItem[]): CardSection[] {
     bands.set(b, [...(bands.get(b) ?? []), r]);
   }
   const sections: CardSection[] = [...bands.entries()].sort((a, b) => b[0] - a[0]).map(([b, items]) => ({ key: `r${b}`, label: `${b}★`, items }));
-  if (unrated.length) sections.push({ key: 'unrated', label: 'Unrated', items: unrated });
+  if (unrated.length) sections.push({ key: 'unrated', label: t('Unrated'), items: unrated });
   return sections;
 }
 
@@ -83,19 +84,19 @@ function byMonth(rows: (CardItem & { releaseDate: string | null })[], newestFirs
   const ordered = [...months.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
   if (newestFirst) ordered.reverse();
   const sections = ordered.map(([m, items]): CardSection => ({ key: m, label: monthLabel(m), past: m < now, current: m === now, items }));
-  if (undated.length) sections.push({ key: 'none', label: 'No date yet', items: undated });
+  if (undated.length) sections.push({ key: 'none', label: t('No date yet'), items: undated });
   return sections;
 }
 
-const GATE_TITLE: Record<Tab, string> = {
-  wishlist: 'Sign in to see your wishlist', progress: 'Sign in to see your progress', library: 'Sign in to see your library',
-};
+const GATE_TITLE = textRecord<Tab>(() => ({
+  wishlist: t('Sign in to see your wishlist'), progress: t('Sign in to see your progress'), library: t('Sign in to see your library'),
+}));
 
 export default function MyStuffScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
   const tab: Tab = isTab(params.tab) ? params.tab : 'wishlist';
-  usePageTitle(TABS.find((t) => t.key === tab)?.label ?? 'Wishlist');
+  usePageTitle(TABS().find((t) => t.key === tab)?.label ?? t('Wishlist'));
   const auth = useAuth();
   const [query, setQuery] = useState('');
   // A search belongs to the list it was typed over.
@@ -109,14 +110,14 @@ export default function MyStuffScreen() {
           {/* The same card every other gate shows, named after the tab the address asked for. */}
           <SignIn
             title={GATE_TITLE[tab]}
-            hint="Your wishlist, your library and the shows you are part way through live in your Fandex account."
+            hint={t('Your wishlist, your library and the shows you are part way through live in your Fandex account.')}
           />
         </View>
       </Screen>
     );
   }
 
-  const tabs = <Tabs tabs={TABS} active={tab} onChange={(t) => router.setParams({ tab: t === 'wishlist' ? undefined : t })} />;
+  const tabs = <Tabs tabs={TABS()} active={tab} onChange={(t) => router.setParams({ tab: t === 'wishlist' ? undefined : t })} />;
   return tab === 'progress'
     ? <Progress tabs={tabs} query={query} setQuery={setQuery} />
     : <Shelf key={tab} relation={tab} tabs={tabs} query={query} setQuery={setQuery} />;
@@ -134,7 +135,7 @@ function SyncButton({ filling = false }: { filling?: boolean }) {
   const catalog = useCatalogSync();
   const trakt = auth.profile?.identities.some((i) => i.provider === 'trakt');
   const busy = auth.rowsSyncing || auth.traktSync.running || (filling && catalog.state === 'syncing');
-  return <Button label="Sync" loading={busy} style={{ minWidth: 72 }} onPress={trakt ? auth.syncTraktNow : auth.syncRows} />;
+  return <Button label={t('Sync')} loading={busy} style={{ minWidth: 72 }} onPress={trakt ? auth.syncTraktNow : auth.syncRows} />;
 }
 
 // ── Wishlist and Library ─────────────────────────────────────────────────────
@@ -200,14 +201,14 @@ function Shelf({ relation, tabs, query, setQuery }: { relation: 'wishlist' | 'li
 
   const total = rows?.length ?? 0;
   const empty = rows === null ? <StateBlock loading />
-    : auth.rowsSyncing && total === 0 ? <StateBlock loading title="Fetching your library" />
+    : auth.rowsSyncing && total === 0 ? <StateBlock loading title={t('Fetching your library')} />
     : total === 0 ? (
       <EmptyState
-        title={relation === 'wishlist' ? 'Nothing on your wishlist yet' : 'Nothing in your library yet'}
-        hint={relation === 'wishlist' ? 'Tap the bookmark on any title and it is saved here.' : 'Titles you watch, play or rate appear here.'}
-        actions={<Button label="Find something" variant="secondary" size="md" onPress={() => router.push('/discover')} />}
+        title={relation === 'wishlist' ? t('Nothing on your wishlist yet') : t('Nothing in your library yet')}
+        hint={relation === 'wishlist' ? t('Tap the bookmark on any title and it is saved here.') : t('Titles you watch, play or rate appear here.')}
+        actions={<Button label={t('Find something')} variant="secondary" size="md" onPress={() => router.push('/discover')} />}
       />
-    ) : <EmptyState title="Nothing matches" hint={term ? 'No title here has that in its name.' : 'No titles of the types you are looking at.'} />;
+    ) : <EmptyState title={t('Nothing matches')} hint={term ? t('No title here has that in its name.') : t('No titles of the types you are looking at.')} />;
 
   return (
     <Screen wide>
@@ -215,7 +216,7 @@ function Shelf({ relation, tabs, query, setQuery }: { relation: 'wishlist' | 'li
         tabs={tabs}
         search={{ value: query, onChange: setQuery, placeholder: PLACEHOLDER[relation] }}
         count={rows ? { noun: NOUN[relation], n: cards.length } : null}
-        sort={{ value: sort, options: LIBRARY_SORTS, onChange: setSort }}
+        sort={{ value: sort, options: LIBRARY_SORTS(), onChange: setSort }}
         actions={<SyncButton filling={missing > 0} />}
         trailing={<FiltersButton active={countActive(filters)} onPress={() => setSheet(true)} />}
       />
@@ -264,7 +265,7 @@ function Progress({ tabs, query, setQuery }: { tabs: React.ReactNode; query: str
         tabs={tabs}
         search={{ value: query, onChange: setQuery, placeholder: PLACEHOLDER.progress }}
         count={up.entries ? { noun: NOUN.progress, n: showsVisible ? shown.length : 0 } : null}
-        sort={{ value: sort, options: PROGRESS_SORTS, onChange: setSort }}
+        sort={{ value: sort, options: PROGRESS_SORTS(), onChange: setSort }}
         actions={<SyncButton />}
       />
       {up.entries === null ? <StateBlock loading /> : (
@@ -286,17 +287,17 @@ function Progress({ tabs, query, setQuery }: { tabs: React.ReactNode; query: str
               {bar.inset ? <View style={{ height: bar.inset }} /> : null}
               {up.error || (up.refreshing && up.pending > 0) ? (
                 <Text style={[type.caption, { marginBottom: 12, color: up.error ? color.warning : color.textSecondary }]}>
-                  {up.error ?? 'Asking Trakt what is next…'}
+                  {up.error ?? t('Asking Trakt what is next…')}
                 </Text>
               ) : null}
             </View>
           }
           ListEmptyComponent={
-            !showsVisible ? <EmptyState title="Shows are filtered out" hint="Progress is about shows. Pick Shows, or all types, in the filter above." />
-              : term ? <EmptyState title="Nothing matches" hint="No show you are watching has that in its name." />
-              : up.refreshing ? <StateBlock loading title="Asking Trakt what is next" />
-              : up.filling ? <StateBlock loading title="Loading your shows" />
-              : <EmptyState title="You are caught up" hint="A show appears here when it has an episode out that you have not watched." />
+            !showsVisible ? <EmptyState title={t('Shows are filtered out')} hint={t('Progress is about shows. Pick Shows, or all types, in the filter above.')} />
+              : term ? <EmptyState title={t('Nothing matches')} hint={t('No show you are watching has that in its name.')} />
+              : up.refreshing ? <StateBlock loading title={t('Asking Trakt what is next')} />
+              : up.filling ? <StateBlock loading title={t('Loading your shows')} />
+              : <EmptyState title={t('You are caught up')} hint={t('A show appears here when it has an episode out that you have not watched.')} />
           }
           renderItem={({ item }) => {
             const k = up.entryKey(item);
