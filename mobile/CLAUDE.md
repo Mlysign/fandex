@@ -15,6 +15,9 @@ Screens, data sources and the APK build are in `docs/app.md`; what the app still
 - **Work longer than a frame never holds the JS thread in one piece.** It is written as steps and run with `runSliced` (`lib/timeSlice.ts`), or it yields between chunks as `calibrate` and `buildIndex` do. A tap is answered on that same thread: the pull model's fit, seconds on a phone in one go, left taps dead until it ended (2026-10-31).
 - **A `//` comment in JSX children renders on the page.** Wrapping a `return ( … )` in a fragment moves comments into that position and every check stays green. → [[jsx-comment-in-children-renders]]
 
+- **Every text a person sees goes through `t('English text')` or `tn(one, other, n)` (`lib/i18n`), never a bare string, and never at module level** (2026-12-21): a constant is a `textRecord` or a function. The English text is the key; `src/lib/i18n/de.ts` holds German, and `i18n.test.ts` fails on a text it lacks, a placeholder that differs, or a `t` run at import. A noun inside a sentence is `TYPE_NOUNS`, never `TYPE_LABEL.toLowerCase()`. Admin and dev screens, provider names and the legal pages stay English. → `docs/app.md` ("App language")
+- **A change of language redraws by REMOUNT (`ByLanguage` in `app/_layout.tsx`), and must stay below `SQLiteProvider`'s child.** The React Compiler keeps a constant text call's result for a component's life, and `SQLiteProvider` is memoised on its own props, so it never passes a new child down: a key set in `Root` never arrived. Anything that must change with the language reads `useT()` itself.
+
 ## Data on the device
 
 - **A new device-schema step bumps `SCHEMA_VERSION` in the same edit** (`lib/db.ts`): `migrate` returns early at that number, so a step above it never runs on a device already there. 0.3.18 forgot, and every sync failed on a missing table; `src/lib/mobileDbSchema.test.ts` guards it.

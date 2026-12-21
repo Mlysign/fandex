@@ -6,7 +6,7 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { StateBlock } from '~/components/ui';
 import { AuthProvider } from '~/lib/AuthProvider';
@@ -131,8 +131,19 @@ export default function RootLayout() {
   );
 }
 
-function Root() {
+/**
+ * Draws every screen again on a change of app language: the texts are read at
+ * render (lib/i18n), and the React Compiler keeps a constant text call's result for the
+ * life of a component, so only a fresh mount shows the new words. It reads the
+ * language itself because `SQLiteProvider` is memoised on its own props and
+ * never passes a new child down: a key set in `Root` would never arrive.
+ */
+function ByLanguage({ children }: { children: ReactNode }) {
   const { language } = useT();
+  return <Fragment key={language.code}>{children}</Fragment>;
+}
+
+function Root() {
   const [fontsLoaded, fontError] = useFonts({
     DMSerifDisplay_400Regular,
     SpaceGrotesk_400Regular,
@@ -168,11 +179,8 @@ function Root() {
         <ReleaseReminders />
         {/* Anonymous usage counts, sent when the app goes to the background. Phone only, renders nothing, off until switched on. */}
         <UsageCounts />
+        <ByLanguage>
         <Stack
-          // A change of app language draws every screen again, in the new
-          // language: the texts are read at render (lib/i18n), and a screen
-          // that is not redrawn keeps the old words.
-          key={language.code}
           screenOptions={{
             headerStyle: { backgroundColor: color.surface },
             headerTintColor: color.textPrimary,
@@ -186,8 +194,9 @@ function Root() {
           <Stack.Screen name="auth/google" options={{ headerShown: false }} />
           <Stack.Screen name="auth/discord" options={{ headerShown: false }} />
           <Stack.Screen name="auth/steam" options={{ headerShown: false }} />
-          <Stack.Screen name="+not-found" options={{ headerShown: false, title: t('Nothing here') }} />
+          <Stack.Screen name="+not-found" options={() => ({ headerShown: false, title: t('Nothing here') })} />
         </Stack>
+        </ByLanguage>
       </ToastProvider>
       </TypeFilterProvider>
       </CandidatePoolProvider>
