@@ -6,6 +6,18 @@ _Last updated: **2026-12-13**. State only, per the doc conventions in AGENTS.md:
 
 > **Settled calls and standing constraints → [docs/decisions.md](docs/decisions.md).** Every line there is closed; re-opening one wastes Nils's time.
 
+## ⚠️ Back at the PC after the OneDrive move (2026-12-21)
+
+The checkout moved from `OneDrive\Documente\09_Projects\Personal\ReleaseCalendar\releaseradar2` to **`OneDrive\04_Projects\Fandex\releaseradar2`**. The repo holds no other absolute path to it (`docs/play-store.md` updated). The PC was last used 2026-12-14; its release plan files in OneDrive matched `main` of 2026-12-12, so nothing there was lost or needs merging. Do these once, in order, and delete this section after:
+
+1. In the new folder: `git status` and `git log origin/main..HEAD` for anything unpushed from 13 to 14 Dec, push it, then `git pull` (main has PR 107 to 115 since).
+2. `git worktree repair` there, then `git worktree list`: `C:\fx\site` (the nightly site) and `..\fandex-old-site` point at the old folder's `.git`. Re-add `fandex-old-site` next to the new folder if wanted.
+3. Windows tasks **"Fandex nightly site"** and **"Fandex weekly taxonomy sweep"**: point their action and start-in folder at the new path (Task Scheduler, Actions tab), then `Start-ScheduledTask "Fandex nightly site"` and check `C:\fx\site-logs`.
+4. `~\.gradle\gradle.properties`: `FANDEX_UPLOAD_STORE_FILE` to the new path (docs/play-store.md, "The upload key"). Without it the Play bundle does not sign.
+5. Claude Code on the PC: its memory for this repo is kept per folder path (`~\.claude\projects\<old path>`), so the new folder starts without it. Copy that folder to the name the new path gets, and update any folder approvals and launch configurations in the Claude app.
+6. `npm ci` in the root, `worker/` and `mobile/` if a tool fails on an old path, then `npx expo prebuild` before the next APK (`mobile/android` holds absolute paths).
+7. Then the open work: build and install the APK (0.3.92 is committed, not built; main also has the German UI), deploy the Worker (migration first), and the Play Console forms due 10 Jan (TASKS.md item 2).
+
 ---
 
 ## ▶ What's open

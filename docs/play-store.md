@@ -111,14 +111,14 @@ the key is ever reset (Play can reset an upload key). The keystore sits next to 
 password manager as well.
 
 ```powershell
-& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -storetype PKCS12 -keystore "C:\Users\n-mly\OneDrive\Documente\09_Projects\Personal\ReleaseCalendar\releaseradar2\android-package\fandex-app-upload.jks" -alias fandex-app-upload -keyalg RSA -keysize 2048 -validity 10000
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -storetype PKCS12 -keystore "C:\Users\n-mly\OneDrive\04_Projects\Fandex\releaseradar2\android-package\fandex-app-upload.jks" -alias fandex-app-upload -keyalg RSA -keysize 2048 -validity 10000
 ```
 
 Then four lines in `C:\Users\n-mly\.gradle\gradle.properties` (outside the repo; create the
 file if it is not there). A PKCS12 keystore has one password, so both password lines carry it:
 
 ```properties
-FANDEX_UPLOAD_STORE_FILE=C:/Users/n-mly/OneDrive/Documente/09_Projects/Personal/ReleaseCalendar/releaseradar2/android-package/fandex-app-upload.jks
+FANDEX_UPLOAD_STORE_FILE=C:/Users/n-mly/OneDrive/04_Projects/Fandex/releaseradar2/android-package/fandex-app-upload.jks
 FANDEX_UPLOAD_KEY_ALIAS=fandex-app-upload
 FANDEX_UPLOAD_STORE_PASSWORD=<the password>
 FANDEX_UPLOAD_KEY_PASSWORD=<the password>
