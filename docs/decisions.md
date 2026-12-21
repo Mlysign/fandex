@@ -41,7 +41,7 @@ His picks are in `docs/release-plan/comments.js` (`picks`, `order`); this is wha
 - **Legal texts: approved for publishing as drafted** (`docs/release-plan/drafts/legal-texts.md`), with: usage counts on by default with a Settings switch; "InFlucx (Einzelunternehmen)" in the Impressum; the VAT ID only; no phone number in the Impressum; the TMDB logo shown; "under review pending legal advice" removed; today's version of the terms.
 - **Hosting stays on the free plan** (clicked again).
 - **Account settings he allowed in chat the same day, now set:** GitHub secret scanning, push protection, Dependabot alerts and a ruleset on `main`; Cloudflare minimum TLS 1.2, SSL strict, a DMARC record (`p=quarantine`) and one rate-limit rule on the API.
-- **Reddit:** a new account on a new email address, made before anything is posted. Not started; his call when.
+- **Social accounts all sign up on `social@fandex.org`** (2026-12-21, his call). It forwards to his Gmail. YouTube: a Google account created on that address, no new Gmail. TikTok and Instagram: email and password, never "Continue with Google". Handle `fandexapp`. No Bluesky (see 2026-12-21 above). Reddit already exists there since 2026-12-06.
 
 ## Standing constraints
 
@@ -252,6 +252,9 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
   English, the account's languages and the search-only names, never every language. A book's
   translation filed as its own Open Library work folds into the book through Hardcover's ISBNs.
   The page title, the catalog copy's `title` and TMDB's live search all follow the country.
+  **Changing (Nils, 2026-12-20):** titles will follow the planned app language setting, not the
+  country (release plan item `pr-applang`). The app ships in English, German, Spanish, French,
+  Portuguese, Italian, Simplified Chinese and Japanese (Nils, 2026-12-20). Until that is built, the country rules as above.
 - **Hardcover is the SECOND book source, facts only, behind `HARDCOVER_TOKEN`** (Nils: "please
   add the token yourself", 2026-10-17, which settled the yes). Its API Rules now allow a
   professional project to use facts about books, editions and series; what they forbid is used
@@ -396,10 +399,16 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
 - **"Taste by era" stays**, though his mockup does not draw it: nothing said to remove it. His to say.
 - ~~Not built: a title's label on a card or a title's page.~~ Built the same day as 0.3.69, on his "Yes, titles too": the section below.
 
+### Added 2026-12-20, Discovery scrolls on, stronger ones higher (Nils, on a call)
+
+- **Discovery is an endless page of rails, ordered by how strongly Fandex recommends each facet**, where it was up to twelve rails in a daily shuffle. Every HIGH and VERY HIGH entry gets its turn, in a weighted shuffle drawn each day (Nils, same evening: "the order should be random too"): an entry's place is the label's own number (impact plus the pull bonus) plus a random draw, so a stronger entry tends to come higher and a weaker one can still lead (`DISCOVERY_SPREAD`: one point stronger comes first about 2.7 times as often). The kinds still take turns (a tag, a person, a studio, a franchise), and the cap of five per kind is gone, so one kind runs on once the others are through. Rails are built as the reader nears them (`railFeed`, `lib/seekOut.ts`).
+- Mine, his to overrule: AVERAGE entries make no rail, so the page does end. Each rail's titles still rotate daily.
+- **A mood or length filter is a design task, not decided** (TASKS.md). The feed takes it as one predicate on a title (`accept`), so a rail is made only of what passes.
+
 ### Added 2026-11-29, Discovery and the plain-words sheets (0.3.71, Nils's notes of that day)
 
 - **Discovery replaces Search in the bottom bar.** It is the Recommendations page renamed; its address stays `/recommendations` because `/discover` is Search's. Search is a round button at the right of the header bar on Home, the calendar and Discovery, on a phone; a wide window keeps the top bar's search box.
-- **Discovery's rails are the facets Fandex very highly recommends, in a new order each day** ("Because you like X"). Mine: high ones fill in where the very high ones run out, so the page is never three rails long. **Its titles are green-scored ones wherever possible** (Nils, same day, 0.3.72: "plenty below average"): a rail with four or more in the score's high band holds only those; a shorter one is topped up to four with the best of the usual band.
+- ~~**Discovery's rails are the facets Fandex very highly recommends, in a new order each day** ("Because you like X"). Mine: high ones fill in where the very high ones run out, so the page is never three rails long.~~ **Superseded 2026-12-20** (the section above): a shuffle weighted by strength, and the page scrolls on. **Its titles are green-scored ones wherever possible** (Nils, same day, 0.3.72: "plenty below average"): a rail with four or more in the score's high band holds only those; a shorter one is topped up to four with the best of the usual band.
 - **A Recommendation sort** on Wishlist and Library, Search and a facet's page: the title's recommendation score, ties by the Fandex Score.
 - **Insights' rating bars wear the medium's colour**, stacked by medium with every type on. A search over every facet sits above the tabs; while it holds text it ignores the tab, the chips and the minimum count.
 - **A facet page's whole seal block is the button for its Why sheet**, and the sheet speaks in sentences with one number left (the seal's). **The two circles open a sheet** with the counts in words: in the catalog, in your library, on your wishlist, rated, your average against your usual.
