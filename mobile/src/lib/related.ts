@@ -23,6 +23,7 @@ import { seriesOfFacet } from '~/lib/franchiseSeries';
 import { facetId, resolveFacets, type ScoreFacet, type Taxonomy } from '~/lib/fandexScore';
 import { jsHeapMB } from '~/lib/jsHeap';
 import { PROVIDER_LINKS_COLUMN, providerLinks } from '~/lib/titleIdentity';
+import { t } from '~/lib/i18n/core';
 
 /** How many cards "More like this" holds. The site's RAIL_CAP. */
 export const RAIL_CAP = 12;
@@ -253,7 +254,9 @@ export function franchiseCandidateIds(index: FacetIndex, facets: ScoreFacet[], r
 }
 
 /** How a medium is named in a series rail's title: "Harry Potter books", "Star Wars films". */
-const SERIES_PLURAL: Record<string, string> = { movie: 'films', show: 'shows', game: 'games', book: 'books', boardgame: 'board games' };
+const SERIES_OF = (name: string, type: string): string =>
+  type === 'movie' ? t('{name} films', { name }) : type === 'show' ? t('{name} shows', { name }) : type === 'game' ? t('{name} games', { name })
+  : type === 'book' ? t('{name} books', { name }) : type === 'boardgame' ? t('{name} board games', { name }) : `${name} ${type}`;
 /** A series rail holds at most this many; a bigger provider series is cut to the best known, oldest first. */
 export const SERIES_CAP = 20;
 
@@ -299,7 +302,7 @@ export function seriesForItem(input: { id: string; type?: string; rawFacets: Sco
   });
   // The provider's key IS the franchise's: this medium's slice of it. Bundled
   // into a bigger one (The Dark Knight into Batman), or beside it: a series.
-  const label = best.key === franchiseKey ? `${best.label} ${SERIES_PLURAL[type] ?? type}` : `${best.label} series`;
+  const label = best.key === franchiseKey ? SERIES_OF(best.label, type) : t('{name} series', { name: best.label });
   return { label, ids };
 }
 

@@ -10,6 +10,7 @@ import { tmdbGenreNames } from '@/lib/tmdbGenres';
 import { TMDB_API_KEY, tmdbConfigured } from '~/lib/config';
 import type { MediaType } from '~/lib/api';
 import { releaseOrderNumbers } from '~/lib/seriesParts';
+import { t } from '~/lib/i18n/core';
 
 export interface ProviderCard {
   source: 'tmdb' | 'igdb' | 'openlibrary' | 'hardcover' | 'bgg';
@@ -51,7 +52,7 @@ export async function searchTmdb(query: string, signal?: AbortSignal, language =
       source: 'tmdb',
       sourceId: String(r.id),
       type: r.media_type === 'movie' ? 'movie' : 'show',
-      title: r.title ?? r.name ?? 'Untitled',
+      title: r.title ?? r.name ?? t('Untitled'),
       releaseDate: r.release_date || r.first_air_date || null,
       posterUrl: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : null,
       votes: typeof r.vote_count === 'number' ? r.vote_count : 0,
@@ -207,7 +208,7 @@ export async function tmdbUpcoming(type: 'movie' | 'show', page: number, region:
       source: 'tmdb',
       sourceId: String(r.id),
       type,
-      title: r.title ?? r.name ?? 'Untitled',
+      title: r.title ?? r.name ?? t('Untitled'),
       releaseDate: r.release_date || r.first_air_date || null,
       posterUrl: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : null,
       votes: typeof r.vote_count === 'number' ? r.vote_count : 0,
@@ -230,7 +231,7 @@ export async function tmdbTrending(type: 'movie' | 'show', page: number, signal?
       source: 'tmdb' as const,
       sourceId: String(r.id),
       type,
-      title: r.title ?? r.name ?? 'Untitled',
+      title: r.title ?? r.name ?? t('Untitled'),
       releaseDate: r.release_date || r.first_air_date || null,
       posterUrl: `https://image.tmdb.org/t/p/w342${r.poster_path}`,
       votes: typeof r.vote_count === 'number' ? r.vote_count : 0,
@@ -260,7 +261,7 @@ function collectionOf(c: any, name: string, ownId: string | null): TmdbCollectio
   const parts = all
     .filter((p) => String(p.id) !== ownId && p.poster_path)
     .map((p): CollectionPart => ({
-      source: 'tmdb', sourceId: String(p.id), type: 'movie', title: p.title ?? 'Untitled',
+      source: 'tmdb', sourceId: String(p.id), type: 'movie', title: p.title ?? t('Untitled'),
       releaseDate: p.release_date || null, posterUrl: `https://image.tmdb.org/t/p/w342${p.poster_path}`,
       votes: typeof p.vote_count === 'number' ? p.vote_count : 0,
       ...(numbers.has(String(p.id)) ? { number: numbers.get(String(p.id)) } : {}),

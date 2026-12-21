@@ -8,6 +8,7 @@ import { companyKey, ipKey, personKey, tagKey } from '@/lib/facets';
 import { keyToSlug } from '@/lib/facetUrl';
 import type { FandexScore, ScoreReason } from '~/lib/fandexScore';
 import type { MediumCalibration } from '~/lib/scoreCalibration';
+import { num, t, tn, textRecord } from '~/lib/i18n/core';
 
 /**
  * Whether pull (how often you pick a facet) and the Follow buttons that move it
@@ -22,10 +23,10 @@ import type { MediumCalibration } from '~/lib/scoreCalibration';
  */
 export const PULL_SHOWN = false;
 
-const TYPE_PLURAL: Record<string, string> = { movie: 'films', show: 'shows', game: 'games', book: 'books', boardgame: 'board games' };
+const TYPE_PLURAL = textRecord<string>(() => ({ movie: t('films'), show: t('shows'), game: t('games'), book: t('books'), boardgame: t('board games') }));
 
 /** "films", "games", or "titles" for a medium the app does not name. */
-export const mediumPlural = (type?: string): string => (type ? TYPE_PLURAL[type] : undefined) ?? 'titles';
+export const mediumPlural = (type?: string): string => (type ? TYPE_PLURAL[type] : undefined) ?? t('titles');
 
 /** The rating a score stands for: 72 is "a 7". A whole number, because the score is right to about a point, not a tenth. */
 export const ratingOf = (score: number): number => Math.round(score / 10);
@@ -33,19 +34,21 @@ export const ratingOf = (score: number): number => Math.round(score / 10);
 /** The one sentence under the number: "You'd probably give this a 7, above your usual for films." */
 export function scoreSentence(fx: Pick<FandexScore, 'score' | 'band'>, type?: string): string {
   const what = mediumPlural(type);
-  const where = fx.band === 'high' ? 'above' : fx.band === 'low' ? 'below' : 'about';
   const rating = ratingOf(fx.score);
-  return `You'd probably give this ${rating === 8 ? 'an' : 'a'} ${rating}, ${where} your usual for ${what}.`;
+  if (fx.band === 'high') return rating === 8 ? t("You'd probably give this an {rating}, above your usual for {what}.", { rating, what }) : t("You'd probably give this a {rating}, above your usual for {what}.", { rating, what });
+  if (fx.band === 'low') return rating === 8 ? t("You'd probably give this an {rating}, below your usual for {what}.", { rating, what }) : t("You'd probably give this a {rating}, below your usual for {what}.", { rating, what });
+  return rating === 8 ? t("You'd probably give this an {rating}, about your usual for {what}.", { rating, what }) : t("You'd probably give this a {rating}, about your usual for {what}.", { rating, what });
 }
 
 /** The anchor: "You give films 6.4 on average." `leftOut` for a title you rated, scored without that rating. */
 export function centreSentence(center: number, type?: string, leftOut?: boolean): string {
-  return `You give ${mediumPlural(type)} ${(center / 10).toFixed(1)} on average${leftOut ? ', this one left out' : ''}.`;
+  const vars = { what: mediumPlural(type), avg: (center / 10).toFixed(1) };
+  return leftOut ? t('You give {what} {avg} on average, this one left out.', vars) : t('You give {what} {avg} on average.', vars);
 }
 
 /** "5 times", "1.4 times": a whole number from two up, one decimal below. */
 function timesWord(x: number): string {
-  return x >= 1.95 ? `${Math.round(x)} times` : `${(Math.round(x * 10) / 10).toFixed(1)} times`;
+  return t('{times} times', { times: x >= 1.95 ? num(Math.round(x)) : num(Math.round(x * 10) / 10) });
 }
 
 /**
@@ -56,9 +59,9 @@ function timesWord(x: number): string {
 export function pullLine(pull: FandexScore['pull'], type?: string): string | null {
   if (!pull) return null;
   const what = mediumPlural(type);
-  if (pull.times >= 1.45) return `You pick ${what} like this ${timesWord(pull.times)} more often than average.`;
-  if (pull.times <= 1 / 1.45) return `You pick ${what} like this ${timesWord(1 / pull.times)} less often than average.`;
-  return `You pick ${what} like this about as often as average.`;
+  if (pull.times >= 1.45) return t('You pick {what} like this {times} more often than average.', { what, times: timesWord(pull.times) });
+  if (pull.times <= 1 / 1.45) return t('You pick {what} like this {times} less often than average.', { what, times: timesWord(1 / pull.times) });
+  return t('You pick {what} like this about as often as average.', { what });
 }
 
 /** Below this many rated titles in a medium, the honesty lines say nothing rather than quote a share of six. */
@@ -66,7 +69,7 @@ export const MIN_CALIBRATION = 30;
 /** Below this many rated titles on a rung, the rung line says nothing. */
 export const MIN_RUNG = 10;
 
-const pct = (share: number) => `${Math.round(100 * share)}%`;
+const pct = (share: number) => t('{n}%', { n: Math.round(100 * share) });
 
 /**
  * The honesty line, from this device's own measurement (scoreCalibration.ts),
@@ -76,15 +79,15 @@ const pct = (share: number) => `${Math.round(100 * share)}%`;
  */
 export function calibrationLine(cal: MediumCalibration | null): string | null {
   if (!cal || cal.n < MIN_CALIBRATION) return null;
-  return `On the ${cal.n} ${mediumPlural(cal.medium)} you rated, it was within one point of your rating ${pct(cal.withinOne / cal.n)} of the time, and within two ${pct(cal.withinTwo / cal.n)}.`;
+  return t('On the {n} {what} you rated, it was within one point of your rating {one} of the time, and within two {two}.', { n: cal.n, what: mediumPlural(cal.medium), one: pct(cal.withinOne / cal.n), two: pct(cal.withinTwo / cal.n) });
 }
 
 /** The rung this score sits on: "When it said 70 to 75, you gave 7.4 on average (92 films)." Null without ten titles there. */
 export function rungLine(cal: MediumCalibration | null, score: number): string | null {
   const rung = cal?.rungs.find((r) => score >= r.lo && score < r.hi);
   if (!cal || !rung || rung.n < MIN_RUNG) return null;
-  const range = rung.lo === 0 ? `under ${rung.hi}` : rung.hi > 100 ? `${rung.lo} or more` : `${rung.lo} to ${rung.hi}`;
-  return `When it said ${range}, you gave ${rung.mean.toFixed(1)} on average (${rung.n} ${mediumPlural(cal.medium)}).`;
+  const range = rung.lo === 0 ? t('under {hi}', { hi: rung.hi }) : rung.hi > 100 ? t('{lo} or more', { lo: rung.lo }) : t('{lo} to {hi}', { lo: rung.lo, hi: rung.hi });
+  return t('When it said {range}, you gave {avg} on average ({n} {what}).', { range, avg: rung.mean.toFixed(1), n: rung.n, what: mediumPlural(cal.medium) });
 }
 
 /** Counted rows first, by what they add; rows that were left out sink to the end. Within that, the axis order the sheet shows. */
@@ -112,17 +115,20 @@ export function cappedRows(reasons: ScoreReason[]): ScoreReason[] {
  * ordinary titles drawn at random (docs/fandex-score.md §3.7).
  */
 export function pullSentence(r: Pick<ScoreReason, 'kind' | 'times' | 'titles' | 'media' | 'followed'>, name?: string): string {
-  const who = name ?? (r.kind === 'person' || r.kind === 'company' ? 'them' : 'it');
-  const start = name ? 'You' : 'you';
+  const who = name ?? (r.kind === 'person' || r.kind === 'company' ? t('them') : t('it'));
   const n = r.titles ?? 0;
   const media = r.media ?? [];
-  const what = media.length === 1 && TYPE_PLURAL[media[0]] ? TYPE_PLURAL[media[0]] : 'titles';
-  const count = n > 0 ? ` (${n} of your ${what})` : '';
-  if (r.followed === 'follow') return `${start} follow ${who}${count}`;
-  if (r.followed === 'avoid') return `${start} asked not to be shown ${who}`;
-  const times = r.times ?? 1;
-  if (times >= 1) return `${start} pick ${who} ${timesWord(times)} more often than average${count}`;
-  return `${start} pick ${who} ${timesWord(1 / times)} less often than average${count}`;
+  const what = media.length === 1 && TYPE_PLURAL[media[0]] ? TYPE_PLURAL[media[0]] : t('titles');
+  const count = n > 0 ? ` ${t('({n} of your {what})', { n, what })}` : '';
+  const line = (() => {
+    if (r.followed === 'follow') return `${t('you follow {who}', { who })}${count}`;
+    if (r.followed === 'avoid') return t('you asked not to be shown {who}', { who });
+    const times = r.times ?? 1;
+    if (times >= 1) return `${t('you pick {who} {times} more often than average', { who, times: timesWord(times) })}${count}`;
+    return `${t('you pick {who} {times} less often than average', { who, times: timesWord(1 / times) })}${count}`;
+  })();
+  // With a name the line starts a sentence of its own: "You pick anime…".
+  return name ? line.charAt(0).toUpperCase() + line.slice(1) : line;
 }
 
 /**
@@ -130,7 +136,7 @@ export function pullSentence(r: Pick<ScoreReason, 'kind' | 'times' | 'titles' | 
  * "you rate it 7.6 over 41 titles" until 2026-11-05 (Nils, Miro board: too long).
  */
 export function tasteSentence(r: ScoreReason): string {
-  return `${r.BA.toFixed(1)} avg · ${r.n} title${r.n === 1 ? '' : 's'}`;
+  return `${t('{avg} avg', { avg: r.BA.toFixed(1) })} · ${tn('{n} title', '{n} titles', r.n)}`;
 }
 
 /** Where a reason's chip leads, or null for one with no page of its own. A franchise has one since 2026-10-18. */

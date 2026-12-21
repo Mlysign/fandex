@@ -41,7 +41,7 @@ describe('the honesty lines', () => {
   });
   it('quotes the device\'s own measurement, per medium', () => {
     expect(calibrationLine(cal())).toBe('On the 939 films you rated, it was within one point of your rating 44% of the time, and within two 76%.');
-    expect(calibrationLine(cal({ medium: 'all', n: 1696, withinOne: 695, withinTwo: 1290 }))).toBe('On the 1696 titles you rated, it was within one point of your rating 41% of the time, and within two 76%.');
+    expect(calibrationLine(cal({ medium: 'all', n: 1696, withinOne: 695, withinTwo: 1290 }))).toBe('On the 1,696 titles you rated, it was within one point of your rating 41% of the time, and within two 76%.');
   });
   it('says nothing on too few titles', () => {
     expect(calibrationLine(cal({ n: 14, withinOne: 6, withinTwo: 10 }))).toBeNull();
