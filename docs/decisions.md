@@ -17,6 +17,10 @@ waste this file was created to stop.
 
 ---
 
+## Decided 2026-12-21: the name stays, no trademark lawyer
+
+- **Fandex launches under its name without a lawyer's opinion** (Nils), accepting the risk from the US mark FANDEX of Fandex Inc. (classes 9, 41, 42, sports prediction software; `docs/release-plan/drafts/lookups.md`). Estimated low to medium; worst realistic case a letter asking for a rename.
+
 ## Decided 2026-12-21: social accounts
 
 - **No Bluesky account** (Nils). The accounts are TikTok, YouTube, Instagram and Reddit, all on social@fandex.org with the handle fandexapp.
