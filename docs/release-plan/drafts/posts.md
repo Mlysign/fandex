@@ -312,3 +312,16 @@ I'd like to know where it gets your taste wrong. I'll be here all day.
 ```
 
 **Rule this follows:** a launch starts at 12:01am Pacific; a weekday brings more traffic; only if the week left energy. Tagline 60 characters, description 260. Product Hunt is not a subreddit, so nothing here is marked [check rule].
+
+## TikTok profile (username to become @fandexapp)
+
+_Written 2026-12-21. Nils made the account (TikTok assigned @fandex58; rename to fandexapp pending); these are the texts to paste. Limits: name 30, bio 80 (counted with node). The app is not public on Play yet, so the link is the website until launch, then the Play page._
+
+- **Name:** `Fandex`
+- **Bio, A (73), slogan first, recommended:** `Know what's next. Films, shows, games & books: one library, one calendar.`
+- **Bio, B (77), message 1:** `Rate your shows. Find your next book. Films, shows, games & books in one app.`
+- **Bio, German A (77):** `Wissen, was kommt. Filme, Serien, Spiele & Bücher in einer App, mit Kalender.`
+- **Bio, German B (78):** `Bewerte deine Serien. Finde dein nächstes Buch. Filme, Serien, Spiele, Bücher.`
+- **Link:** `https://fandex.org` (switch to the Play page on launch day)
+- **Picture:** `public/icon-512.png`, the logo on its dark square, which survives TikTok's round crop.
+- **Background:** `assets/tiktok-background-bold-1600x900.png` (source `assets-src/tiktok-background-bold.html`). TikTok shows only a band near the top and fades it to white under the name, so the cards fill that band. A first, faint version was too subtle on the live profile and was dropped.

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>TikTok profile background, bold, 1600 x 900</title>
+<link rel="stylesheet" href="assets.css">
+<style>
+/* 21 Dec, second try after Nils's screenshot: TikTok shows only a band of about y 100 to 550
+   (scaled to the phone's width) and fades it to white under the name, so the first, faint version
+   read as noise. Solid cards in the logo's colours, each with a media icon, fill that band. */
+.bg{position:relative;width:1600px;height:900px;background:linear-gradient(160deg,#2b2117 0%,#141110 60%,#0b0908 100%);overflow:hidden}
+.card{position:absolute;width:230px;height:260px;border-radius:44px;display:grid;place-items:center;box-shadow:0 24px 60px rgba(0,0,0,.6);border:6px solid #1a1612}
+.card svg{width:120px;height:120px;fill:none;stroke:#1a1612;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.v{background:var(--violet)}
+.g{background:var(--gold)}
+.k{background:#2a241d}.k svg{stroke:var(--gold)}
+</style></head>
+<body>
+<div class="bg" id="bg"></div>
+<script>
+const P={
+ film:'<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="m6.18 5.276 3.1 3.899"/><path d="m12.296 3.464 3.02 3.956"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+ tv:'<path d="m17 2-5 5-5-5"/><rect width="20" height="15" x="2" y="7" rx="2"/>',
+ game:'<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>',
+ book:'<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>'};
+// A row of cards across the visible band, overlapping like the logo, alternating colour.
+const row=[['v','film',-60,170,-10],['g','tv',130,120,6],['k','game',320,190,-4],['v','book',500,110,9],
+ ['g','film',690,180,-7],['k','tv',870,115,5],['v','game',1050,185,-9],['g','book',1240,120,7],['k','film',1420,180,-5]];
+const bg=document.getElementById('bg');
+for(const [c,i,x,y,r] of row) bg.insertAdjacentHTML('beforeend',`<div class="card ${c}" style="left:${x}px;top:${y}px;transform:rotate(${r}deg)"><svg viewBox="0 0 24 24">${P[i]}</svg></div>`);
+</script>
+</body></html>
