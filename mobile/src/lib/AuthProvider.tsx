@@ -37,6 +37,7 @@ import { isNetworkError } from '~/lib/network';
 import { siteStatus } from '~/lib/siteStatus';
 import { clearSteamSync, steamSyncedAt, syncSteam, type SteamSyncResult } from '~/lib/steamSync';
 import { clearTraktSync, syncTrakt, traktSyncedAt, TraktSyncRefused, type TraktSyncResult } from '~/lib/traktSync';
+import { t } from '~/lib/i18n/core';
 
 
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
@@ -181,28 +182,28 @@ const providerName = (p: string) => PROVIDER_NAMES[p] ?? p;
 function signInMessage(e: unknown, provider: 'Trakt' | 'Google' | 'Discord' | 'Steam' = 'Trakt'): string {
   if (e instanceof ApiError) {
     switch (e.code) {
-      case 'offline': return 'No connection. Try again when you are online.';
-      case 'identity-rejected': return `${provider} did not confirm the sign-in. Try again.`;
-      case 'provider-unavailable': return `${provider} is not answering right now. Try again in a minute.`;
-      case 'rate-limited': return 'Too many attempts. Give it a minute.';
+      case 'offline': return t('No connection. Try again when you are online.');
+      case 'identity-rejected': return t('{provider} did not confirm the sign-in. Try again.', { provider });
+      case 'provider-unavailable': return t('{provider} is not answering right now. Try again in a minute.', { provider });
+      case 'rate-limited': return t('Too many attempts. Give it a minute.');
       // The Worker's switches for a day its budgets cannot carry (worker/src/auth/signin.ts).
-      case 'signups-closed': return 'Fandex is not taking new accounts right now. Try again tomorrow.';
-      case 'budget-exhausted': return 'Fandex cannot join accounts right now. Try again tomorrow.';
+      case 'signups-closed': return t('Fandex is not taking new accounts right now. Try again tomorrow.');
+      case 'budget-exhausted': return t('Fandex cannot join accounts right now. Try again tomorrow.');
       // Reached only from an older Worker that sends no account sides: a
       // merge the form can show never throws (see adoptMerge).
       case 'merge-required':
-        return `This ${provider} account already belongs to another Fandex account. Sign in with it to use that account.`;
+        return t('This {provider} account already belongs to another Fandex account. Sign in with it to use that account.', { provider });
       // Both accounts already sign in with the same provider, so the one being
       // joined has nowhere to land. The person has to choose which keeps it.
       case 'provider-taken': {
         const both = typeof e.body.conflict === 'string' ? providerName(e.body.conflict) : provider;
-        return `This ${provider} account belongs to another Fandex account, and both accounts sign in with ${both}. Disconnect ${both} on one of them first, then try again.`;
+        return t('This {provider} account belongs to another Fandex account, and both accounts sign in with {both}. Disconnect {both} on one of them first, then try again.', { provider, both });
       }
     }
   }
   // A request that never got an answer. The runtime's own words for it ("Failed to fetch", "fetch failed: java.net…") help nobody.
-  if (isNetworkError(e)) return `Could not reach ${provider}. Check your connection and try again.`;
-  return e instanceof Error ? e.message : 'The sign-in did not finish.';
+  if (isNetworkError(e)) return t('Could not reach {provider}. Check your connection and try again.', { provider });
+  return e instanceof Error ? e.message : t('The sign-in did not finish.');
 }
 
 /**
@@ -289,8 +290,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // The old rows are still there: a failed pull writes nothing.
       console.warn('rows_pull_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e));
       setRowsError(e instanceof ApiError && e.code === 'offline'
-        ? 'No connection. Showing what is already on this device.'
-        : 'Could not refresh your library.');
+        ? t('No connection. Showing what is already on this device.')
+        : t('Could not refresh your library.'));
     } finally {
       pulling.current = false;
       setRowsSyncing(false);
@@ -350,9 +351,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const error =
         needsSignIn ? traktSignInMessage(e, '')
         : e instanceof TraktSyncRefused ? e.message
-        : e instanceof ApiError && e.code === 'offline' ? 'No connection. Your library is unchanged.'
-        : e instanceof ApiError && e.code === 'budget-exhausted' ? 'Fandex cannot save more changes until tomorrow.'
-        : 'The Trakt sync did not finish. Your library is unchanged.';
+        : e instanceof ApiError && e.code === 'offline' ? t('No connection. Your library is unchanged.')
+        : e instanceof ApiError && e.code === 'budget-exhausted' ? t('Fandex cannot save more changes until tomorrow.')
+        : t('The Trakt sync did not finish. Your library is unchanged.');
       console.warn('trakt_sync_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e));
       setTraktSync((s) => ({ ...s, running: false, error, needsSignIn }));
     } finally {
@@ -389,11 +390,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Whatever went wrong, nothing was deleted: see steamSync.ts.
       const error =
         e instanceof TraktSyncRefused ? e.message
-        : e instanceof ApiError && e.code === 'steam-private' ? 'Steam did not share your games. In Steam, set your profile’s Game details to Public, then sync again.'
-        : e instanceof ApiError && e.code === 'offline' ? 'No connection. Your library is unchanged.'
-        : e instanceof ApiError && e.code === 'budget-exhausted' ? 'Fandex cannot ask Steam again until tomorrow.'
-        : e instanceof ApiError && e.code === 'not-configured' ? 'Steam sync is not switched on yet.'
-        : 'The Steam sync did not finish. Your library is unchanged.';
+        : e instanceof ApiError && e.code === 'steam-private' ? t('Steam did not share your games. In Steam, set your profile’s Game details to Public, then sync again.')
+        : e instanceof ApiError && e.code === 'offline' ? t('No connection. Your library is unchanged.')
+        : e instanceof ApiError && e.code === 'budget-exhausted' ? t('Fandex cannot ask Steam again until tomorrow.')
+        : e instanceof ApiError && e.code === 'not-configured' ? t('Steam sync is not switched on yet.')
+        : t('The Steam sync did not finish. Your library is unchanged.');
       console.warn('steam_sync_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e));
       setSteamSync((s) => ({ ...s, running: false, error }));
     } finally {
@@ -486,7 +487,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const startTraktBrowserSignIn = useCallback(() => {
     if (!traktConfigured()) {
-      setTrakt({ phase: 'error', message: 'Trakt sign-in is not set up in this build.' });
+      setTrakt({ phase: 'error', message: t('Trakt sign-in is not set up in this build.') });
       return;
     }
     const mine = ++flow.current;
@@ -516,7 +517,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!returned) { setTrakt({ phase: 'idle' }); return; }
         const code = codeFromRedirect(returned, asked.state);
         if (!code) {
-          setTrakt({ phase: 'error', message: 'Trakt did not confirm the sign-in. Try again, or use a code instead.' });
+          setTrakt({ phase: 'error', message: t('Trakt did not confirm the sign-in. Try again, or use a code instead.') });
           return;
         }
         setTrakt({ phase: 'finishing' });
@@ -529,7 +530,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const startTraktCodeSignIn = useCallback(() => {
     if (!traktConfigured()) {
-      setTrakt({ phase: 'error', message: 'Trakt sign-in is not set up in this build.' });
+      setTrakt({ phase: 'error', message: t('Trakt sign-in is not set up in this build.') });
       return;
     }
     const mine = ++flow.current;
@@ -552,13 +553,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
           if (poll.state === 'pending') continue;
           if (poll.state === 'slow-down') { interval += 2000; continue; }
-          if (poll.state === 'denied') { setTrakt({ phase: 'error', message: 'The sign-in was declined on Trakt.' }); return; }
+          if (poll.state === 'denied') { setTrakt({ phase: 'error', message: t('The sign-in was declined on Trakt.') }); return; }
           if (poll.state === 'expired') break;
 
           await finish(poll.tokens, alive);
           return;
         }
-        if (alive()) setTrakt({ phase: 'error', message: 'The code expired before it was approved. Start again for a new one.' });
+        if (alive()) setTrakt({ phase: 'error', message: t('The code expired before it was approved. Start again for a new one.') });
       } catch (e) {
         if (alive()) setTrakt({ phase: 'error', message: signInMessage(e) });
       }
@@ -716,7 +717,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setTraktSync((s) => ({ ...s, onDevice: false }));
       void pullRows(true);
     } catch (e) {
-      setTrakt({ phase: 'error', message: e instanceof ApiError && e.status === 404 ? 'This Worker has no test accounts. Start it with DEV_LOGIN=1 in .dev.vars.' : 'The test sign-in did not work.' });
+      setTrakt({ phase: 'error', message: e instanceof ApiError && e.status === 404 ? t('This Worker has no test accounts. Start it with DEV_LOGIN=1 in .dev.vars.') : t('The test sign-in did not work.') });
     }
   }, [pullRows, signedInAs]);
 

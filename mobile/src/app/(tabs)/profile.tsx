@@ -25,11 +25,12 @@ import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { SUPPORT_URL } from '~/lib/config';
 import { setReturnTo } from '~/lib/returnTo';
 import { color, radius, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 interface Stats { tracked: number; rated: number; wishlist: number }
 
 export default function ProfileScreen() {
-  usePageTitle('Profile');
+  usePageTitle(t('Profile'));
   const router = useRouter();
   const db = useSQLiteContext();
   const auth = useAuth();
@@ -71,8 +72,8 @@ export default function ProfileScreen() {
       <Screen>
         <ScrollView contentContainerStyle={styles.main}>
           <SignIn
-            title="Sign in to see your profile"
-            hint="Your counts, your insights and the import all live behind a sign-in. Sign in with Trakt and your history comes with you."
+            title={t('Sign in to see your profile')}
+            hint={t('Your counts, your insights and the import all live behind a sign-in. Sign in with Trakt and your history comes with you.')}
           />
           <LegalLinks />
         </ScrollView>
@@ -81,20 +82,20 @@ export default function ProfileScreen() {
   }
 
   const identity = auth.profile?.identities.find((i) => i.displayName) ?? auth.profile?.identities[0];
-  const name = identity?.displayName ?? 'You';
+  const name = identity?.displayName ?? t('You');
   const handle = name.toLowerCase().replace(/\s+/g, '');
   const joined = auth.profile?.user.createdAt ? new Date(auth.profile.user.createdAt * 1000).getFullYear() : null;
   const avatar = auth.profile?.identities.find((i) => i.avatarUrl)?.avatarUrl ?? null;
 
   const entries: { href: string; label: string; hint: string; Icon: typeof TrendingUp; external?: boolean }[] = [
-    { href: '/insights', label: 'Insights', hint: 'Your taste in numbers', Icon: TrendingUp },
-    { href: '/import', label: 'Import', hint: 'A Letterboxd or IMDb export into your library', Icon: Upload },
-    { href: '/settings', label: 'Settings', hint: 'Account, sync, privacy', Icon: SettingsIcon },
+    { href: '/insights', label: t('Insights'), hint: t('Your taste in numbers'), Icon: TrendingUp },
+    { href: '/import', label: t('Import'), hint: t('A Letterboxd or IMDb export into your library'), Icon: Upload },
+    { href: '/settings', label: t('Settings'), hint: t('Account, sync, privacy'), Icon: SettingsIcon },
     // Nils's pick, 2026-11-29: here, one tap from the You tab, not inside Settings.
-    { href: feedbackMailto(), label: 'Send feedback', hint: 'A bug, an idea, anything. Opens your mail app', Icon: Mail, external: true },
+    { href: feedbackMailto(), label: t('Send feedback'), hint: t('A bug, an idea, anything. Opens your mail app'), Icon: Mail, external: true },
   ];
   // The site's donations row (H3.3): last, after what people came here to do, and only when a page is configured.
-  if (SUPPORT_URL) entries.push({ href: SUPPORT_URL, label: 'Support Fandex', hint: 'Help cover the running costs', Icon: Heart, external: true });
+  if (SUPPORT_URL) entries.push({ href: SUPPORT_URL, label: t('Support Fandex'), hint: t('Help cover the running costs'), Icon: Heart, external: true });
 
   return (
     <Screen>
@@ -103,9 +104,9 @@ export default function ProfileScreen() {
           <Avatar src={avatar} name={name} size={64} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text accessibilityRole="header" numberOfLines={1} style={type.serifXl}>{name}</Text>
-            <Text style={[type.meta, { marginTop: 4 }]}>@{handle}{joined ? ` · joined ${joined}` : ''}</Text>
+            <Text style={[type.meta, { marginTop: 4 }]}>@{handle}{joined ? t(' · joined {joined}', { joined }) : ''}</Text>
           </View>
-          <Pressable onPress={() => router.push('/settings')} accessibilityRole="link" accessibilityLabel="Settings" hitSlop={2} style={styles.gear}>
+          <Pressable onPress={() => router.push('/settings')} accessibilityRole="link" accessibilityLabel={t('Settings')} hitSlop={2} style={styles.gear}>
             <SettingsIcon size={16} color={color.textSecondary} />
           </Pressable>
         </View>
@@ -121,7 +122,7 @@ export default function ProfileScreen() {
           </View>
         ) : null}
 
-        <View accessibilityLabel="Your pages" style={styles.entries}>
+        <View accessibilityLabel={t('Your pages')} style={styles.entries}>
           {entries.map(({ href, label, hint, Icon, external }, i) => (
             <Pressable
               key={href}
@@ -138,7 +139,7 @@ export default function ProfileScreen() {
           ))}
         </View>
 
-        <Button label="Sign out" variant="secondary" size="lg" onPress={() => void auth.signOut()} />
+        <Button label={t('Sign out')} variant="secondary" size="lg" onPress={() => void auth.signOut()} />
 
         <View style={styles.footer}><LegalLinks /></View>
       </ScrollView>

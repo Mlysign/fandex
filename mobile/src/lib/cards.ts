@@ -19,6 +19,7 @@ import { providerLinks } from '~/lib/titleIdentity';
 import { rateItem, setWishlist, type ActionTarget } from '~/lib/itemActions';
 import { askForReviewOnce } from '~/lib/ratePrompt';
 import { TraktAuthError, traktSignInMessage } from '~/lib/trakt';
+import { t } from '~/lib/i18n/core';
 
 /**
  * What a card shows of your score: the number, the band it falls in (2026-10-27), and since
@@ -79,7 +80,7 @@ export interface CardItem {
  * and labelled "Season n". The calendar and Home's rails draw the same card.
  */
 export function premiereCard(r: CatalogRow & { season: number }): CardItem & { genres: string[] } {
-  return { ...cardFromCatalog(r), key: `${r.id}#s${r.season}`, role: `Season ${r.season}`, season: r.season, genres: [] };
+  return { ...cardFromCatalog(r), key: `${r.id}#s${r.season}`, role: t('Season {season}', { season: r.season }), season: r.season, genres: [] };
 }
 
 export function cardFromCatalog(r: CatalogRow): CardItem {
@@ -188,11 +189,11 @@ async function targetFor(db: SQLiteDatabase, item: CardItem): Promise<ActionTarg
 }
 
 export function describeActionError(e: unknown): string {
-  return e instanceof TraktAuthError ? traktSignInMessage(e, 'You can do that under You.')
-    : e instanceof ApiError && e.code === 'offline' ? 'No connection. Nothing was changed.'
-    : e instanceof ApiError && e.code === 'budget-exhausted' ? 'Fandex cannot save more changes until tomorrow.'
-    : e instanceof ApiError ? 'Fandex could not save that. Nothing was changed.'
-    : e instanceof Error ? e.message : 'That did not work. Nothing was changed.';
+  return e instanceof TraktAuthError ? traktSignInMessage(e, t('You can do that under You.'))
+    : e instanceof ApiError && e.code === 'offline' ? t('No connection. Nothing was changed.')
+    : e instanceof ApiError && e.code === 'budget-exhausted' ? t('Fandex cannot save more changes until tomorrow.')
+    : e instanceof ApiError ? t('Fandex could not save that. Nothing was changed.')
+    : e instanceof Error ? e.message : t('That did not work. Nothing was changed.');
 }
 
 /**

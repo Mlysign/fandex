@@ -17,6 +17,7 @@
 // give no order, so a number there would be a guess.
 
 import type { CardItem } from '~/lib/cards';
+import { t, textRecord } from '~/lib/i18n/core';
 
 /** A book's place as the Worker sends it (src/lib/sources/hardcoverPure.ts, `SeriesPart`). */
 export interface SeriesPart { position: number | null; kind: 'main' | 'novella' | 'short' | 'collection' | 'side' }
@@ -28,25 +29,33 @@ export interface CardPart {
   rank: 0 | 1 | 2;
   /** Where it sorts within its rank: the part's number, or the position between two. */
   order: number;
+  /** What kind of part it is, beyond a number: what a title's own page says of it (`ownPartNote`). */
+  kind?: Exclude<SeriesPart['kind'], 'main'> | 'spinoff';
 }
 
-const SIDE_LABEL: Record<Exclude<SeriesPart['kind'], 'main'>, string> = {
-  novella: 'Novella', short: 'Short story', collection: 'Collection', side: 'Side story',
-};
+type SideKind = Exclude<SeriesPart['kind'], 'main'>;
+const SIDE_LABEL = textRecord<SideKind>(() => ({
+  novella: t('Novella'), short: t('Short story'), collection: t('Collection'), side: t('Side story'),
+}));
+const KIND_NOTE = textRecord<SideKind | 'spinoff'>(() => ({
+  novella: t('This is a novella.'), short: t('This is a short story.'), collection: t('This is a collection.'),
+  side: t('This is a side story.'), spinoff: t('This is a spin-off.'),
+}));
 
 /** A numbered part: "Part 2". */
-export const numberedPart = (n: number): CardPart => ({ label: `Part ${n}`, rank: 0, order: n });
+export const numberedPart = (n: number): CardPart => ({ label: t('Part {n}', { n }), rank: 0, order: n });
 
 /** A film attached to a franchise beside its numbered films. */
-export const SPIN_OFF: CardPart = { label: 'Spin-off', rank: 2, order: 0 };
+export const SPIN_OFF: CardPart = { get label() { return t('Spin-off'); }, rank: 2, order: 0, kind: 'spinoff' };
 
 /** A book's place in its series as a card says it, or undefined for an answer that carries none. */
 export function bookPart(p: SeriesPart | null | undefined): CardPart | undefined {
   if (!p || typeof p !== 'object') return undefined;
   if (p.kind === 'main' && typeof p.position === 'number') return numberedPart(p.position);
-  const label = SIDE_LABEL[p.kind as Exclude<SeriesPart['kind'], 'main'>];
+  const kind = p.kind as SideKind;
+  const label = SIDE_LABEL[kind];
   if (!label) return undefined;
-  return typeof p.position === 'number' ? { label, rank: 1, order: p.position } : { label, rank: 2, order: 0 };
+  return typeof p.position === 'number' ? { label, rank: 1, order: p.position, kind } : { label, rank: 2, order: 0, kind };
 }
 
 /**
@@ -88,7 +97,6 @@ export function orderByPart<T extends CardItem>(cards: readonly T[]): T[] {
 /** What a title's own page says about its place, under the rail's title: "This is part 2." */
 export function ownPartNote(p: CardPart | null | undefined): string | undefined {
   if (!p) return undefined;
-  if (p.rank === 0) return `This is part ${p.order}.`;
-  const a = /^[aeiou]/i.test(p.label) ? 'an' : 'a';
-  return `This is ${a} ${p.label.toLowerCase()}.`;
+  if (p.rank === 0) return t('This is part {order}.', { order: p.order });
+  return p.kind ? KIND_NOTE[p.kind] : undefined;
 }

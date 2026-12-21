@@ -9,12 +9,13 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Platform } from 'react-native';
+import { t } from '~/lib/i18n/core';
 
-export const SITE_TITLE = 'Fandex: your index of every game, movie, show & book';
+export const siteTitle = (): string => t('Fandex: your index of every game, movie, show & book');
 
 /** `name` is the screen's own part: "Calendar", "Alien (1979)". Null or empty means the site's own title. */
 export function titleFor(name: string | null | undefined): string {
-  return name ? `${name} · Fandex` : SITE_TITLE;
+  return name ? t('{name} · Fandex', { name }) : siteTitle();
 }
 
 export function usePageTitle(name: string | null | undefined): void {

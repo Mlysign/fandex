@@ -10,7 +10,7 @@ import { lastSyncedAt, resetCatalog, rowsNameTitlesNotHeld, syncCatalog } from '
 import { catalogCount } from '~/lib/db';
 import { fillRegionalDates, pointDatesAt } from '~/lib/localDates';
 import { pointTitlesAt } from '~/lib/localTitles';
-import { useT } from '~/lib/i18n';
+import { t, useT } from '~/lib/i18n';
 
 export type SyncState = 'idle' | 'syncing' | 'done' | 'error';
 
@@ -43,10 +43,10 @@ const REVISION_EVERY_MS = 2500;
 
 function describe(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.code === 'offline') return 'No connection. Showing what is already on this device.';
-    return `The catalog server answered ${e.status || e.code}.`;
+    if (e.code === 'offline') return t('No connection. Showing what is already on this device.');
+    return t('The catalog server answered {status}.', { status: String(e.status || e.code) });
   }
-  return e instanceof Error ? e.message : 'The sync failed.';
+  return e instanceof Error ? e.message : t('The sync failed.');
 }
 
 export function CatalogSyncProvider({ children }: { children: ReactNode }) {

@@ -44,6 +44,7 @@ import { seekHref, seekRails, type SeekRail } from '~/lib/seekOut';
 import { useTypeFilter } from '~/lib/typeFilter';
 import { useHomeRails } from '~/lib/useHomeRails';
 import { breakpoint, color, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 /** How many titles "Your best matches" holds here: twice Home's rail. */
 const BEST_SIZE = 30;
@@ -66,7 +67,7 @@ function useWishlistedIds(): ReadonlySet<string> {
 }
 
 export default function DiscoveryScreen() {
-  usePageTitle('Discovery');
+  usePageTitle(t('Discovery'));
   const router = useRouter();
   const db = useSQLiteContext();
   const auth = useAuth();
@@ -129,8 +130,8 @@ export default function DiscoveryScreen() {
 
   const head = (
     <View style={{ marginBottom: 4 }}>
-      <Eyebrow>Picked for you</Eyebrow>
-      <Text accessibilityRole="header" style={[type.serifXl, { marginTop: 4 }]}>Discovery</Text>
+      <Eyebrow>{t('Picked for you')}</Eyebrow>
+      <Text accessibilityRole="header" style={[type.serifXl, { marginTop: 4 }]}>{t('Discovery')}</Text>
     </View>
   );
 
@@ -140,7 +141,7 @@ export default function DiscoveryScreen() {
         <SubBar searchButton />
         <View style={[styles.main, styles.page]}>
           {head}
-          <SignIn title="Sign in to see what Fandex picks for you" hint="These are chosen from what you rate and what you pick. Sign in and they fill themselves in." />
+          <SignIn title={t('Sign in to see what Fandex picks for you')} hint={t('These are chosen from what you rate and what you pick. Sign in and they fill themselves in.')} />
         </View>
       </Screen>
     );
@@ -155,22 +156,22 @@ export default function DiscoveryScreen() {
   const say = (text: string) => <View style={styles.note}><Text style={[type.caption, { flexShrink: 1, textAlign: 'center' }]}>{text}</Text></View>;
 
   // Why there is no "Because you like" rail yet, or that there will be none: each its own sentence.
-  const railState = !ready || auth.rowsSyncing || rec.status === 'off' || rec.status === 'working' ? busy('Working out what Fandex recommends for you…')
-    : rec.status === 'cold' ? say('Rate at least three titles, and rails for what Fandex recommends appear here.')
-    : !facets?.length ? say('Nothing stands out in what you rate and pick yet. It takes a few titles of one kind.')
-    : center == null ? say('Rate at least three titles: these rails leave out what your Fandex Score puts below your usual, and there is no score yet.')
-    : !rails ? busy('Finding titles for what you like…')
-    : !rails.length ? say('Everything Fandex holds for what it recommends is already in your library, or is not one of the types you are looking at.')
+  const railState = !ready || auth.rowsSyncing || rec.status === 'off' || rec.status === 'working' ? busy(t('Working out what Fandex recommends for you…'))
+    : rec.status === 'cold' ? say(t('Rate at least three titles, and rails for what Fandex recommends appear here.'))
+    : !facets?.length ? say(t('Nothing stands out in what you rate and pick yet. It takes a few titles of one kind.'))
+    : center == null ? say(t('Rate at least three titles: these rails leave out what your Fandex Score puts below your usual, and there is no score yet.'))
+    : !rails ? busy(t('Finding titles for what you like…'))
+    : !rails.length ? say(t('Everything Fandex holds for what it recommends is already in your library, or is not one of the types you are looking at.'))
     : null;
 
   const feedFailed = failed && !feed;
-  const bestRail = personalPending ? busy('Scoring the catalog for you…')
-    : best.length ? <CardRail title="Your best matches" items={best} forYou recommended note="What your Fandex Score puts above your usual." />
+  const bestRail = personalPending ? busy(t('Scoring the catalog for you…'))
+    : best.length ? <CardRail title={t('Your best matches')} items={best} forYou recommended note={t('What your Fandex Score puts above your usual.')} />
     // The best matches wait for the release feed; the rails under them do not.
     : feedFailed ? (
       <View style={styles.note}>
-        <Text style={[type.caption, { flexShrink: 1 }]}>The release feed did not answer, so your best matches are missing.</Text>
-        <Button label="Try again" variant="secondary" size="sm" onPress={load} />
+        <Text style={[type.caption, { flexShrink: 1 }]}>{t('The release feed did not answer, so your best matches are missing.')}</Text>
+        <Button label={t('Try again')} variant="secondary" size="sm" onPress={load} />
       </View>
     )
     : null;
@@ -193,16 +194,16 @@ export default function DiscoveryScreen() {
             {railState}
             {nothingAtAll ? (
               <EmptyState
-                title="Nothing to recommend right now"
-                hint="Nothing Fandex holds scores above your usual for the types you are looking at."
-                actions={<Button label="Search instead" variant="secondary" size="md" onPress={() => router.push('/discover')} />}
+                title={t('Nothing to recommend right now')}
+                hint={t('Nothing Fandex holds scores above your usual for the types you are looking at.')}
+                actions={<Button label={t('Search instead')} variant="secondary" size="md" onPress={() => router.push('/discover')} />}
               />
             ) : null}
           </View>
         )}
         renderItem={({ item }) => (
           <CardRail
-            title={`Because you like ${item.facet.label}`}
+            title={t('Because you like {label}', { label: item.facet.label })}
             note={recSentence(item.facet)}
             items={item.items}
             seeAllHref={seekHref(item.facet)}
@@ -210,10 +211,9 @@ export default function DiscoveryScreen() {
         )}
         ListFooterComponent={railState === null && rails?.length ? (
           <Text style={[type.caption, styles.foot]}>
-            Each rail is something Fandex very highly recommends for you, and a new set comes up every day. A rail holds titles you have not watched,
-            played or read, best match first, and leaves out what your Fandex Score puts below your usual.{' '}
+            {t('Each rail is something Fandex very highly recommends for you, and a new set comes up every day. A rail holds titles you have not watched, played or read, best match first, and leaves out what your Fandex Score puts below your usual.')}{' '}
             <Text accessibilityRole="link" onPress={() => router.push('/insights')} style={{ color: color.accent, textDecorationLine: 'underline' }}>
-              Every recommendation is on Insights
+              {t('Every recommendation is on Insights')}
             </Text>
             .
           </Text>
