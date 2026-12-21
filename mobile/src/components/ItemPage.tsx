@@ -37,6 +37,7 @@ import type { Taxonomy } from '~/lib/fandexScore';
 import { ITEM_SCROLL_ID } from '~/lib/prerender';
 import { tagGroups } from '~/lib/itemTags';
 import { color, font, radius, space, TYPE_LABEL } from '~/theme';
+import { t, tn } from '~/lib/i18n';
 
 /** The page gutter. The handoff's 20 px, wider than a list screen's 16. */
 const GUTTER = space.xl;
@@ -54,7 +55,9 @@ export function playersLabel(p: { min: number | null; max: number | null } | nul
   const { min, max } = p;
   const range = min != null && max != null && min !== max ? `${min}-${max}` : min ?? max;
   const many = (max ?? min ?? 0) !== 1;
-  return min == null ? `up to ${max} player${many ? 's' : ''}` : `${range} player${many ? 's' : ''}`;
+  return min == null
+    ? (many ? t('up to {max} players', { max: String(max) }) : t('up to {max} player', { max: String(max) }))
+    : (many ? t('{range} players', { range: String(range) }) : t('{range} player', { range: String(range) }));
 }
 
 function runtime(minutes: number): string {
@@ -72,11 +75,11 @@ function money(n: number): string {
 
 function offerLabel(offerType: string | null | undefined): string | null {
   switch (offerType) {
-    case 'flatrate': return 'Stream · included';
-    case 'free': return 'Stream · free';
-    case 'ads': return 'Stream · free with ads';
-    case 'rent': return 'Rent';
-    case 'buy': return 'Buy';
+    case 'flatrate': return t('Stream · included');
+    case 'free': return t('Stream · free');
+    case 'ads': return t('Stream · free with ads');
+    case 'rent': return t('Rent');
+    case 'buy': return t('Buy');
     default: return null;
   }
 }
@@ -166,9 +169,9 @@ function Hero({ images, title, head, topInset, onBack, backHref, onShare, onHeig
           onScroll={onScroll}
           scrollEventThrottle={32}
           style={styles.fill}
-          accessibilityLabel={`${title}, images`}>
+          accessibilityLabel={t('{title}, images', { title })}>
           {images.map((uri, i) => (
-            <View key={`${uri}-${i}`} style={{ width: box.w, height: box.h }} accessibilityLabel={`Image ${i + 1} of ${images.length}`}>
+            <View key={`${uri}-${i}`} style={{ width: box.w, height: box.h }} accessibilityLabel={t('Image {n} of {total}', { n: i + 1, total: images.length })}>
               {/* On a device only the slide on screen and its two neighbours hold a picture. A
                   screenshot decodes at 1920 by 1080, 8 MB and again as a texture, and a game with
                   ten of them took the app from 650 to 950 MB (RV31, 2026-10-23). */}
@@ -185,18 +188,18 @@ function Hero({ images, title, head, topInset, onBack, backHref, onShare, onHeig
       {onBack || backHref || onShare ? (
         <View style={[styles.heroButtons, { top: space.md + topInset }]}>
           {onBack ? (
-            <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={styles.circle}>
+            <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t('Back')} hitSlop={8} style={styles.circle}>
               <ArrowLeft size={20} color={color.textPrimary} />
             </Pressable>
           ) : backHref ? (
             // The same button as a link, for a page with no script behind it.
             // react-native-web renders a view with an `href` as an <a>.
-            <Pressable {...({ href: backHref } as object)} accessibilityRole="link" accessibilityLabel="Fandex, home" style={styles.circle}>
+            <Pressable {...({ href: backHref } as object)} accessibilityRole="link" accessibilityLabel={t('Fandex, home')} style={styles.circle}>
               <ArrowLeft size={20} color={color.textPrimary} />
             </Pressable>
           ) : <View />}
           {onShare ? (
-            <Pressable onPress={onShare} accessibilityRole="button" accessibilityLabel="Share this title" hitSlop={8} style={styles.circle}>
+            <Pressable onPress={onShare} accessibilityRole="button" accessibilityLabel={t('Share this title')} hitSlop={8} style={styles.circle}>
               <Share2 size={16} color={color.textPrimary} />
             </Pressable>
           ) : null}
@@ -214,7 +217,7 @@ function Hero({ images, title, head, topInset, onBack, backHref, onShare, onHeig
                 key={i}
                 onPress={() => pager.current?.scrollTo({ x: i * box.w, animated: true })}
                 accessibilityRole="button"
-                accessibilityLabel={`Show image ${i + 1} of ${images.length}`}
+                accessibilityLabel={t('Show image {n} of {total}', { n: i + 1, total: images.length })}
                 hitSlop={{ top: 16, bottom: 16, left: 3, right: 3 }}
                 style={[styles.dot, i === active && styles.dotOn]}
               />
@@ -226,10 +229,10 @@ function Hero({ images, title, head, topInset, onBack, backHref, onShare, onHeig
 
       {gallery && hovered ? (
         <>
-          <Pressable onPress={() => show(active - 1)} accessibilityRole="button" accessibilityLabel="Previous image" style={[styles.arrow, { left: 8 }]}>
+          <Pressable onPress={() => show(active - 1)} accessibilityRole="button" accessibilityLabel={t('Previous image')} style={[styles.arrow, { left: 8 }]}>
             <ArrowLeft size={16} color="#fff" />
           </Pressable>
-          <Pressable onPress={() => show(active + 1)} accessibilityRole="button" accessibilityLabel="Next image" style={[styles.arrow, { right: 8 }]}>
+          <Pressable onPress={() => show(active + 1)} accessibilityRole="button" accessibilityLabel={t('Next image')} style={[styles.arrow, { right: 8 }]}>
             <ArrowRight size={16} color="#fff" />
           </Pressable>
         </>
@@ -240,7 +243,7 @@ function Hero({ images, title, head, topInset, onBack, backHref, onShare, onHeig
       <View style={styles.thumbs}>
         {images.map((uri, i) => (failed.has(i) ? null : (
           <Pressable
-            key={`${uri}-${i}`} onPress={() => show(i)} accessibilityRole="button" accessibilityLabel={`Show image ${i + 1}`}
+            key={`${uri}-${i}`} onPress={() => show(i)} accessibilityRole="button" accessibilityLabel={t('Show image {n}', { n: i + 1 })}
             accessibilityState={{ selected: i === active }} style={[styles.thumb, i === active && { borderColor: color.accent }]}>
             <Img uri={uri} width={64} alt="" style={styles.fill} />
           </Pressable>
@@ -349,7 +352,7 @@ function RatingCircle({ source, label, value, outOfFive, href, hint, you }: {
 }) {
   const inner = (
     <>
-      {you ? <Text style={[styles.circleLabel, { color: color.accent }]}>YOU</Text>
+      {you ? <Text style={[styles.circleLabel, { color: color.accent }]}>{t('YOU')}</Text>
         : hasBrandMark(source) ? <BrandGlyph source={source} size={11} tint={color.textSecondary} />
         : <Text style={styles.circleLabel} numberOfLines={1}>{CIRCLE_LABEL[source] ?? label.toUpperCase()}</Text>}
       <Text style={[styles.circleValue, you && { color: color.accent }]}>
@@ -414,13 +417,13 @@ function TitleBlock({ kind, title, metaParts, metaStyle, dots, ratings, yourRati
     return (
       <RatingCircle
         key={r.source} source={r.source} label={r.label} value={value} outOfFive={r.outOf === 5} href={r.url}
-        hint={`${r.label} ${value}${r.outOf === 5 ? ' out of 5' : ''}${r.votes ? `, ${compactCount(r.votes)} votes` : ''}`}
+        hint={`${r.label} ${r.outOf === 5 ? t('{value} out of 5', { value }) : value}${r.votes ? `, ${t('{votes} votes', { votes: compactCount(r.votes) })}` : ''}`}
       />
     );
   });
   if (yourRating != null) {
     const mine = yourRating % 1 === 0 ? String(yourRating) : yourRating.toFixed(1);
-    circles.push(<RatingCircle key="you" you source="you" label="You" value={mine} hint={`Your rating ${mine}`} />);
+    circles.push(<RatingCircle key="you" you source="you" label={t('You')} value={mine} hint={t('Your rating {mine}', { mine })} />);
   }
   const type = (
     <View style={styles.typeLine}>
@@ -535,21 +538,21 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
   // A book's author and a board game's designer are its credit, as a film's director is.
   const makers = item.type === 'book' ? m.authors : item.type === 'boardgame' ? m.designers : null;
   // A film's director bare, no "dir." (Nils, Miro board, 2026-11-05).
-  const credit = makers?.length ? `by ${makers.slice(0, 2).join(', ')}`
-    : m.director ? (item.type === 'show' ? `by ${m.director}` : m.director) : null;
+  const credit = makers?.length ? t('by {names}', { names: makers.slice(0, 2).join(', ') })
+    : m.director ? (item.type === 'show' ? t('by {director}', { director: m.director }) : m.director) : null;
   const released = longDate(m.releaseDate);
   const upcoming = !!m.releaseDate && m.releaseDate.slice(0, 10) > todayIso();
   // The one release date on the page, in full and for the country in Settings
   // (`m.releaseDate` is already the region's). It replaced the year here and the
   // "Released … (DE)" line with its per-source list below (Nils, 2026-11-05).
   const metaParts = [
-    released ?? (m.releaseDate ? m.releaseDate.slice(0, 4) : 'TBA'),
-    item.type === 'show' && m.seasonCount ? `${m.seasonCount} season${m.seasonCount > 1 ? 's' : ''}` : null,
+    released ?? (m.releaseDate ? m.releaseDate.slice(0, 4) : t('TBA')),
+    item.type === 'show' && m.seasonCount ? tn('{n} season', '{n} seasons', m.seasonCount) : null,
     // "/ep": without it a show's header read as the length of the whole show.
-    m.runtimeMinutes ? `${runtime(m.runtimeMinutes)}${item.type === 'show' ? '/ep' : ''}` : null,
+    m.runtimeMinutes ? item.type === 'show' ? t('{runtime}/ep', { runtime: runtime(m.runtimeMinutes) }) : runtime(m.runtimeMinutes) : null,
     credit,
     // Steam's words have no room in its circle, so they are said here (0.3.50).
-    m.steamReviewLabel ? `${m.steamReviewLabel} on Steam` : null,
+    m.steamReviewLabel ? t('{steamReviewLabel} on Steam', { steamReviewLabel: m.steamReviewLabel }) : null,
   ].filter((p): p is string => !!p);
   const watchable = item.type === 'movie' || item.type === 'show';
   // In the shop and the language of the country the page was asked for.
@@ -613,64 +616,64 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
             <Text numberOfLines={longDescription && !descriptionOpen ? 6 : undefined} style={styles.description}>{description}</Text>
             {longDescription ? (
               <Pressable onPress={() => setDescriptionOpen((v) => !v)} accessibilityRole="button" hitSlop={8} style={({ pressed }) => [styles.readMore, pressed && { opacity: 0.6 }]}>
-                <T variant="label" style={{ color: color.accent }}>{descriptionOpen ? 'Read less' : 'Read more'}</T>
+                <T variant="label" style={{ color: color.accent }}>{descriptionOpen ? t('Read less') : t('Read more')}</T>
               </Pressable>
             ) : null}
           </View>
         ) : null}
 
         <View>
-          <Fact label={item.type === 'show' ? 'Creator' : 'Director'} value={m.director} linkTo="person" />
-          <Fact label={(m.authors?.length ?? 0) > 1 ? 'Authors' : 'Author'} value={m.authors?.length ? m.authors.join(', ') : null} linkTo="person" />
-          <Fact label={(m.designers?.length ?? 0) > 1 ? 'Designers' : 'Designer'} value={m.designers?.length ? m.designers.join(', ') : null} linkTo="person" />
-          <Fact label="Developer" value={m.developer} linkTo="studio" />
-          <Fact label="Publisher" value={m.publisher && m.publisher !== m.developer ? m.publisher : null} linkTo="studio" />
-          <Fact label="Network" value={m.network} linkTo="studio" />
-          <Fact label="Rated" value={m.certification.length ? ratedInOrder(m.certification, item.region).join(' · ') : null} />
+          <Fact label={item.type === 'show' ? t('Creator') : t('Director')} value={m.director} linkTo="person" />
+          <Fact label={(m.authors?.length ?? 0) > 1 ? t('Authors') : t('Author')} value={m.authors?.length ? m.authors.join(', ') : null} linkTo="person" />
+          <Fact label={(m.designers?.length ?? 0) > 1 ? t('Designers') : t('Designer')} value={m.designers?.length ? m.designers.join(', ') : null} linkTo="person" />
+          <Fact label={t('Developer')} value={m.developer} linkTo="studio" />
+          <Fact label={t('Publisher')} value={m.publisher && m.publisher !== m.developer ? m.publisher : null} linkTo="studio" />
+          <Fact label={t('Network')} value={m.network} linkTo="studio" />
+          <Fact label={t('Rated')} value={m.certification.length ? ratedInOrder(m.certification, item.region).join(' · ') : null} />
           {/* No Runtime: the header says it. Status only when it says more than the date does ("Ended", "In production"). */}
-          <Fact label="Status" value={m.status && !/^released$/i.test(m.status) ? m.status : null} />
+          <Fact label={t('Status')} value={m.status && !/^released$/i.test(m.status) ? m.status : null} />
           <Fact
-            label="Episodes"
+            label={t('Episodes')}
             // The season count is in the header since 2026-11-05.
             value={item.type === 'show' && m.episodeCount ? String(m.episodeCount) : null}
           />
           <Fact
-            label="Next episode"
+            label={t('Next episode')}
             value={m.nextEpisode?.airDate
               ? `${m.nextEpisode.season != null && m.nextEpisode.episode != null ? `S${m.nextEpisode.season}E${m.nextEpisode.episode} · ` : ''}${longDate(m.nextEpisode.airDate)}`
               : null}
           />
-          <Fact label="Pages" value={m.pageCount ? String(m.pageCount) : null} />
-          <Fact label="Players" value={playersLabel(m.players)} />
-          <Fact label="Play time" value={m.playTimeMinutes ? runtime(m.playTimeMinutes) : null} />
+          <Fact label={t('Pages')} value={m.pageCount ? String(m.pageCount) : null} />
+          <Fact label={t('Players')} value={playersLabel(m.players)} />
+          <Fact label={t('Play time')} value={m.playTimeMinutes ? runtime(m.playTimeMinutes) : null} />
           <Fact label="Age" value={m.minAge ? `${m.minAge}+` : null} />
           <Fact label="Weight" value={m.weight ? `${m.weight.toFixed(1)} / 5` : null} />
           <Fact label="ISBN" value={m.isbn ?? null} />
           {/* Leads to the franchise's page (2026-10-18), named without the provider's "Collection". */}
-          <Fact label={item.type === 'game' ? 'Franchise' : item.type === 'book' || item.type === 'boardgame' ? 'Series' : 'Collection'} value={m.collection ? ipDisplayLabel(m.collection) : null} linkTo="franchise" />
+          <Fact label={item.type === 'game' ? t('Franchise') : item.type === 'book' || item.type === 'boardgame' ? t('Series') : t('Collection')} value={m.collection ? ipDisplayLabel(m.collection) : null} linkTo="franchise" />
           {/* Whether a dub in your language exists is not shown: no provider we use says (TMDB's translations are titles and synopses, not audio). */}
-          <Fact label="Original language" value={m.originalLanguage} />
-          <Fact label="Country" value={m.country} />
+          <Fact label={t('Original language')} value={m.originalLanguage} />
+          <Fact label={t('Country')} value={m.country} />
           <Fact label="Avg playtime" value={m.playtimeHours ? `${m.playtimeHours}h` : null} />
           <Fact label="Time to beat" value={m.timeToBeat?.normally != null ? `${m.timeToBeat.normally}h` : null} />
-          <Fact label="Budget" value={m.budget ? money(m.budget) : null} />
-          <Fact label="Box office" value={m.revenue ? money(m.revenue) : null} />
+          <Fact label={t('Budget')} value={m.budget ? money(m.budget) : null} />
+          <Fact label={t('Box office')} value={m.revenue ? money(m.revenue) : null} />
         </View>
         {/* BGG's terms: a public page using its data says so, linked to BGG
             (src/lib/sources/bgg.ts). Open Library asks for no credit, and gets one;
             so does Hardcover, on a book it contributed to (src/lib/sources/hardcover.ts). */}
         {item.type === 'boardgame' ? (
-          <ExtLink href="https://boardgamegeek.com" label="Powered by BoardGameGeek" style={styles.poweredBy}>
-            <T variant="caption">Powered by <Text style={{ color: color.textPrimary }}>BGG</Text></T>
+          <ExtLink href="https://boardgamegeek.com" label={t('Powered by BoardGameGeek')} style={styles.poweredBy}>
+            <T variant="caption">{t('Powered by')} <Text style={{ color: color.textPrimary }}>BGG</Text></T>
           </ExtLink>
         ) : item.type === 'book' ? (
           <View style={[styles.poweredBy, { flexDirection: 'row', flexWrap: 'wrap' }]}>
-            <ExtLink href="https://openlibrary.org" label="Book data from Open Library">
-              <T variant="caption">Book data from <Text style={{ color: color.textPrimary }}>Open Library</Text></T>
+            <ExtLink href="https://openlibrary.org" label={t('Book data from Open Library')}>
+              <T variant="caption">{t('Book data from')} <Text style={{ color: color.textPrimary }}>Open Library</Text></T>
             </ExtLink>
             {item.vector.sources.some((s) => s.source === 'hardcover') ? (
-              <ExtLink href="https://hardcover.app" label="and Hardcover">
-                <T variant="caption"> and <Text style={{ color: color.textPrimary }}>Hardcover</Text></T>
+              <ExtLink href="https://hardcover.app" label={t('and Hardcover')}>
+                <T variant="caption"> {t('and')} <Text style={{ color: color.textPrimary }}>Hardcover</Text></T>
               </ExtLink>
             ) : null}
           </View>
@@ -682,22 +685,22 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
         {progress}
         {m.trailerYoutubeKey ? (
           <View>
-            <SectionHeading>Trailer</SectionHeading>
+            <SectionHeading>{t('Trailer')}</SectionHeading>
             <Trailer youtubeKey={m.trailerYoutubeKey} title={m.title} />
           </View>
         ) : m.steamTrailerUrl ? (
           <ExtLink href={m.steamTrailerUrl} style={styles.steamTrailer}>
             <BrandGlyph source="steam" size={18} tint={color.textPrimary} />
-            <T variant="body">Watch trailer on Steam →</T>
+            <T variant="body">{t('Watch trailer on Steam →')}</T>
           </ExtLink>
         ) : null}
 
         {watchable && m.cast?.length ? (
           <View>
-            <SectionHeading>Cast</SectionHeading>
+            <SectionHeading>{t('Cast')}</SectionHeading>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.castStrip}>
               {m.cast.map((c, i) => (
-                <FacetLink key={`${c.name}-${i}`} href={`/person/${keyToSlug(personKey(c.name))}`} label={c.character ? `${c.name} as ${c.character}` : c.name} style={styles.castCard}>
+                <FacetLink key={`${c.name}-${i}`} href={`/person/${keyToSlug(personKey(c.name))}`} label={c.character ? t('{name} as {character}', { name: c.name, character: c.character }) : c.name} style={styles.castCard}>
                   <View style={styles.castPortrait}>
                     {c.profileUrl
                       ? <Img uri={c.profileUrl} width={64} alt={c.name} style={styles.fill} />
@@ -715,7 +718,7 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
             from a title nobody checked. A game's places to go are its Links. */}
         {watchable ? (
           <View>
-            <SectionHeading>Where to watch</SectionHeading>
+            <SectionHeading>{t('Where to watch')}</SectionHeading>
             {m.streamingProviders.length ? (
               <>
                 {m.streamingProviders.map((p) => {
@@ -733,19 +736,19 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
                     </>
                   );
                   return m.streamingLink
-                    ? <ExtLink key={p.providerId} href={m.streamingLink} label={`${p.name}: where to watch ${m.title}`} style={styles.providerRow}>{row}</ExtLink>
+                    ? <ExtLink key={p.providerId} href={m.streamingLink} label={t('{name}: where to watch {title}', { name: p.name, title: m.title })} style={styles.providerRow}>{row}</ExtLink>
                     : <View key={p.providerId} style={styles.providerRow}>{row}</View>;
                 })}
                 {/* Required: TMDB's watch-provider terms name JustWatch as the source. */}
                 <ExtLink href="https://www.justwatch.com" style={styles.attribution}>
-                  <T variant="meta">Streaming availability data by JustWatch</T>
+                  <T variant="meta">{t('Streaming availability data by JustWatch')}</T>
                 </ExtLink>
               </>
             ) : (
               <T variant="body" style={{ color: color.textSecondary }}>
                 {upcoming
-                  ? "Not streaming anywhere yet. This hasn't been released."
-                  : 'Not available on any streaming service in your region right now.'}
+                  ? t('Not streaming anywhere yet. This hasn\'t been released.')
+                  : t('Not available on any streaming service in your region right now.')}
               </T>
             )}
           </View>
@@ -755,9 +758,9 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
             Plain links: no tag, so no "Affiliate" marker (src/lib/buyLinks.ts). */}
         {buy ? (
           <View>
-            <SectionHeading>Where to buy</SectionHeading>
+            <SectionHeading>{t('Where to buy')}</SectionHeading>
             {buy.links.map((l) => (
-              <ExtLink key={l.shop} href={l.href} label={`${l.name}: ${buy.title}, ${l.format}`} style={styles.providerRow}>
+              <ExtLink key={l.shop} href={l.href} label={t('{name}: {title}, {format}', { name: l.name, title: buy.title, format: l.format })} style={styles.providerRow}>
                 <View style={styles.providerLogo}>
                   <T variant="meta">{l.name.slice(0, 3).toUpperCase()}</T>
                 </View>
@@ -769,7 +772,7 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
             ))}
             {buy.missingLanguageName && buy.languageName ? (
               <T variant="meta" style={styles.attribution}>
-                {`No ${buy.missingLanguageName} edition found. These are the ${buy.languageName} ones.`}
+                {t('No {missingLanguageName} edition found. These are the {languageName} ones.', { missingLanguageName: buy.missingLanguageName, languageName: buy.languageName })}
               </T>
             ) : null}
           </View>
@@ -777,7 +780,7 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
 
         {dlc.length ? (
           <View>
-            <SectionHeading>DLC &amp; expansions</SectionHeading>
+            <SectionHeading>{t('DLC & expansions')}</SectionHeading>
             <View style={styles.chips}>
               {dlc.map((d) => (
                 <View key={d} style={[styles.chip, { backgroundColor: color.surfaceElevated }]}>
@@ -790,7 +793,7 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
 
         {groups.length || m.platforms.length || gameModes.length ? (
           <View>
-            <SectionHeading>Tags &amp; details</SectionHeading>
+            <SectionHeading>{t('Tags & details')}</SectionHeading>
             <View style={styles.tagGroups}>
               {groups.map((g) => {
                 const tint = g.id === 'genre' ? color.facet.genre : color.facet.tag;
@@ -806,7 +809,7 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
                 );
               })}
               {/* Platforms by their display name, once each: "PC" and "PC (Microsoft Windows)" were two chips (2026-10-23). */}
-              {[['Platforms', [...new Set(m.platforms.map(platformLabel))]], ['Modes & perspective', gameModes]].map(([label, list]) =>
+              {[[t('Platforms'), [...new Set(m.platforms.map(platformLabel))]], [t('Modes & perspective'), gameModes]].map(([label, list]) =>
                 (list as string[]).length ? (
                   <View key={label as string} style={styles.chips}>
                     <Text style={styles.groupLabel}>{label as string}</Text>
@@ -824,7 +827,7 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
 
         {m.storeLinks.length ? (
           <View style={styles.linksSection}>
-            <SectionHeading>Links</SectionHeading>
+            <SectionHeading>{t('Links')}</SectionHeading>
             <View style={styles.links}>
               {m.storeLinks.map((l) => (
                 <ExtLink key={`${l.name}:${l.url}`} href={l.url} label={l.name} sponsored={l.affiliate} style={styles.link}>
@@ -841,7 +844,7 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
         {related}
 
         <T variant="meta" style={{ color: color.textMuted }}>
-          Data from {(sources.length ? sources : item.vector.sources.map((s) => s.source)).map((s) => SOURCE_LABEL[s] ?? s.toUpperCase()).join(', ')}
+          {t('Data from')} {(sources.length ? sources : item.vector.sources.map((s) => s.source)).map((s) => SOURCE_LABEL[s] ?? s.toUpperCase()).join(', ')}
         </T>
 
         {footer}

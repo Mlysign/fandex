@@ -11,10 +11,11 @@ import { StyleSheet, Text, View } from 'react-native';
 import { StatStrip } from '~/components/kit';
 import { ROLE_LABEL } from '~/lib/creditLine';
 import { color, radius, type } from '~/theme';
+import { t } from '~/lib/i18n';
 
 export type FacetKind = 'tag' | 'person' | 'studio' | 'franchise';
 
-export const KIND_LABEL: Record<FacetKind, string> = { tag: 'Tag', person: 'Person', studio: 'Studio', franchise: 'Franchise' };
+export const KIND_LABEL: Record<FacetKind, string> = { tag: t('Tag'), person: t('Person'), studio: t('Studio'), franchise: t('Franchise') };
 export { ROLE_LABEL };
 
 /** The line over the name: "Tag", "Franchise", or a person's or a studio's roles, most frequent first. */

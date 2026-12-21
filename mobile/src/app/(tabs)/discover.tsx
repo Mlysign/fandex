@@ -39,7 +39,7 @@ import { byPopularity, byRating } from '~/lib/sortCards';
 import { byRecommendation, useRowRecs } from '~/lib/RecommendProvider';
 import { useRowScores, useScores } from '~/lib/ScoreProvider';
 import { titleIndex } from '~/lib/titleIdentity';
-import { useT } from '~/lib/i18n';
+import { t, useT } from '~/lib/i18n';
 import { searchTmdb, tmdbLanguage, tmdbUpcoming, type ProviderCard } from '~/lib/tmdb';
 import { useTypeFilter } from '~/lib/typeFilter';
 import { FUZZY_BELOW, fuzzyMatches } from '~/lib/fuzzySearch';
@@ -400,7 +400,7 @@ export default function DiscoverScreen() {
     <Screen wide>
       <SubBar
         search={{ value: query, onChange: setQuery, placeholder: 'Search games, movies, shows, books…' }}
-        count={pool ? { noun: 'titles', n: sorted.length } : null}
+        count={pool ? { noun: t('titles'), n: sorted.length } : null}
         sort={{ value: sortNow, options: SORTS.filter(([k]) => ((k !== 'fandexScore' && k !== 'recommendation') || center != null) && (k !== 'picks' || !norm)), onChange: setSort }}
         trailing={<FiltersButton active={countActive(filters)} onPress={() => setSheet(true)} />}
       />
