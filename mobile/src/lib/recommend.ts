@@ -414,23 +414,39 @@ export function recommendTitle(facets: ScoreFacet[], itemId: string | null, recs
 /** A facet as the Discovery page's rails take it: the entry, and every facet id a title may carry it under. */
 export type DiscoveryFacet = FacetRec & { facetIds: string[] };
 
+/** The lowest label a Discovery rail is made from: HIGH. */
+export const DISCOVERY_MIN_LEVEL: RecLevel = 2;
 /**
- * What the Discovery page builds its rails from (Nils, 2026-11-29): the
- * entries Fandex very highly recommends, in a new order each day, so the page
- * cycles through them. The high ones follow, shuffled the same way, for the
- * rails the very high ones cannot fill (too few of them, or too little left to
- * recommend). A person's or a studio's entry takes every role the catalog
- * files them under, so a director's rail holds what they wrote too.
+ * How far the day's draw may move an entry, in the label's own points. An
+ * entry one point stronger than another comes first about e (2.7) times as
+ * often; at 0 the order would be strength alone.
+ */
+export const DISCOVERY_SPREAD = 1;
+
+/**
+ * What the Discovery page builds its rails from: every entry Fandex highly or
+ * very highly recommends, in a weighted shuffle drawn each day (Nils,
+ * 2026-12-20: "rails that pull facets that are highly recommended", then "the
+ * order should be random too"). A stronger entry tends to come higher, a weaker
+ * one can still lead some days: each is ranked by its label's number (`score`,
+ * impact plus the pull bonus) plus a Gumbel draw of `DISCOVERY_SPREAD`, which
+ * puts an entry first with a chance in proportion to e^(score / spread). The
+ * draw is seeded by the day and the entry, so the order holds all day and an
+ * entry joining the list moves no other. The page scrolls on through all of
+ * them (`railFeed`, lib/seekOut.ts). A person's or a studio's entry takes
+ * every role the catalog files them under, so a director's rail holds what
+ * they wrote too.
  */
 export function discoveryFacets(recs: FacetRecs, day: string): DiscoveryFacet[] {
-  const shuffled = (level: RecLevel) => {
-    const of = recs.list.filter((e) => e.level === level);
-    // One seed per entry and day: the order changes daily, and an entry joining the list moves no other.
-    const keyed = of.map((e) => ({ e, k: seedFor('discovery', day, e.id) }));
-    keyed.sort((a, b) => a.k - b.k);
-    return keyed.map(({ e }) => ({ ...e, facetIds: recFacetIds(e) }));
-  };
-  return [...shuffled(3), ...shuffled(2)];
+  const keyed = recs.list
+    .filter((e) => e.level >= DISCOVERY_MIN_LEVEL)
+    .map((e) => {
+      // A uniform draw strictly inside (0, 1), then Gumbel: -ln(-ln u).
+      const u = (seedFor('discovery', day, e.id) + 0.5) / 2 ** 32;
+      return { e, k: e.score - DISCOVERY_SPREAD * Math.log(-Math.log(u)) };
+    });
+  keyed.sort((a, b) => b.k - a.k);
+  return keyed.map(({ e }) => ({ ...e, facetIds: recFacetIds(e) }));
 }
 
 // ── In words ─────────────────────────────────────────────────────────────────

@@ -202,8 +202,17 @@ export interface SeekRail<T, F extends RailFacet = SeekFacet> { facet: F; items:
  * day's window) gives its slot to that franchise's rail, and comes back on its
  * next turn with what lies outside it (since 2026-12-06: "Because you like
  * Satoshi Tajiri" was the Pokémon rail under another name).
+ *
+ * At most `MAX_SEEK_RAILS`, `MAX_RAILS_PER_KIND` of one kind. Discovery scrolls
+ * on without either limit through `railFeed`, which builds the same rails in
+ * the same order, as far down as the reader goes.
  */
-export function seekRails<T extends { id: string | null; type: string }, F extends RailFacet = SeekFacet>(input: {
+export function seekRails<T extends { id: string | null; type: string }, F extends RailFacet = SeekFacet>(input: RailInput<T, F>): SeekRail<T, F>[] {
+  return railFeed({ ...input, perKind: MAX_RAILS_PER_KIND }).upTo(MAX_SEEK_RAILS);
+}
+
+export interface RailInput<T, F extends RailFacet> {
+  /** Strongest first: a kind's turn takes its first facet still waiting. */
   facets: F[];
   /** The titles carrying a facet id, by catalog id (the facet index, lib/related.ts). */
   carriers: (facetId: string) => readonly string[];
@@ -214,9 +223,29 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
   wishlisted?: ReadonlySet<string>;
   /** The media types on screen. Every type when absent. */
   types?: readonly string[];
+  /**
+   * Whether a title may sit in a rail at all, beyond the rules above. The one
+   * place a narrowing of the whole page goes (a mood, a length), so a rail is
+   * still made only of what passes and a facet with too little left makes none.
+   */
+  accept?: (card: T) => boolean;
+  /** At most this many rails of one kind. No limit when absent. */
+  perKind?: number;
   day?: string;
-}): SeekRail<T, F>[] {
+}
+
+/** The rails, built only as far as somebody scrolls. */
+export interface RailFeed<T, F extends RailFacet> {
+  /** The first `n` rails, building more only where fewer are built. The same call again builds nothing. */
+  upTo(n: number): SeekRail<T, F>[];
+  /** Every facet has had its turn: no rail follows the ones built. */
+  readonly exhausted: boolean;
+}
+
+/** `seekRails` without an end: each rail is built when it is first asked for. Same input, same rails, same order. */
+export function railFeed<T extends { id: string | null; type: string }, F extends RailFacet = SeekFacet>(input: RailInput<T, F>): RailFeed<T, F> {
   const day = input.day ?? dayISO();
+  const perKindCap = input.perKind ?? Infinity;
   const taken = new Set<string>();
   /** Every title a facet's rail was picked from on its last try, before the day's window: what it is about does not change daily. */
   const candidatesOf = new Map<string, T[]>();
@@ -229,7 +258,7 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
         if (seen.has(id) || taken.has(id) || input.hidden?.has(id)) continue;
         seen.add(id);
         const card = input.card(id);
-        if (!card || (input.types && !input.types.includes(card.type))) continue;
+        if (!card || (input.types && !input.types.includes(card.type)) || (input.accept && !input.accept(card))) continue;
         const match = input.scoreOf(id);
         if (!match || match.band === 'low') continue;
         ranked.push({ card, score: match.score, high: match.band === 'high' });
@@ -271,7 +300,7 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
    * then left too little to be one (Nils, 2026-12-06).
    */
   const franchiseOf = (facet: F): F | null => {
-    if (facet.kind === 'ip' || (perKind.get('ip') ?? 0) >= MAX_RAILS_PER_KIND) return null;
+    if (facet.kind === 'ip' || (perKind.get('ip') ?? 0) >= perKindCap) return null;
     const ids = (candidatesOf.get(facet.id) ?? []).map((c) => c.id).filter((id): id is string => !!id);
     for (const franchise of waiting.get('ip') as F[]) {
       const carried = ids.filter((id) => carriesFranchise(franchise, id)).length;
@@ -280,36 +309,50 @@ export function seekRails<T extends { id: string | null; type: string }, F exten
     return null;
   };
 
-  for (let added = true; added && rails.length < MAX_SEEK_RAILS;) {
-    added = false;
-    for (const kind of KIND_TURNS) {
-      if (rails.length >= MAX_SEEK_RAILS) break;
-      if ((perKind.get(kind) ?? 0) >= MAX_RAILS_PER_KIND) continue;
-      const queue = waiting.get(kind) as F[];
-      // This kind's turn: its next facet that makes a rail. One that does not is passed over for good.
-      for (let facet = queue.shift(); facet; facet = queue.shift()) {
-        let items = railOf(facet);
-        if (!items) continue;
-        // The franchise takes the slot, and the facet that found it waits for its next turn,
-        // when what is left of it (anything outside the franchise) may still make a rail.
-        const franchise = franchiseOf(facet);
-        if (franchise) {
-          const ips = waiting.get('ip') as F[];
-          ips.splice(ips.indexOf(franchise), 1);
-          const own = railOf(franchise);
-          if (own) {
-            queue.unshift(facet);
-            facet = franchise;
-            items = own;
-          }
+  /** This kind's turn: its next facet that makes a rail. One that does not is passed over for good. */
+  const turnOf = (kind: SeekFacet['kind']): SeekRail<T, F> | null => {
+    if ((perKind.get(kind) ?? 0) >= perKindCap) return null;
+    const queue = waiting.get(kind) as F[];
+    for (let facet = queue.shift(); facet; facet = queue.shift()) {
+      let items = railOf(facet);
+      if (!items) continue;
+      // The franchise takes the slot, and the facet that found it waits for its next turn,
+      // when what is left of it (anything outside the franchise) may still make a rail.
+      const franchise = franchiseOf(facet);
+      if (franchise) {
+        const ips = waiting.get('ip') as F[];
+        ips.splice(ips.indexOf(franchise), 1);
+        const own = railOf(franchise);
+        if (own) {
+          queue.unshift(facet);
+          facet = franchise;
+          items = own;
         }
-        for (const c of items) if (c.id) taken.add(c.id);
-        perKind.set(facet.kind, (perKind.get(facet.kind) ?? 0) + 1);
-        rails.push({ facet, items });
-        added = true;
-        break;
       }
+      for (const c of items) if (c.id) taken.add(c.id);
+      perKind.set(facet.kind, (perKind.get(facet.kind) ?? 0) + 1);
+      return { facet, items };
     }
-  }
-  return rails;
+    return null;
+  };
+
+  // The kinds take turns; a full round of turns that adds nothing is the end.
+  let turn = 0;
+  let exhausted = false;
+  const step = () => {
+    for (let idle = 0; idle < KIND_TURNS.length; idle++) {
+      const kind = KIND_TURNS[turn];
+      turn = (turn + 1) % KIND_TURNS.length;
+      const rail = turnOf(kind);
+      if (rail) { rails.push(rail); return; }
+    }
+    exhausted = true;
+  };
+  return {
+    upTo(n) {
+      while (rails.length < n && !exhausted) step();
+      return rails.slice(0, n);
+    },
+    get exhausted() { return exhausted; },
+  };
 }

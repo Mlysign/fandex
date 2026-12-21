@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ScoreBand, ScoreFacet } from '~/lib/fandexScore';
 import { fitPullModel, type PullPick, type PullTitle } from '~/lib/pullModel';
-import { MAX_RAILS_PER_KIND, MAX_SEEK_RAILS, MIN_SEEK_RAIL, parseSeekList, pickRatios, SEEK_LIST_VERSION, seekFacets, seekRails, type SeekFacet } from '~/lib/seekOut';
+import { MAX_RAILS_PER_KIND, MAX_SEEK_RAILS, MIN_SEEK_RAIL, parseSeekList, pickRatios, railFeed, SEEK_LIST_VERSION, seekFacets, seekRails, type SeekFacet } from '~/lib/seekOut';
 
 // What you seek out (lib/seekOut.ts): the list Insights shows and the rails
 // the Recommendations page is made of. The model's own maths is pullModel.test.ts.
@@ -195,6 +195,31 @@ describe('the rails', () => {
     const rails = seekRails({ facets: [facet('tajiri', 'person'), facet('pokemon', 'ip')], ...w });
     expect(rails.map((r) => r.facet.id)).toEqual(['ip|pokemon', 'person|tajiri']);
     expect(rails[1].items.map((c) => c.id).sort()).toEqual(['x1', 'x2', 'x3', 'x4']);
+  });
+
+  describe('as a feed, for a page that scrolls on', () => {
+    it('builds the same rails in the same order, past the page’s limits, only as far as asked', () => {
+      const input = plenty(['ip', 9], ['company', 9], ['person', 9], ['tag', 9]);
+      const feed = railFeed(input);
+      const first = feed.upTo(3);
+      expect(first.map((r) => r.facet.id)).toEqual(['tag|tag0', 'person|person0', 'company|company0']);
+      expect(feed.exhausted).toBe(false);
+      expect(feed.upTo(3)).toEqual(first);
+      expect(feed.upTo(MAX_SEEK_RAILS)).toEqual(seekRails(input));
+      expect(feed.upTo(100)).toHaveLength(36);
+      expect(feed.exhausted).toBe(true);
+    });
+
+    it('lets one kind run on once the others are through, where the page stopped it', () => {
+      const feed = railFeed(plenty(['person', 9], ['tag', 1]));
+      expect(feed.upTo(100).map((r) => r.facet.kind)).toEqual(['tag', ...Array(9).fill('person')]);
+    });
+
+    it('keeps out what `accept` turns away, and a facet left with too little makes no rail', () => {
+      const input = plenty(['tag', 2]);
+      const rails = railFeed({ ...input, accept: (c) => !c.id?.startsWith('tag0') }).upTo(10);
+      expect(rails.map((r) => r.facet.id)).toEqual(['tag|tag1']);
+    });
   });
 
   it('passes over a facet that makes no rail and takes the next of its kind in the same turn', () => {
