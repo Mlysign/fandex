@@ -46,7 +46,8 @@ import { useRecommend, type Recommend } from '~/lib/RecommendProvider';
 import { facetIndex, type FacetIndex } from '~/lib/related';
 import { useScores } from '~/lib/ScoreProvider';
 import { peopleToAsk, useFilmographyCounts } from '~/lib/useFilmographyCounts';
-import { color, font, radius, type, TYPE_PLURAL } from '~/theme';
+import { color, font, radius, type, TYPE_NOUNS, TYPE_PLURAL } from '~/theme';
+import { t, textRecord } from '~/lib/i18n';
 
 interface Rated extends CardItem { rating: number }
 
@@ -91,7 +92,7 @@ function LibraryRing({ media, rated, size = 132 }: { media: MediumShare[]; rated
     return el;
   };
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityLabel={`${rated} rated of ${total} in your library`}>
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityLabel={t('{rated} rated of {total} in your library', { rated, total })}>
       <Svg width={size} height={size} viewBox="0 0 120 120" style={StyleSheet.absoluteFill}>
         <Defs>
           {media.map((m) => (
@@ -127,7 +128,7 @@ function MediaRow({ types, value, onChange }: { types: string[]; value: string |
   };
   return (
     <View style={styles.mediaRow}>
-      {cell(null, 'Every type', <Layers size={16} color={value === null ? color.accent : color.textSecondary} />, true)}
+      {cell(null, t('Every type'), <Layers size={16} color={value === null ? color.accent : color.textSecondary} />, true)}
       {types.map((t) => cell(t, TYPE_PLURAL[t] ?? t, <TypeIcon type={t} size={16} tint={color.media[t] ?? color.textSecondary} />, false))}
     </View>
   );
@@ -149,7 +150,7 @@ function Histogram({ data, height, selected, onPick }: { data: Bucket[]; height:
       {data.map((d) => (
         <Pressable
           key={d.bucket} onPress={d.count ? () => onPick(d.bucket) : undefined} accessibilityRole="button"
-          accessibilityLabel={`${d.count} rated ${d.bucket}${d.byType.length > 1 ? `: ${d.byType.map((t) => `${t.count} ${(TYPE_PLURAL[t.type] ?? t.type).toLowerCase()}`).join(', ')}` : ''}`}
+          accessibilityLabel={`${t('{n} rated {bucket}', { n: d.count, bucket: d.bucket })}${d.byType.length > 1 ? `: ${d.byType.map((b) => `${b.count} ${TYPE_NOUNS[b.type] ?? b.type}`).join(', ')}` : ''}`}
           accessibilityState={{ selected: selected === d.bucket }} style={styles.barCol}>
           <View style={[styles.barStack, { height: `${(d.count / max) * 84}%`, minHeight: d.count ? 2 : 0, opacity: selected === d.bucket ? 1 : selected == null ? 0.8 : 0.3 }]}>
             {d.byType.map((t) => <View key={t.type} style={{ flex: t.count, backgroundColor: color.media[t.type] ?? color.accent }} />)}
@@ -167,7 +168,7 @@ function Picked({ label, items, onClear }: { label: string; items: CardItem[]; o
     <View style={{ marginTop: 14 }}>
       <View style={[styles.headRow, { marginBottom: 4 }]}>
         <Text style={type.bodySm}>{label}</Text>
-        <Pressable onPress={onClear} accessibilityRole="button" accessibilityLabel="Clear" hitSlop={12} style={styles.pill}><Text style={type.meta}>Clear ✕</Text></Pressable>
+        <Pressable onPress={onClear} accessibilityRole="button" accessibilityLabel={t('Clear')} hitSlop={12} style={styles.pill}><Text style={type.meta}>{t('Clear ✕')}</Text></Pressable>
       </View>
       <CardRail title="" items={items.slice(0, 40)} />
     </View>
@@ -177,10 +178,10 @@ function Picked({ label, items, onClear }: { label: string; items: CardItem[]; o
 // ── The facet list ───────────────────────────────────────────────────────────
 
 type Kind = FacetRec['kind'];
-const TABS: { kind: Kind; label: string }[] = [
-  { kind: 'tag', label: 'Tags' }, { kind: 'person', label: 'People' }, { kind: 'company', label: 'Studios' }, { kind: 'ip', label: 'Franchises' },
+const TABS = (): { kind: Kind; label: string }[] => [
+  { kind: 'tag', label: t('Tags') }, { kind: 'person', label: t('People') }, { kind: 'company', label: t('Studios') }, { kind: 'ip', label: t('Franchises') },
 ];
-const KIND_WORD: Record<Kind, string> = { tag: 'Tag', person: 'Person', company: 'Studio', ip: 'Franchise' };
+const KIND_WORD = textRecord<Kind>(() => ({ tag: t('Tag'), person: t('Person'), company: t('Studio'), ip: t('Franchise') }));
 const ROLE_ORDER: Record<string, string[]> = { person: ['director', 'creator', 'writer', 'cast'], company: ['developer', 'publisher', 'studio', 'network'] };
 /** Rows the list shows; the rest open in a sheet. */
 const PER_LIST = 5;
@@ -211,7 +212,7 @@ function FacetRow({ f, sub, baseline, completion, striped, onPress }: { f: Facet
   return (
     <Pressable
       onPress={onPress} accessibilityRole="link"
-      accessibilityLabel={`${f.label}${sub ? `, ${sub}` : ''}${c ? `, ${c.mine} of ${c.all}` : ''}${f.avg != null ? `, you rate it ${f.avg.toFixed(1)}` : ''}, ${REC_NAME[f.level]}`}
+      accessibilityLabel={`${f.label}${sub ? `, ${sub}` : ''}${c ? `, ${t('{mine} of {all}', { mine: c.mine, all: c.all })}` : ''}${f.avg != null ? `, ${t('you rate it {avg}', { avg: f.avg.toFixed(1) })}` : ''}, ${REC_NAME[f.level]}`}
       style={({ pressed }) => [styles.row, striped && { backgroundColor: color.fillIdle }, pressed && { opacity: 0.6 }]}>
       <View style={styles.rowName}>
         <Text numberOfLines={1} style={styles.rowLabel}>{f.label}</Text>
@@ -219,12 +220,12 @@ function FacetRow({ f, sub, baseline, completion, striped, onPress }: { f: Facet
       </View>
       <View style={styles.colCompletion}>
         <Text style={styles.rowLabel}>{c ? `${pct(c)}%` : '…'}</Text>
-        {c ? <Text numberOfLines={1} style={styles.rowSub}>{c.mine} of {c.all}</Text> : null}
+        {c ? <Text numberOfLines={1} style={styles.rowSub}>{t('{mine} of {all}', { mine: c.mine, all: c.all })}</Text> : null}
       </View>
       <View style={styles.colRating}>
         {f.avg != null
           ? <Text style={[styles.rating, ratingTone(f.avg, baseline)]}>★{f.avg.toFixed(1)}</Text>
-          : <Text style={[styles.rowSub, { textAlign: 'center' }]}>not rated</Text>}
+          : <Text style={[styles.rowSub, { textAlign: 'center' }]}>{t('not rated')}</Text>}
       </View>
       <View style={styles.colRec}>
         <RecIcon level={f.level} text={sealNumber(f.imp)} size={34} />
@@ -236,16 +237,16 @@ function FacetRow({ f, sub, baseline, completion, striped, onPress }: { f: Facet
 /** The column heads: each sorts by its column, and a second tap turns the order round. */
 function ColumnHeads({ sort, onSort }: { sort: Sort; onSort: (key: SortKey) => void }) {
   const head = (key: SortKey, label: string, style: object) => (
-    <Pressable onPress={() => onSort(key)} accessibilityRole="button" accessibilityLabel={`Sort by ${label.toLowerCase()}`} accessibilityState={{ selected: sort.key === key }} hitSlop={{ top: 12, bottom: 12 }} style={style}>
+    <Pressable onPress={() => onSort(key)} accessibilityRole="button" accessibilityLabel={t('Sort by {column}', { column: label })} accessibilityState={{ selected: sort.key === key }} hitSlop={{ top: 12, bottom: 12 }} style={style}>
       <Text numberOfLines={1} style={[styles.colHead, sort.key === key && { color: color.accent }]}>{label}{sort.key === key ? (sort.down ? ' ▼' : ' ▲') : ''}</Text>
     </Pressable>
   );
   return (
     <View style={styles.heads}>
       <View style={styles.rowName} />
-      {head('completion', 'Completion', styles.colCompletion)}
-      {head('rating', 'Rating', styles.colRating)}
-      {head('rec', 'Recommendation', styles.colRec)}
+      {head('completion', t('Completion'), styles.colCompletion)}
+      {head('rating', t('Rating'), styles.colRating)}
+      {head('rec', t('Recommendation'), styles.colRec)}
     </View>
   );
 }
@@ -255,13 +256,13 @@ function MinCount({ value, onChange }: { value: number; onChange: (n: number) =>
   const a = useAnchor();
   return (
     <View style={styles.minCount}>
-      <Text style={type.meta}>at least</Text>
+      <Text style={type.meta}>{t('at least')}</Text>
       <Pressable
-        ref={a.ref} onPress={a.open} accessibilityRole="button" accessibilityLabel={`Show what is on at least ${value} of your titles`}
+        ref={a.ref} onPress={a.open} accessibilityRole="button" accessibilityLabel={t('Show what is on at least {n} of your titles', { n: value })}
         accessibilityState={{ expanded: a.isOpen }} hitSlop={{ top: 12, bottom: 12 }} style={styles.pill}>
         <Text style={[type.meta, { color: color.textPrimary }]}>{value}</Text>
       </Pressable>
-      <Text style={type.meta}>titles</Text>
+      <Text style={type.meta}>{t('titles')}</Text>
       <Popover anchor={a.anchor} width={120} align="right" onClose={a.close} estimatedHeight={MIN_COUNTS.length * 44 + 8}>
         {MIN_COUNTS.map((n) => (
           <Pressable
@@ -334,7 +335,7 @@ function FacetList({ rec, baseline, taxonomy, completion, onPeople }: { rec: Rec
     });
   }, [ofKind, on, sort, completion]);
 
-  const tab = TABS.find((t) => t.kind === kind) as (typeof TABS)[number];
+  const tab = TABS().find((x) => x.kind === kind) as ReturnType<typeof TABS>[number];
   const pickSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, down: !s.down } : { key, down: true }));
   const row = (f: FacetRec, i: number, then?: () => void) => (
     <FacetRow key={f.id} f={f} sub={subOf(f)} baseline={baseline} completion={completion} striped={i % 2 === 1} onPress={() => { then?.(); router.push(facetHref(f) as never); }} />
@@ -349,10 +350,10 @@ function FacetList({ rec, baseline, taxonomy, completion, onPeople }: { rec: Rec
   return (
     <View style={styles.section}>
       <View style={{ marginBottom: 12 }}>
-        <SearchBar value={query} onChange={setQuery} placeholder="Search tags, people, studios, franchises…" />
+        <SearchBar value={query} onChange={setQuery} placeholder={t('Search tags, people, studios, franchises…')} />
       </View>
       <View style={[styles.tabs, searching && { opacity: 0.45 }]} accessibilityRole="tablist">
-        {TABS.map((t, i) => (
+        {TABS().map((t, i) => (
           <Pressable
             // A tab tapped while searching ends the search there.
             key={t.kind} onPress={() => { setKind(t.kind); setGroup(null); setQuery(''); }} accessibilityRole="tab" accessibilityState={{ selected: !searching && t.kind === kind }}
@@ -368,7 +369,7 @@ function FacetList({ rec, baseline, taxonomy, completion, onPeople }: { rec: Rec
             const sel = g === on;
             return (
               <Pressable key={g ?? 'all'} onPress={() => setGroup(g)} accessibilityRole="button" accessibilityState={{ selected: sel }} style={({ pressed }) => [styles.chip, sel && styles.chipOn, pressed && { opacity: 0.7 }]}>
-                <Text style={[styles.chipText, sel && { color: color.textOnAccent }]}>{g === null ? 'All' : groupLabel(g)}</Text>
+                <Text style={[styles.chipText, sel && { color: color.textOnAccent }]}>{g === null ? t('All') : groupLabel(g)}</Text>
               </Pressable>
             );
           })}
@@ -377,32 +378,32 @@ function FacetList({ rec, baseline, taxonomy, completion, onPeople }: { rec: Rec
 
       <View style={styles.metaRow}>
         <Text numberOfLines={1} style={[type.eyebrow, { color: color.accent, flexShrink: 1 }]}>
-          {`${searching ? `Everything matching “${query.trim()}”` : `${tab.label} · ${on ? groupLabel(on) : 'All'}`} · ${rows.length}${rec.updating ? ' · updating…' : ''}`}
+          {`${searching ? t('Everything matching “{query}”', { query: query.trim() }) : `${tab.label} · ${on ? groupLabel(on) : t('All')}`} · ${rows.length}${rec.updating ? ` · ${t('updating…')}` : ''}`}
         </Text>
         {searching ? null : <MinCount value={minCount} onChange={setMinCount} />}
       </View>
 
-      {rec.status === 'cold' ? note('Rate three titles and this list fills in.')
-        : rec.status !== 'ready' || !recs ? note(rec.status === 'working' ? 'Working out your recommendations…' : 'Reading your taste profile…', true)
-        : !rows.length ? note(searching ? `Nothing you rated or picked is called “${query.trim()}”.` : `None of your ${tab.label.toLowerCase()} is on ${minCount} or more of your titles yet.`)
+      {rec.status === 'cold' ? note(t('Rate three titles and this list fills in.'))
+        : rec.status !== 'ready' || !recs ? note(rec.status === 'working' ? t('Working out your recommendations…') : t('Reading your taste profile…'), true)
+        : !rows.length ? note(searching ? t('Nothing you rated or picked is called “{query}”.', { query: query.trim() }) : t('None of these is on {n} or more of your titles yet.', { n: minCount }))
         : (
           <>
             <ColumnHeads sort={sort} onSort={pickSort} />
             {rows.slice(0, PER_LIST).map((f, i) => row(f, i))}
             {rows.length > PER_LIST ? (
               <Pressable onPress={() => setOpen(true)} accessibilityRole="button" hitSlop={8} style={({ pressed }) => [styles.pill, styles.showAll, pressed && { opacity: 0.6 }]}>
-                <Text style={type.meta}>Show all {rows.length}</Text>
+                <Text style={type.meta}>{t('Show all {n}', { n: rows.length })}</Text>
               </Pressable>
             ) : null}
             {!recs.pullKnown ? (
               <Text style={[type.caption, { marginTop: 12 }]}>
-                How often you pick things is not measured on this device yet, so every seal goes by your ratings alone. It fills in on its own.
+                {t('How often you pick things is not measured on this device yet, so every seal goes by your ratings alone. It fills in on its own.')}
               </Text>
             ) : null}
           </>
         )}
 
-      <Sheet open={open} onClose={() => setOpen(false)} title={searching ? `Matching ${query.trim()}` : `${tab.label}${on ? `, ${groupLabel(on)}` : ''}`}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={searching ? t('Matching {query}', { query: query.trim() }) : `${tab.label}${on ? `, ${groupLabel(on)}` : ''}`}>
         <View style={styles.sheetHead}>
           <Text style={type.title}>{searching ? `“${query.trim()}”` : tab.label}</Text>
           <Text style={type.caption}>{on ? `${groupLabel(on)} · ` : ''}{rows.length}</Text>
@@ -422,7 +423,7 @@ function FacetList({ rec, baseline, taxonomy, completion, onPeople }: { rec: Rec
 // ── The screen ───────────────────────────────────────────────────────────────
 
 export default function InsightsScreen() {
-  usePageTitle('Insights');
+  usePageTitle(t('Insights'));
   const router = useRouter();
   const db = useSQLiteContext();
   const auth = useAuth();
@@ -544,8 +545,8 @@ export default function InsightsScreen() {
 
   const head = (
     <View style={{ marginBottom: 24 }}>
-      <Eyebrow>Your taste, in numbers</Eyebrow>
-      <Text accessibilityRole="header" style={[type.serifXl, { marginTop: 4 }]}>Insights</Text>
+      <Eyebrow>{t('Your taste, in numbers')}</Eyebrow>
+      <Text accessibilityRole="header" style={[type.serifXl, { marginTop: 4 }]}>{t('Insights')}</Text>
     </View>
   );
 
@@ -554,7 +555,7 @@ export default function InsightsScreen() {
       <Screen wide>
         <ScrollView contentContainerStyle={styles.main}>
           {head}
-          <SignIn title="Sign in to see your Insights" hint="Every chart here is built from what you have rated. Sign in with Trakt and your taste profile fills itself in." />
+          <SignIn title={t('Sign in to see your Insights')} hint={t('Every chart here is built from what you have rated. Sign in with Trakt and your taste profile fills itself in.')} />
         </ScrollView>
       </Screen>
     );
@@ -573,36 +574,36 @@ export default function InsightsScreen() {
           {head}
           <EmptyState
             icon={<ChartColumn size={20} color={color.accent} />}
-            title="No rated items in your library yet"
-            hint="Rate a few games, movies or shows, then come back. Every chart here is built from your ratings."
-            actions={<Button label="Go to Library" variant="secondary" size="md" onPress={() => router.push('/wishlist?tab=library' as never)} />}
+            title={t('No rated items in your library yet')}
+            hint={t('Rate a few games, movies or shows, then come back. Every chart here is built from your ratings.')}
+            actions={<Button label={t('Go to Library')} variant="secondary" size="md" onPress={() => router.push('/wishlist?tab=library' as never)} />}
           />
         </View>
       </Screen>
     );
   }
 
-  const mediumNoun = (medium ? TYPE_PLURAL[medium] ?? medium : 'titles').toLowerCase();
+  const mediumNoun = medium ? TYPE_NOUNS[medium] ?? medium : t('titles');
   return (
     <Screen wide>
       <ScrollView contentContainerStyle={styles.main}>
         {head}
 
         <View style={styles.section}>
-          <PanelHeader eyebrow="Overview" stat={`${data.library} in library`} />
+          <PanelHeader eyebrow={t('Overview')} stat={t('{n} in library', { n: data.library })} />
           <View style={styles.overview}>
             <LibraryRing media={data.media} rated={rated.length} />
             <View style={styles.legend}>
               {data.media.map((m) => (
-                <View key={m.type} style={styles.legendRow} accessible accessibilityLabel={`${TYPE_PLURAL[m.type] ?? m.type}: ${m.rated} rated of ${m.held}`}>
+                <View key={m.type} style={styles.legendRow} accessible accessibilityLabel={`${TYPE_PLURAL[m.type] ?? m.type}: ${t('{rated} rated of {held}', { rated: m.rated, held: m.held })}`}>
                   <TypeIcon type={m.type} size={16} tint={color.media[m.type] ?? color.textSecondary} />
                   <Text style={styles.legendValue}>{m.rated}</Text>
-                  {m.held > m.rated ? <Text style={type.meta}>of {m.held}</Text> : null}
+                  {m.held > m.rated ? <Text style={type.meta}>{t('of {n}', { n: m.held })}</Text> : null}
                 </View>
               ))}
             </View>
           </View>
-          <Text style={[type.caption, { marginTop: 10 }]}>Solid: what you rated. Striped: in your library, not rated yet. Your average is {data.baseline.toFixed(1)}.</Text>
+          <Text style={[type.caption, { marginTop: 10 }]}>{t('Solid: what you rated. Striped: in your library, not rated yet. Your average is {avg}.', { avg: data.baseline.toFixed(1) })}</Text>
 
           <View style={{ marginTop: 20 }}>
             <MediaRow types={data.media.filter((m) => m.rated).map((m) => m.type)} value={medium} onChange={(t) => { setMedium(t); setBucket(null); }} />
@@ -611,8 +612,8 @@ export default function InsightsScreen() {
             <Histogram data={histogram} height={150} selected={bucket} onPick={(b) => { setDecade(null); setBucket((cur) => (cur === b ? null : b)); }} />
           </View>
           {bucket != null && picked.length
-            ? <Picked label={`${picked.length} ${mediumNoun} rated ★${bucket}`} items={picked} onClear={() => setBucket(null)} />
-            : <Text style={[type.caption, { marginTop: 10 }]}>How many of your ratings fall at each score. Tap a bar to list those titles.</Text>}
+            ? <Picked label={t('{n} {what} rated ★{bucket}', { n: picked.length, what: mediumNoun, bucket })} items={picked} onClear={() => setBucket(null)} />
+            : <Text style={[type.caption, { marginTop: 10 }]}>{t('How many of your ratings fall at each score. Tap a bar to list those titles.')}</Text>}
         </View>
 
         <View style={styles.rule} />
@@ -622,12 +623,12 @@ export default function InsightsScreen() {
         <View style={styles.rule} />
 
         <View style={styles.section}>
-          <PanelHeader eyebrow="Taste by era" hint="Average rating you gave by release decade. Tap a bar to list those titles." />
+          <PanelHeader eyebrow={t('Taste by era')} hint={t('Average rating you gave by release decade. Tap a bar to list those titles.')} />
           <Panel style={{ padding: 16 }}>
             {/* A rail of fixed-width decades: squeezed into the panel's width, "1900s" broke over two lines (Nils, Miro board). */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.bars, styles.eraRail]}>
               {data.decades.map((d) => (
-                <Pressable key={d.decade} onPress={() => { setBucket(null); setDecade((cur) => (cur === d.decade ? null : d.decade)); }} accessibilityRole="button" accessibilityLabel={`${d.decade}s, average ${d.avg.toFixed(1)} over ${d.count}`} style={styles.eraCol}>
+                <Pressable key={d.decade} onPress={() => { setBucket(null); setDecade((cur) => (cur === d.decade ? null : d.decade)); }} accessibilityRole="button" accessibilityLabel={t('{decade}s, average {avg} over {n}', { decade: String(d.decade), avg: d.avg.toFixed(1), n: d.count })} style={styles.eraCol}>
                   <Text style={styles.barCount}>{d.avg.toFixed(1)}</Text>
                   <View style={{ width: '100%', height: `${(d.avg / 10) * 70}%`, backgroundColor: d.avg >= data.baseline ? color.accent : color.neutral600, opacity: decade != null && decade !== d.decade ? 0.3 : 0.85, borderTopLeftRadius: 4, borderTopRightRadius: 4 }} />
                   <Text numberOfLines={1} style={styles.barLabel}>{d.decade}s</Text>
@@ -635,9 +636,9 @@ export default function InsightsScreen() {
                 </Pressable>
               ))}
             </ScrollView>
-            <Text style={[type.caption, { marginTop: 8 }]}>Gold = above your {data.baseline.toFixed(1)} average.</Text>
+            <Text style={[type.caption, { marginTop: 8 }]}>{t('Gold = above your {avg} average.', { avg: data.baseline.toFixed(1) })}</Text>
           </Panel>
-          {decade != null && picked.length ? <Picked label={`${picked.length} from the ${decade}s`} items={picked} onClear={() => setDecade(null)} /> : null}
+          {decade != null && picked.length ? <Picked label={t('{n} from the {decade}s', { n: picked.length, decade: String(decade) })} items={picked} onClear={() => setDecade(null)} /> : null}
         </View>
       </ScrollView>
     </Screen>

@@ -112,7 +112,7 @@ export function EpisodeRow({ entry, ticked, exiting, onTick }: {
         disabled={ticked}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: ticked }}
-        accessibilityLabel={t('Mark {title} {x} watched', { title: entry.title, x: epLabel(entry.season, entry.episode) })}
+        accessibilityLabel={t('Mark {title} {episode} watched', { title: entry.title, episode: epLabel(entry.season, entry.episode) })}
         style={styles.tick}>
         <Animated.View
           pointerEvents="none"
