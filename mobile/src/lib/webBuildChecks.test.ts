@@ -3,7 +3,7 @@
 // indexed, the sitemap, and which commit the nightly run publishes.
 
 import { describe, expect, it } from 'vitest';
-import { baselineOf, contentSecurityPolicy, FACET_INDEX_MIN, facetIndexed, inlineScripts, pickCommit, retrying, scriptHash, shrinkProblems, sitemapXml } from '../../web/buildChecks.mjs';
+import { baselineOf, contentSecurityPolicy, FACET_INDEX_MIN, facetIndexed, inlineScripts, pickCommit, publicIds, retrying, scriptHash, shrinkProblems, sitemapXml } from '../../web/buildChecks.mjs';
 
 describe('the CSP', () => {
   it('hashes a script the way a browser does: sha256 of the exact text, base64', () => {
@@ -131,5 +131,31 @@ describe('what a search engine is offered', () => {
     expect(xml).toContain('<url><loc>https://fandex.org/</loc><lastmod>2026-11-06</lastmod></url>');
     expect(xml).toContain('<url><loc>https://fandex.org/tag/r&amp;b</loc></url>');
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+  });
+});
+
+describe('publicIds', () => {
+  const tmdb = 'a'.repeat(32);
+  const trakt = 'b'.repeat(64);
+  // The shape Expo's minifier gave lib/config.ts on 2026-12-22, between two other modules.
+  const bundle = (config: string) =>
+    `__d(function(){var z="${'c'.repeat(32)}"},1,[]);__d(function(g,r,i,a,m,e,d){Object.defineProperty(e,"API_URL",{}),Object.defineProperty(e,"TMDB_API_KEY",{enumerable:!0,get:function(){return o}});${config}},2,[]);__d(function(){var y="${'9'.repeat(18)}"},3,[]);`;
+
+  it('reads every id out of the config module', () => {
+    expect(publicIds(bundle(`var o="${tmdb}",c="https://example.org/give".trim();const f="${trakt}";const b="12-ab3.apps.googleusercontent.com",l="123456789012345678"`))).toEqual({
+      EXPO_PUBLIC_TMDB_API_KEY: tmdb,
+      EXPO_PUBLIC_TRAKT_CLIENT_ID: trakt,
+      EXPO_PUBLIC_GOOGLE_CLIENT_ID: '12-ab3.apps.googleusercontent.com',
+      EXPO_PUBLIC_DISCORD_CLIENT_ID: '123456789012345678',
+      EXPO_PUBLIC_SUPPORT_URL: 'https://example.org/give',
+    });
+  });
+
+  it('leaves out an id the build did not have, and never takes one from another module', () => {
+    expect(publicIds(bundle(`var o="",c="".trim();const f="${trakt}";const b="",l=""`))).toEqual({ EXPO_PUBLIC_TRAKT_CLIENT_ID: trakt });
+  });
+
+  it('answers nothing for a bundle without the module', () => {
+    expect(publicIds(`var o="${tmdb}"`)).toEqual({});
   });
 });

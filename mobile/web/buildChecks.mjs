@@ -197,3 +197,32 @@ export function retrying(attempt, { tries = 5, waitMs = 60_000, sleep, onRetry =
   }
   return false;
 }
+
+// ── The app's public ids, for a machine without mobile/.env ──────────────────
+
+/**
+ * The public ids a published app bundle was built with, as mobile/.env names.
+ * Expo inlines every EXPO_PUBLIC_* value, and they all sit in one module,
+ * `lib/config.ts`; its export names survive minifying, so that module is found
+ * by name and each id by its shape inside it. An id that is not there is left
+ * out: the caller decides what it cannot do without (public-env.mjs).
+ */
+export function publicIds(bundleText) {
+  const at = bundleText.indexOf('Object.defineProperty(e,"TMDB_API_KEY"');
+  if (at < 0) return {};
+  const end = bundleText.indexOf('__d(function', at);
+  const config = bundleText.slice(at, end < 0 ? undefined : end);
+  const shapes = {
+    EXPO_PUBLIC_TMDB_API_KEY: /"([0-9a-f]{32})"/,
+    EXPO_PUBLIC_TRAKT_CLIENT_ID: /"([0-9a-f]{64})"/,
+    EXPO_PUBLIC_GOOGLE_CLIENT_ID: /"(\d+-[a-z0-9]+\.apps\.googleusercontent\.com)"/,
+    EXPO_PUBLIC_DISCORD_CLIENT_ID: /"(\d{17,20})"/,
+    EXPO_PUBLIC_SUPPORT_URL: /"(https:\/\/[^"\s]+)"\.trim\(\)/,
+  };
+  const out = {};
+  for (const [name, shape] of Object.entries(shapes)) {
+    const id = shape.exec(config)?.[1];
+    if (id) out[name] = id;
+  }
+  return out;
+}

@@ -106,9 +106,30 @@ Output is `mobile/web/dist/` (ignored by git): `app/` the Expo export, `site/` w
 pages per kind, item pages with rails, files). A `--limit` try-out carries the last full build's
 counts on in `baseline`, so it does not reset what the next full build is held to.
 
-### The nightly rebuild (since 2026-10-16)
+### Publishing from GitHub (since 2026-12-22), the nightly rebuild included
 
-The Windows task **"Fandex nightly site"** on Nils's PC runs `node mobile/web/nightly.mjs` daily at
+`.github/workflows/site.yml` builds and publishes every night (04:37 UTC) and by hand, with no PC
+involved: [Actions → Website → Run workflow](https://github.com/Mlysign/fandex/actions/workflows/site.yml).
+It publishes **the newest commit on main whose CI passed** (`mobile/web/pick-commit.mjs`), so after a
+merge wait for CI and then run it. It keeps the fetched titles and the last build's counts between
+runs, so the shrink check below holds there too.
+
+- **One secret, `CLOUDFLARE_API_TOKEN`:** the token "fandex nightly site deploy" (expires 2027-12-08).
+  Its permissions: Account, Workers Scripts, Edit, and Account Settings, Read; Zone fandex.org,
+  Workers Routes, Edit, and Zone, Read. It could also deploy `fandex-api`. It sees one account, which
+  is how Wrangler knows where to deploy. Without the secret a run fails and says so.
+- **The app's public ids** are read from the bundle fandex.org already serves
+  (`mobile/web/public-env.mjs`), and a run stops when the TMDB, Trakt, Google or Discord id is
+  missing. ⚠️ To change one (a rotated TMDB key), set it as a repository secret under its
+  `EXPO_PUBLIC_*` name, or the next run carries the old one on.
+- GitHub switches a timer off after 60 days without a commit in a public repository, and mails first.
+
+### The nightly rebuild on the PC (2026-10-16 to 2026-12-22, a fallback now)
+
+⚠️ **Replaced by the workflow above. The Windows task must stay disabled**, or the site is published
+twice a day. The script still works by hand.
+
+The Windows task **"Fandex nightly site"** on Nils's PC ran `node mobile/web/nightly.mjs` daily at
 06:30 local time, after the D1 export, or as soon as the PC is on if it was off then. It builds a
 worktree of `origin/main` of its own at `C:\fx\site`, never this checkout (other sessions'
 half-finished edits live here), runs `git clean -fd` there so no untracked file reaches the
@@ -145,8 +166,6 @@ refresh replaces the refresh token, so two copies means one stops working.
   task: `Start-ScheduledTask "Fandex nightly site"` in PowerShell.
 - ⚠️ It publishes only what is on `origin/main` and green in CI. A fix that is committed and not
   pushed, or pushed with CI red, is not on the next night's site.
-- `.github/workflows/site.yml` is the same job for GitHub, by hand only now. Giving it a timer
-  again without removing the task would publish twice a day.
 
 ## Rules specific to the website
 
