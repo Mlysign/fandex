@@ -12,7 +12,13 @@ The checkout moved from `OneDrive\Documente\09_Projects\Personal\ReleaseCalendar
 
 1. In the new folder: `git status` and `git log origin/main..HEAD` for anything unpushed from 13 to 14 Dec, push it, then `git pull` (main has PR 107 to 115 since).
 2. `git worktree repair` there, then `git worktree list`: `C:\fx\site` (the nightly site) and `..\fandex-old-site` point at the old folder's `.git`. Re-add `fandex-old-site` next to the new folder if wanted.
-3. Windows tasks: **disable "Fandex nightly site"** (GitHub publishes the site since 2026-12-22, docs/website.md). **"Fandex weekly taxonomy sweep"**: point its action and start-in folder at the new path (Task Scheduler, Actions tab).
+3. **Let GitHub publish fandex.org** (docs/website.md, "Publishing from GitHub"). The site is still the publish of 2026-12-16, without the App language setting, until this is done:
+   - Disable the Windows task "Fandex nightly site".
+   - [Cloudflare API tokens](https://dash.cloudflare.com/profile/api-tokens): the three dots at "fandex nightly site deploy", **Roll**, copy the new value. Never paste it into a chat.
+   - [New GitHub secret](https://github.com/Mlysign/fandex/settings/secrets/actions/new): name `CLOUDFLARE_API_TOKEN`, paste, save.
+   - [Actions → Website → Run workflow](https://github.com/Mlysign/fandex/actions/workflows/site.yml), then look for App language in Settings on fandex.org. It is the workflow's first real run.
+
+   The other Windows task, **"Fandex weekly taxonomy sweep"**: point its action and start-in folder at the new path (Task Scheduler, Actions tab).
 4. `~\.gradle\gradle.properties`: `FANDEX_UPLOAD_STORE_FILE` to the new path (docs/play-store.md, "The upload key"). Without it the Play bundle does not sign.
 5. Claude Code on the PC: its memory for this repo is kept per folder path (`~\.claude\projects\<old path>`), so the new folder starts without it. Copy that folder to the name the new path gets, and update any folder approvals and launch configurations in the Claude app.
 6. `npm ci` in the root, `worker/` and `mobile/` if a tool fails on an old path, then `npx expo prebuild` before the next APK (`mobile/android` holds absolute paths).

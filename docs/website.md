@@ -117,7 +117,8 @@ runs, so the shrink check below holds there too.
 - **One secret, `CLOUDFLARE_API_TOKEN`:** the token "fandex nightly site deploy" (expires 2027-12-08).
   Its permissions: Account, Workers Scripts, Edit, and Account Settings, Read; Zone fandex.org,
   Workers Routes, Edit, and Zone, Read. It could also deploy `fandex-api`. It sees one account, which
-  is how Wrangler knows where to deploy. Without the secret a run fails and says so.
+  is how Wrangler knows where to deploy. Without the secret a night is skipped with a warning and a run by hand fails.
+  ⚠️ **Not added yet on 2026-12-22**: until it is, nothing publishes the site (STATUS.md, step 3).
 - **The app's public ids** are read from the bundle fandex.org already serves
   (`mobile/web/public-env.mjs`), and a run stops when the TMDB, Trakt, Google or Discord id is
   missing. ⚠️ To change one (a rotated TMDB key), set it as a repository secret under its

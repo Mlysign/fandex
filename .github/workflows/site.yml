@@ -46,23 +46,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Build and publish fandex.org
+  # Asked in a job of its own, so a night without the secret is skipped with a
+  # warning instead of mailing a failure every morning. A run started by hand
+  # fails: somebody is waiting for that one.
+  token:
+    name: Is there a Cloudflare token?
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    # The Cloudflare token reaches the publish step only, never the installs
-    # (whose package scripts would otherwise see it). This step is told only
-    # whether it exists.
+    outputs:
+      ready: ${{ steps.ask.outputs.ready }}
     steps:
-      - name: Is there a Cloudflare token?
+      - id: ask
         env:
           HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
         run: |
+          echo "ready=$HAS_TOKEN" >> "$GITHUB_OUTPUT"
           if [ "$HAS_TOKEN" != "true" ]; then
-            echo "::error::No CLOUDFLARE_API_TOKEN secret, so nothing is published. See the comment at the top of this workflow."
-            exit 1
+            echo "::warning::No CLOUDFLARE_API_TOKEN secret, so nothing is published. See the comment at the top of this workflow."
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then exit 1; fi
           fi
 
+  publish:
+    name: Build and publish fandex.org
+    needs: token
+    if: needs.token.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The Cloudflare token reaches the publish step only, never the installs
+    # (whose package scripts would otherwise see it).
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
