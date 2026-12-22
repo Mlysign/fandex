@@ -25,6 +25,10 @@ waste this file was created to stop.
 
 - **No Bluesky account** (Nils). The accounts are TikTok, YouTube, Instagram and Reddit, all on social@fandex.org with the handle fandexapp.
 
+## Decided 2026-12-22: no launch blog post
+
+- **No "Why I built Fandex" post** (Nils, he does not want a personal story out). Launch posts and press link to fandex.org and the Play Store. Plan item `as-blog` is dropped; the draft `docs/release-plan/drafts/blog-post.md` was deleted and stays in git history.
+
 ## Decided 2026-11-29: "Where to buy" on a book's page
 
 - **Every book's page has Amazon, Kindle and Audible rows**, whether or not the book is on a list (Nils). That is his call over "a buy link only helps before a purchase" below, which was about affiliate income, not about whether the rows are useful.
