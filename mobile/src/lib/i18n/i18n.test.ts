@@ -11,8 +11,14 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { APP_LANGUAGES, applyLanguage, pickLanguage, t, titleLanguagesForApp, tn, type Dictionary } from '~/lib/i18n/core';
 import de from '~/lib/i18n/de';
+import es from '~/lib/i18n/es';
+import fr from '~/lib/i18n/fr';
+import italian from '~/lib/i18n/it';
+import ja from '~/lib/i18n/ja';
+import pt from '~/lib/i18n/pt';
+import zhHans from '~/lib/i18n/zh-Hans';
 
-const FULL: Record<string, Dictionary> = { de };
+const FULL: Record<string, Dictionary> = { de, es, fr, it: italian, ja, pt, 'zh-Hans': zhHans };
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function files(dir: string): string[] {
