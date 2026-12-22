@@ -12,8 +12,9 @@ import { describe, expect, it } from 'vitest';
 import { APP_LANGUAGES, applyLanguage, pickLanguage, t, titleLanguagesForApp, tn, type Dictionary } from '~/lib/i18n/core';
 import de from '~/lib/i18n/de';
 import es from '~/lib/i18n/es';
+import fr from '~/lib/i18n/fr';
 
-const FULL: Record<string, Dictionary> = { de, es };
+const FULL: Record<string, Dictionary> = { de, es, fr };
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function files(dir: string): string[] {
