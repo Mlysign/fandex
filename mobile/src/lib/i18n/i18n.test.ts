@@ -15,8 +15,9 @@ import es from '~/lib/i18n/es';
 import fr from '~/lib/i18n/fr';
 import italian from '~/lib/i18n/it';
 import pt from '~/lib/i18n/pt';
+import zhHans from '~/lib/i18n/zh-Hans';
 
-const FULL: Record<string, Dictionary> = { de, es, fr, it: italian, pt };
+const FULL: Record<string, Dictionary> = { de, es, fr, it: italian, pt, 'zh-Hans': zhHans };
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function files(dir: string): string[] {

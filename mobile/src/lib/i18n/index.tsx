@@ -18,9 +18,10 @@ import es from '~/lib/i18n/es';
 import fr from '~/lib/i18n/fr';
 import it from '~/lib/i18n/it';
 import pt from '~/lib/i18n/pt';
+import zhHans from '~/lib/i18n/zh-Hans';
 
 /** Every language with texts of its own. A new one is a file beside de.ts and a line here. */
-export const DICTIONARIES: Readonly<Record<string, Dictionary>> = { de, es, fr, it, pt };
+export const DICTIONARIES: Readonly<Record<string, Dictionary>> = { de, es, fr, it, pt, 'zh-Hans': zhHans };
 
 /** Whether the app's texts exist in this language (English always does). */
 export const hasTexts = (code: string): boolean => code === 'en' || code in DICTIONARIES;
