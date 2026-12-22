@@ -14,9 +14,10 @@ import {
 } from '~/lib/i18n/core';
 import { readLanguage, writeLanguage } from '~/lib/i18n/store';
 import de from '~/lib/i18n/de';
+import es from '~/lib/i18n/es';
 
 /** Every language with texts of its own. A new one is a file beside de.ts and a line here. */
-export const DICTIONARIES: Readonly<Record<string, Dictionary>> = { de };
+export const DICTIONARIES: Readonly<Record<string, Dictionary>> = { de, es };
 
 /** Whether the app's texts exist in this language (English always does). */
 export const hasTexts = (code: string): boolean => code === 'en' || code in DICTIONARIES;

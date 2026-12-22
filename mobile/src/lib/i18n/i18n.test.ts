@@ -11,8 +11,9 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { APP_LANGUAGES, applyLanguage, pickLanguage, t, titleLanguagesForApp, tn, type Dictionary } from '~/lib/i18n/core';
 import de from '~/lib/i18n/de';
+import es from '~/lib/i18n/es';
 
-const FULL: Record<string, Dictionary> = { de };
+const FULL: Record<string, Dictionary> = { de, es };
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function files(dir: string): string[] {
