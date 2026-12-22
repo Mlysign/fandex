@@ -13,9 +13,10 @@ import { APP_LANGUAGES, applyLanguage, pickLanguage, t, titleLanguagesForApp, tn
 import de from '~/lib/i18n/de';
 import es from '~/lib/i18n/es';
 import fr from '~/lib/i18n/fr';
+import italian from '~/lib/i18n/it';
 import pt from '~/lib/i18n/pt';
 
-const FULL: Record<string, Dictionary> = { de, es, fr, pt };
+const FULL: Record<string, Dictionary> = { de, es, fr, it: italian, pt };
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function files(dir: string): string[] {
