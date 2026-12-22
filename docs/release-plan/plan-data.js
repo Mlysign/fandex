@@ -34,7 +34,7 @@ window.PLAN = {
   ],
 
   launchWeek: [
-    { id: 'lw-tue', day: 'Tue 16 Feb', what: 'Production live in the morning. Launch post on fandex.org. r/SideProject. Press mails, German and English.' },
+    { id: 'lw-tue', day: 'Tue 16 Feb', what: 'Production live in the morning. r/SideProject. Press mails, German and English.' },
     { id: 'lw-wed', day: 'Wed 17 Feb', what: 'r/Android, the long text post. Answer every comment the same day.' },
     { id: 'lw-thu', day: 'Thu 18 Feb', what: 'Show HN at about 15:00 our time (9am US East). First clip tied to Persona 4 Revival.' },
     { id: 'lw-fri', day: 'Fri 19 Feb', what: 'r/droidappshowcase and Lemmy. Ship the first fixes from the week\'s feedback.' },
@@ -128,7 +128,7 @@ window.PLAN = {
 
     { id: 'as-landing', area: 'assets', group: 'Website', title: 'The fandex.org/app page', note: 'Live at fandex.org/app since 22 Nov, hidden until launch. The Play button appears once the store address is set. Three clip slots are empty.', owner: 'Claude', due: '2027-01-24', status: 'done' },
     { id: 'as-og', area: 'assets', group: 'Website', title: 'Pictures for pasted links', note: 'Done 22 Nov for the home page and a default for every other page. A picture per title is not built: it would add about 4,700 files to every build.', owner: 'Claude', due: '2027-01-24', status: 'done' },
-    { id: 'as-blog', area: 'assets', group: 'Website', title: 'Launch post: why I built Fandex', note: 'Draft in drafts/blog-post.md, about 690 words. Five places marked [Nils: ...] need your own story. Brought up to date on 12 Dec: Steam is in, and it points to Send feedback.', owner: 'Both', due: '2027-02-08', status: 'doing' },
+    { id: 'as-blog', area: 'assets', group: 'Website', title: 'Launch post: why I built Fandex', note: 'Dropped on 22 Dec (Nils): no personal blog post. Launch posts and press link to fandex.org and the Play Store directly. The draft is in git history.', owner: 'Both', due: '2027-02-08', status: 'skip' },
     { id: 'as-score', area: 'assets', group: 'Website', title: 'The "How the score works" page', note: 'Live at fandex.org/score. The proof link for every claim about the score.', owner: 'Claude', due: '2026-11-22', status: 'done' },
     { id: 'as-changelog', area: 'assets', group: 'Website', title: 'A public "What\'s new" page', note: 'Live at fandex.org/whats-new since 22 Nov, hidden until launch. Eight versions, in plain words.', owner: 'Claude', due: '2027-02-08', status: 'done' },
 
