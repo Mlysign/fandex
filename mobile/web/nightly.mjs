@@ -1,13 +1,12 @@
-// The nightly website rebuild, on Nils's PC (2026-10-16). It replaced the
-// GitHub workflow's timer (.github/workflows/site.yml), which needed a
-// Cloudflare API token nobody had made: here Wrangler's own browser login does
-// the deploy, so no token exists anywhere.
+// The website rebuild on Nils's PC, nightly from 2026-10-16 to 2026-12-22. A
+// FALLBACK since: GitHub does it (.github/workflows/site.yml), and the Windows
+// task stays disabled so the site is not published twice a day.
 //
 //   node mobile/web/nightly.mjs            fetch main, build, publish
 //   node mobile/web/nightly.mjs --check    the same, stopping before the deploy
 //   node mobile/web/nightly.mjs --accept-shrink   passed on to the build (build.mjs says when)
 //
-// Run by the Windows task "Fandex nightly site" (docs/website.md, "The nightly
+// Was run by the Windows task "Fandex nightly site" (docs/website.md, "The nightly
 // rebuild"), daily at 06:30 local time, or as soon as the PC is on after that.
 //
 // ⚠️ It never builds from the checkout it lives in. Other sessions work in that

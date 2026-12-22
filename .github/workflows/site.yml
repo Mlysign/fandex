@@ -1,27 +1,22 @@
 # The website, rebuilt and published: fandex.org is files a build writes
-# (docs/website.md), so a title added to the catalog has no static page, and
-# the catalog files are as old as the last publish, until something runs
-# `node mobile/web/publish.mjs`. This runs it, by hand only (Actions → Website
-# → Run workflow).
+# (docs/website.md), so a title added to the catalog has no static page, and a
+# change merged into main is not on the site, until something runs
+# `node mobile/web/publish.mjs`. This runs it every night, and by hand whenever
+# a change should be live now (Actions → Website → Run workflow).
 #
-# ⚠️ Since 2026-10-16 the NIGHTLY rebuild runs on Nils's PC instead
-# (mobile/web/nightly.mjs, the Windows task "Fandex nightly site"), with
-# Wrangler's browser login, so it needs no token. The timer that was here
-# never published: the token below was never made. Putting a schedule back
-# without retiring the PC task would publish twice a day.
+# It replaced the Windows task "Fandex nightly site" on 2026-12-22, so that
+# publishing does not depend on one PC. ⚠️ Never run both: they would publish
+# twice a day.
 #
-# Needs, as repository secrets:
-#   CLOUDFLARE_API_TOKEN    a token with "Workers Scripts: Edit" on the account.
-#                           Only Nils can make it. Until it exists every run
-#                           stops at the first step, green, and says so.
-#   CLOUDFLARE_ACCOUNT_ID   so wrangler does not have to ask which account.
-#   EXPO_PUBLIC_TMDB_API_KEY, EXPO_PUBLIC_TRAKT_CLIENT_ID,
-#   EXPO_PUBLIC_GOOGLE_CLIENT_ID
-#                           what mobile/.env holds on Nils's machine. All three
-#                           are public by construction (they are in the web
-#                           bundle), and kept as secrets only so one place says
-#                           where they come from. ⚠️ When the TMDB key is
-#                           rotated, this secret is one more place to update.
+# Needs one repository secret:
+#   CLOUDFLARE_API_TOKEN    the token "fandex nightly site deploy"
+#                           (docs/website.md has its permissions). It must see
+#                           exactly one account, which is how Wrangler knows
+#                           which one to deploy to.
+#
+# The app's public ids (TMDB, Trakt, Google, Discord) are read from the bundle
+# the site already serves (mobile/web/public-env.mjs). To CHANGE one, add it as
+# a secret under its EXPO_PUBLIC_* name; a secret wins over the live site.
 #
 # publish.mjs refuses a short or half-built site on its own (docs/website.md,
 # "Rules specific to the website"); a failed run leaves the site as it was.
@@ -30,9 +25,20 @@ name: Website
 
 on:
   workflow_dispatch:
+    inputs:
+      accept_shrink:
+        description: Publish although facet pages or rails dropped more than 10% (only when the drop is known to be right)
+        type: boolean
+        default: false
+  schedule:
+    # 05:37 in Germany in winter, 06:37 in summer. Off the full hour, where
+    # GitHub's timers run late.
+    - cron: '37 4 * * *'
 
 permissions:
   contents: read
+  # To ask which commit on main passed CI (mobile/web/pick-commit.mjs).
+  actions: read
 
 # Two publishes at once would race on the same Worker.
 concurrency:
@@ -43,27 +49,34 @@ jobs:
   publish:
     name: Build and publish fandex.org
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # The Cloudflare token reaches the publish step only, never the installs
     # (whose package scripts would otherwise see it). This step is told only
     # whether it exists.
     steps:
       - name: Is there a Cloudflare token?
-        id: token
         env:
           HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
         run: |
           if [ "$HAS_TOKEN" != "true" ]; then
-            echo "::notice::No CLOUDFLARE_API_TOKEN secret yet, so nothing is published. See the comment at the top of this workflow."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "::error::No CLOUDFLARE_API_TOKEN secret, so nothing is published. See the comment at the top of this workflow."
+            exit 1
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: steps.token.outputs.ready == 'true'
+        with:
+          ref: main
+          fetch-depth: 50
+          persist-credentials: false
+      - name: The newest commit on main whose CI passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(node mobile/web/pick-commit.mjs)
+          git checkout --detach "$sha"
+          git log -1 --format='Building %h: %s'
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        if: steps.token.outputs.ready == 'true'
         with:
           node-version: 22
           cache: npm
@@ -73,42 +86,37 @@ jobs:
             worker/package-lock.json
 
       # The renderer compiles shared modules from src/ (root packages), the app
-      # export needs mobile/, and esbuild and wrangler come from worker/.
+      # export needs mobile/, and esbuild and wrangler come from worker/. Only
+      # mobile/ needs its install scripts (patch-package).
       - name: Install
-        if: steps.token.outputs.ready == 'true'
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm ci --prefix mobile
-          npm ci --prefix worker
+          npm ci --prefix worker --ignore-scripts
 
       - name: Write mobile/.env
-        if: steps.token.outputs.ready == 'true'
         env:
-          TMDB: ${{ secrets.EXPO_PUBLIC_TMDB_API_KEY }}
-          TRAKT: ${{ secrets.EXPO_PUBLIC_TRAKT_CLIENT_ID }}
-          GOOGLE: ${{ secrets.EXPO_PUBLIC_GOOGLE_CLIENT_ID }}
-          SUPPORT: ${{ secrets.EXPO_PUBLIC_SUPPORT_URL }}
-        run: |
-          {
-            echo "EXPO_PUBLIC_TMDB_API_KEY=$TMDB"
-            echo "EXPO_PUBLIC_TRAKT_CLIENT_ID=$TRAKT"
-            if [ -n "$GOOGLE" ]; then echo "EXPO_PUBLIC_GOOGLE_CLIENT_ID=$GOOGLE"; fi
-            if [ -n "$SUPPORT" ]; then echo "EXPO_PUBLIC_SUPPORT_URL=$SUPPORT"; fi
-          } > mobile/.env
+          EXPO_PUBLIC_TMDB_API_KEY: ${{ secrets.EXPO_PUBLIC_TMDB_API_KEY }}
+          EXPO_PUBLIC_TRAKT_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_TRAKT_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_CLIENT_ID }}
+          EXPO_PUBLIC_DISCORD_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_DISCORD_CLIENT_ID }}
+          EXPO_PUBLIC_SUPPORT_URL: ${{ secrets.EXPO_PUBLIC_SUPPORT_URL }}
+        run: node mobile/web/public-env.mjs
 
       # Each title the build fetched, kept between runs: a build asks the API
       # again only for titles whose updatedAt moved (build.mjs, step 3).
-      - name: Titles from the last build
-        if: steps.token.outputs.ready == 'true'
+      # build.json is what the last full build counted, which the next one is
+      # held to; without it a build that lost its facet pages would pass.
+      - name: Titles and counts from the last build
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: mobile/web/dist/cache
-          key: site-items-${{ github.run_id }}
-          restore-keys: site-items-
+          path: |
+            mobile/web/dist/cache
+            mobile/web/dist/build.json
+          key: site-build-${{ github.run_id }}
+          restore-keys: site-build-
 
       - name: Build and publish
-        if: steps.token.outputs.ready == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node mobile/web/publish.mjs
+        run: node mobile/web/publish.mjs ${{ inputs.accept_shrink && '--accept-shrink' || '' }}
