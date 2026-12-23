@@ -213,14 +213,14 @@ function RecommendedBlock({ recommended, onOpen, band }: { recommended: TitleLab
         <View style={styles.recGroup}>
           <Text style={styles.sentence}>{t('What speaks for it')}</Text>
           {rec.for.slice(0, REC_FOR_SHOWN).map(line)}
-          {rec.for.length > REC_FOR_SHOWN ? <Text style={styles.sentence}>and {rec.for.length - REC_FOR_SHOWN} more</Text> : null}
+          {rec.for.length > REC_FOR_SHOWN ? <Text style={styles.sentence}>{t('and {n} more', { n: rec.for.length - REC_FOR_SHOWN })}</Text> : null}
         </View>
       ) : null}
       {rec.against.length ? (
         <View style={styles.recGroup}>
           <Text style={styles.sentence}>{t('What speaks against it')}</Text>
           {rec.against.slice(0, REC_AGAINST_SHOWN).map(line)}
-          {rec.against.length > REC_AGAINST_SHOWN ? <Text style={styles.sentence}>and {rec.against.length - REC_AGAINST_SHOWN} more</Text> : null}
+          {rec.against.length > REC_AGAINST_SHOWN ? <Text style={styles.sentence}>{t('and {n} more', { n: rec.against.length - REC_AGAINST_SHOWN })}</Text> : null}
         </View>
       ) : null}
       {!rec.for.length && !rec.against.length ? <Text style={styles.small}>{t('Nothing on this title stands out for you either way.')}</Text> : null}
@@ -277,7 +277,7 @@ export function WhySheet({ open, onClose, fandex, title, type: mediaType, catego
               </Pressable>
             ) : <Text numberOfLines={1} style={[styles.small, { color: tint, flexShrink: 1 }]}>{r.label}</Text>}
             <Text style={styles.group}>{groupLabel(r)}</Text>
-            {mode === 'avoid' ? <Text style={[styles.group, { color: color.scoreLow }]}>avoiding</Text> : null}
+            {mode === 'avoid' ? <Text style={[styles.group, { color: color.scoreLow }]}>{t('Avoiding')}</Text> : null}
           </View>
           <Text style={styles.sentence}>{r.axis === 'pull' ? pullSentence(r) : tasteSentence(r)}</Text>
         </View>
@@ -332,7 +332,7 @@ export function WhySheet({ open, onClose, fandex, title, type: mediaType, catego
               {capped.slice(0, 12).map((r) => (
                 <Text key={`${r.axis}|${r.kind}|${r.role ?? ''}|${r.label}`} style={styles.cappedChip} numberOfLines={1}>{r.label} {points(r.impact)}</Text>
               ))}
-              {capped.length > 12 ? <Text style={styles.cappedChip}>+{capped.length - 12} more</Text> : null}
+              {capped.length > 12 ? <Text style={styles.cappedChip}>{t('+{n} more', { n: capped.length - 12 })}</Text> : null}
             </View>
           </View>
         ) : null}

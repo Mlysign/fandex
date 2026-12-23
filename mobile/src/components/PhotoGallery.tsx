@@ -60,7 +60,7 @@ export function PhotoGallery({ photos, name, start, onClose }: { photos: Photo[]
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]} accessibilityViewIsModal accessibilityLabel={t('Photos of {name}', { name })}>
         <View style={styles.top}>
-          <Text style={[type.label, { color: color.textSecondary }]}>{name} · {at + 1} of {photos.length}</Text>
+          <Text style={[type.label, { color: color.textSecondary }]}>{name} · {t('{n} of {total}', { n: at + 1, total: photos.length })}</Text>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={8} style={styles.round}>
             <X size={18} color={color.textPrimary} />
           </Pressable>

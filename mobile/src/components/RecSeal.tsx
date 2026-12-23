@@ -42,6 +42,8 @@ export const sealNumber = (n: number): string => (Math.abs(n) < 0.05 ? '0' : sig
 /** Advance widths in em of the capitals the rim sets, Space Grotesk SemiBold. A letter not listed takes 0.64. */
 const SANS_ADVANCE: Record<string, number> = { A: 0.68, E: 0.58, G: 0.72, H: 0.71, I: 0.28, L: 0.53, O: 0.74, R: 0.63, V: 0.67, W: 0.95, Y: 0.63, ' ': 0.26 };
 const MONO_ADVANCE = 0.6;
+/** A Chinese or Japanese character is a full em wide in every font. */
+const FULL_WIDTH = /[\u3000-\u9fff\uff00-\uff60]/;
 
 /**
  * A word along a circle round (60, 60), centred at the top or at the bottom,
@@ -51,7 +53,7 @@ const MONO_ADVANCE = 0.6;
 function ArcWord({ text, radius, size, spacing, family, fill, at }: {
   text: string; radius: number; size: number; spacing: number; family: string; fill: string; at: 'top' | 'bottom';
 }) {
-  const advance = (ch: string) => (family === font.mono ? MONO_ADVANCE : SANS_ADVANCE[ch] ?? 0.64) * size;
+  const advance = (ch: string) => (FULL_WIDTH.test(ch) ? 1 : family === font.mono ? MONO_ADVANCE : SANS_ADVANCE[ch] ?? 0.64) * size;
   const chars = [...text];
   const total = chars.reduce((w, ch) => w + advance(ch), 0) + spacing * (chars.length - 1);
   let run = -total / 2;

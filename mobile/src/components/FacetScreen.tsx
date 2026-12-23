@@ -449,7 +449,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
     const crowd = all.filter((c) => c.communityScore != null);
     const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
     return [
-      { label: 'titles', value: String(all.length) },
+      { label: t('titles'), value: String(all.length) },
       { label: t('crowd average'), value: crowd.length ? (avg(crowd.map((c) => c.communityScore as number)) / 10).toFixed(1) : '-' },
     ];
   }, [cards]);
@@ -658,7 +658,7 @@ export function FacetScreen({ kind }: { kind: FacetKind }) {
       />
       <FilterSheet
         open={sheet} onClose={() => setSheet(false)} filters={filters} onChange={setFilters}
-        resultCount={sorted.length} noun="titles" signedIn={auth.status === 'signedIn'}
+        resultCount={sorted.length} signedIn={auth.status === 'signedIn'}
         items={typed} onEditPlatforms={() => { setSheet(false); router.push('/settings' as never); }}
       />
       {photoAt != null && person?.photos.length ? <PhotoGallery photos={person.photos} name={name} start={photoAt} onClose={() => setPhotoAt(null)} /> : null}

@@ -36,7 +36,7 @@ import { ownWindow, placeInMonth, regionalDates } from '~/lib/regionalDates';
 import { premiereRows } from '~/lib/seasonPremieres';
 import { useTypeFilter } from '~/lib/typeFilter';
 import { breakpoint, color, font, radius, type, TYPE_NOUN } from '~/theme';
-import { t } from '~/lib/i18n';
+import { t, tn } from '~/lib/i18n';
 
 type Scope = 'wishlist' | 'library' | 'popular';
 const SCOPES = (): { key: Scope; label: string; Icon: typeof Flame }[] => [
@@ -131,7 +131,7 @@ function Cell({ day, date, items, stateOf, today, selected, desktop, onOpen }: {
   const lead = items.length === 1 || (!desktop && items.length > 1) ? items[0] : null;
   const single = items.length === 1 ? items[0] : null;
   const visible = desktop ? 3 : 2;
-  const label = `${longDay(date)}, ${items.length === 0 ? t('no releases') : single ? t('1 release: {title}', { title: single.title }) : t('{n} releases', { n: items.length })}`;
+  const label = `${longDay(date)}, ${items.length === 0 ? t('no releases') : single ? t('1 release: {title}', { title: single.title }) : tn('{n} release', '{n} releases', items.length)}`;
   return (
     <Pressable
       onPress={() => onOpen(date)}
@@ -178,7 +178,7 @@ function Cell({ day, date, items, stateOf, today, selected, desktop, onOpen }: {
                 <Text numberOfLines={1} style={styles.cellRowText}>{it.title}</Text>
               </View>
             ))}
-            {items.length > visible ? <Text style={[styles.cellRowText, { marginTop: 'auto' }]}>+{items.length - visible} more</Text> : null}
+            {items.length > visible ? <Text style={[styles.cellRowText, { marginTop: 'auto' }]}>{t('+{n} more', { n: items.length - visible })}</Text> : null}
           </View>
         ) : null}
       </View>
@@ -393,7 +393,7 @@ export default function CalendarScreen() {
             {/* Always 24 tall, whatever it says, so nothing below it moves. */}
             <View style={styles.status}>
               {loading ? <Text style={type.meta}>{t('Loading releases…')}</Text>
-                : monthItemCount > 0 ? <Text style={type.meta}>{monthItemCount} release{monthItemCount !== 1 ? 's' : ''}</Text> : null}
+                : monthItemCount > 0 ? <Text style={type.meta}>{tn('{n} release', '{n} releases', monthItemCount)}</Text> : null}
               {month !== here ? (
                 <Pressable onPress={() => { setSlide(0); setMonth(here); }} accessibilityRole="button" hitSlop={12} style={styles.todayChip}>
                   <Text style={[type.meta, { color: color.accent }]}>{t('Today')}</Text>

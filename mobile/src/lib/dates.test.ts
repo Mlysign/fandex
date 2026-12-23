@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardDate, compactCount, currentMonth, dayLabel, longDate, monthLabel, shiftMonth, todayIso } from './dates';
+import { applyLanguage } from './i18n/core';
 
 describe('months', () => {
   it('shifts across a year boundary in both directions', () => {
@@ -36,6 +37,13 @@ describe('days', () => {
 });
 
 describe('compact counts', () => {
+  it('counts in ten thousands in Japanese and Chinese', () => {
+    applyLanguage('ja', undefined);
+    expect([999, 5400, 54_321, 2_340_000, 1_230_000_000].map(compactCount)).toEqual(['999', '5,400', '5.4万', '234万', '12.3億']);
+    applyLanguage('zh-Hans', undefined);
+    expect(compactCount(250_000_000)).toBe('2.5亿');
+    applyLanguage('en', undefined);
+  });
   it('keeps small numbers exact and rounds large ones', () => {
     expect(compactCount(0)).toBe('0');
     expect(compactCount(999)).toBe('999');
