@@ -7,7 +7,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 // affiliate link goes live is in docs/release-plan/drafts/legal-texts.md, 4a.
 const terms: LegalDocument = {
   title: "Terms of Service",
-  updated: "2026-11-29",
+  updated: "2026-12-23",
   intro: [
     "Fandex is a free service run by one person, Nils Mlynarek, as a small business (InFlucx). These terms are written to be plain and honest about what that means, not a template.",
   ],
@@ -38,6 +38,7 @@ const terms: LegalDocument = {
       heading: "Your content",
       body: [
         "Ratings, reviews and library/wishlist entries you create in Fandex are yours. Where they're also synced to a provider you've connected (e.g. a rating pushed to your Trakt account), that copy is subject to that provider's own terms, not these ones. Fandex doesn't claim ownership of anything you write here, and doesn't share your reviews publicly on your behalf beyond what you've configured with a connected provider.",
+        "When you vote on a title's tags, Fandex may use the result to change the tags everybody sees.",
         "Trailers are played with YouTube's player. By watching one in Fandex you agree to YouTube's Terms of Service (https://www.youtube.com/t/terms).",
       ],
     },

@@ -1,6 +1,6 @@
 # Community votes on tags
 
-> **Status: built 2026-12-23, not live.** The Worker, the app and the admin page are in `main`; voting is switched off (`TAG_VOTES` unset) until the privacy wording below is approved. The steps on the PC are in STATUS.md, "Back at the PC". Mood and pace on a title's page need no switch. What Nils decided is in the first section; everything after it is mine and his to overrule. The mockup to tap through: [Arrival, votes on tags](https://claude.ai/artifact/75JcorLhDGC54yqf8yFn5S).
+> **Status: built 2026-12-23, not live.** The Worker, the app and the admin page are in `main`; voting is switched off (`TAG_VOTES` unset) until the score backtest has run on the PC (Nils approved the privacy wording on 2026-12-23, and it is in the legal pages). The steps on the PC are in STATUS.md, "Back at the PC". Mood and pace on a title's page need no switch. What Nils decided is in the first section; everything after it is mine and his to overrule. The mockup to tap through: [Arrival, votes on tags](https://claude.ai/artifact/75JcorLhDGC54yqf8yFn5S).
 
 ## What Nils decided (2026-12-23)
 
@@ -132,7 +132,7 @@ An earlier version of this plan applied the community's corrections on the devic
 
 ## Legal and texts
 
-- **The wording, waiting for Nils's OK.** Until then votes stay switched off:
+- **The wording, approved by Nils on 2026-12-23** and in `src/lib/legal/content` since then:
 
   | Where | English | German |
   |---|---|---|
@@ -150,4 +150,4 @@ An earlier version of this plan applied the community's corrections on the devic
 
 **Open:** the score backtest above, a look on the phone, and native speakers for the texts.
 
-**Switching votes on:** the wording approved and in `src/lib/legal/content`, then `TAG_VOTES` to `"1"` in `worker/wrangler.jsonc` and a deploy. An app without the feature notices nothing; one with it shows "Vote or add" on its next start.
+**Switching votes on:** the score backtest is fine and the website is published with the new wording, then `TAG_VOTES` to `"1"` in `worker/wrangler.jsonc` and a deploy. An app without the feature notices nothing; one with it shows "Vote or add" on its next start.

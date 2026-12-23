@@ -8,7 +8,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 // den Tag des ersten Affiliate-Links.
 const terms: LegalDocument = {
   title: "Nutzungsbedingungen",
-  updated: "2026-11-29",
+  updated: "2026-12-23",
   intro: [
     "Fandex ist ein kostenloser Dienst, den eine Person, Nils Mlynarek, als kleines Unternehmen (InFlucx) betreibt. Diese Bedingungen sind bewusst einfach und ehrlich formuliert, kein Vorlagentext.",
   ],
@@ -38,6 +38,7 @@ const terms: LegalDocument = {
       heading: "Ihre Inhalte",
       body: [
         "Bewertungen, Rezensionen sowie Bibliotheks- und Wunschlisteneinträge, die Sie in Fandex erstellen, gehören Ihnen. Sofern sie zusätzlich mit einem verknüpften Anbieter synchronisiert werden (z. B. eine an Ihr Trakt-Konto übertragene Bewertung), unterliegt diese Kopie den Bedingungen dieses Anbieters, nicht diesen hier. Fandex beansprucht keine Rechte an Ihren Inhalten und teilt Ihre Rezensionen nicht öffentlich in Ihrem Namen, außer im Rahmen dessen, was Sie bei einem verknüpften Anbieter konfiguriert haben.",
+        "Wenn Sie über die Tags eines Titels abstimmen, darf Fandex mit dem Ergebnis die Tags ändern, die alle sehen.",
         "Trailer werden mit dem Player von YouTube abgespielt. Wenn Sie einen in Fandex ansehen, stimmen Sie den Nutzungsbedingungen von YouTube zu (https://www.youtube.com/t/terms).",
       ],
     },

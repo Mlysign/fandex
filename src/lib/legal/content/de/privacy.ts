@@ -10,7 +10,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 // Code. Entfällt die Regel, ist der Satz falsch.
 const privacy: LegalDocument = {
   title: "Datenschutzerklärung",
-  updated: "2026-12-14",
+  updated: "2026-12-23",
   intro: [
     "Fandex wird von einer Person betrieben, Nils Mlynarek, als kleines Unternehmen (InFlucx, Einzelunternehmen in Düsseldorf). Diese Erklärung ist bewusst einfach und exakt formuliert: Sie beschreibt genau, was die App speichert und warum, und ist kein Vorlagentext.",
     "Sie gilt für die Website fandex.org und für die Fandex-App für Android. Beide sind dieselbe App und funktionieren gleich.",
@@ -36,6 +36,7 @@ const privacy: LegalDocument = {
             "Episoden: welche Episoden einer Serie Sie als gesehen markiert haben.",
             "Ausgeblendete Titel: die Titel, die Fandex Ihnen nicht vorschlagen soll.",
             "Folgen: die Personen, Tags, Studios und Reihen, denen Sie folgen oder die Sie meiden wollen, mit dem damals angezeigten Namen und dem Zeitpunkt.",
+            "Stimmen zu Tags: bei welchen Tags eines Titels Sie angegeben haben, dass sie passen oder nicht passen, und wann. Andere sehen nur, wie viele so oder so gestimmt haben, nie wer.",
           ],
         },
       ],
@@ -140,6 +141,7 @@ const privacy: LegalDocument = {
       heading: "Wie lange wir Daten speichern",
       body: [
         "Ihre Kontodaten werden gespeichert, solange Ihr Konto besteht. Wird ein Konto gelöscht, werden alle Tabellen mit Bezug zu Ihnen in einem Schritt gelöscht.",
+        "Ihre Stimmen werden mit dem Konto gelöscht und nicht mehr mitgezählt. Ein Tag, den Stimmen bei einem Titel bereits ergänzt oder entfernt haben, kann so bleiben; er enthält nichts über Sie.",
         "Die Datenbank wird zur Notfallwiederherstellung auf zwei Wegen gesichert: Cloudflare kann sie auf jeden Zeitpunkt der letzten 7 Tage zurücksetzen, und jede Nacht wird eine Kopie in einen Sicherungsspeicher in der Europäischen Union geschrieben und 30 Tage aufbewahrt. Nach einer Kontolöschung können Sicherungen, die vorher entstanden sind, daher bis zu 30 Tage lang noch den Zustand vor der Löschung enthalten, rein als Nebeneffekt dieses Sicherungszyklus und nicht als aktive Aufbewahrung gelöschter Daten.",
       ],
     },
@@ -148,7 +150,7 @@ const privacy: LegalDocument = {
       body: [
         {
           list: [
-            "Ihr Konto, Ihre Bibliothek, Bewertungen, Episoden, ausgeblendeten Titel, Folgen, Ihr Land und Ihre Anzeige-Einstellungen sowie die Anmelde- und Steam-Daten oben: zur Bereitstellung des Dienstes, für den Sie sich angemeldet haben (Art. 6 Abs. 1 lit. b DSGVO).",
+            "Ihr Konto, Ihre Bibliothek, Bewertungen, Episoden, ausgeblendeten Titel, Folgen, Stimmen zu Tags, Ihr Land und Ihre Anzeige-Einstellungen sowie die Anmelde- und Steam-Daten oben: zur Bereitstellung des Dienstes, für den Sie sich angemeldet haben (Art. 6 Abs. 1 lit. b DSGVO).",
             "Der Abgleich mit Trakt oder Steam: weil Sie ihn durch das Verbinden dieses Kontos veranlasst haben (Art. 6 Abs. 1 lit. b DSGVO).",
             "Der letzte Besuchstag, die Nutzungszählungen, die Match-Zählwerte, die Rate-Begrenzung und die kurzlebigen technischen Protokolle: das berechtigte Interesse von Fandex, den Dienst sicher zu betreiben und zu wissen, ob er funktioniert (Art. 6 Abs. 1 lit. f DSGVO).",
             "Das Ansehen eines einzelnen Kontos durch den Betreiber, wie unter „Nutzungsstatistik“ beschrieben: das berechtigte Interesse von Fandex, zu verstehen, wie der Dienst genutzt wird, und die Menschen zu unterstützen, die ihn nutzen (Art. 6 Abs. 1 lit. f DSGVO).",

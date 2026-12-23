@@ -12,6 +12,8 @@ import type { LegalDocument } from "@/lib/legal/types";
 //   usage statistics      worker/src/telemetry.ts: daily counters, no identifier (counting again since 2026-10-10)
 //                         worker/src/usage.ts and mobile/src/lib/usageCounts.ts: the server's and the
 //                         app's day totals, no identifier (text approved by Nils 2026-11-29)
+//   votes on tags         worker/migrations/0015_tag_votes.sql, worker/src/votes.ts
+//                         (text approved by Nils 2026-12-23)
 //   last seen, daily      worker/src/auth/session.ts
 //   TMDB from the device  mobile/src/lib/tmdb.ts
 //   Trakt from the device mobile/src/lib/trakt.ts, traktSync.ts
@@ -30,7 +32,7 @@ import type { LegalDocument } from "@/lib/legal/types";
 // If the rule is ever removed, that sentence is false.
 const privacy: LegalDocument = {
   title: "Privacy Policy",
-  updated: "2026-12-14",
+  updated: "2026-12-23",
   intro: [
     "Fandex is run by one person, Nils Mlynarek, as a small business (InFlucx, a sole trader in Düsseldorf). This policy is written to be plain and accurate about exactly what the app stores and why, rather than assembled from a template.",
     "It covers the website at fandex.org and the Fandex app for Android. Both are the same app and work the same way.",
@@ -56,6 +58,7 @@ const privacy: LegalDocument = {
             "Episodes: which episodes of a show you've marked watched.",
             "Hidden titles: the titles you asked Fandex not to suggest.",
             "Follows: the people, tags, studios and series you chose to follow or avoid, with the name as it was shown and when you chose it.",
+            "Votes on tags: which tags of a title you said fit or do not fit, and when. Other people see only how many voted each way, never who.",
           ],
         },
       ],
@@ -160,6 +163,7 @@ const privacy: LegalDocument = {
       heading: "How long we keep it",
       body: [
         "Your account data is kept for as long as your account exists. When an account is deleted, every table that stores anything about you is erased in one step.",
+        "Your votes are deleted with your account and no longer counted. A tag that votes already added to or removed from a title can stay that way; it holds nothing about you.",
         "The database is backed up for disaster recovery in two ways: Cloudflare can restore it to any point in the last 7 days, and a copy is written to backup storage in the European Union every night and kept for 30 days. After an account deletion, backups made before it can therefore still hold the pre-deletion state for up to 30 days, purely as a byproduct of that backup cycle rather than active retention of deleted data.",
       ],
     },
@@ -168,7 +172,7 @@ const privacy: LegalDocument = {
       body: [
         {
           list: [
-            "Your account, library, ratings, episodes, hidden titles, follows, country and display preferences, and the sign-in and Steam data above: to provide the service you signed up for (Art. 6(1)(b) GDPR).",
+            "Your account, library, ratings, episodes, hidden titles, follows, votes on tags, country and display preferences, and the sign-in and Steam data above: to provide the service you signed up for (Art. 6(1)(b) GDPR).",
             "Syncing with Trakt or Steam: because you asked for it, by connecting that account (Art. 6(1)(b) GDPR).",
             "The last-seen day, the usage counts, the match counts, the rate limit and the short technical logs: Fandex's legitimate interest in running the service safely and knowing whether it works (Art. 6(1)(f) GDPR).",
             "The operator looking at a single account, as described under \"Usage statistics\": Fandex's legitimate interest in understanding how the service is used and in supporting the people who use it (Art. 6(1)(f) GDPR).",
