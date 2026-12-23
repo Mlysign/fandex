@@ -16,7 +16,7 @@ This replaces "no per-title tag overrides" (2026-10-25), which was about Nils cu
 
 ## What a person sees
 
-1. A title's page shows **mood and pace** as one slim ticket under "Rate it" and "Save". A tap opens Discovery with that mood or pace picked. No votes there.
+1. A title's page shows **mood and pace** as one slim ticket under "Rate it" and "Save". It is not tappable (Nils, 2026-12-23: nobody should leave the page by accident) and has no votes. On the website a hover may say where the mood comes from; optional.
 2. **Tags are cut like luggage tags.** A lit hole is your yes, a line through the name is your no, everything else is plain. A tap opens the tag's page.
 3. **The plus beside "Tags" opens one sheet** with every tag of the title, thumbs up and down with their counts, a search, then what others suggested and what the community removed. Tapping the other thumb changes a vote, tapping the same one takes it back. A row stays where it is while the sheet is open.
 4. **Adding a tag** is the same search, over tags Fandex already knows, never free text. Steam opened with free text in 2014 and got insults and spoilers on store pages ([PC Gamer](https://www.pcgamer.com/uk/steam-lets-the-internet-tag-games-with-predictable-consequences)). Adding is your yes. The tag shows for you at once with how many votes it has ("1 of 3"), and for everybody once enough people agree.
