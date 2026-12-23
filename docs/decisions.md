@@ -25,6 +25,10 @@ waste this file was created to stop.
 
 - **No Bluesky account** (Nils). The accounts are TikTok, YouTube, Instagram and Reddit, all on social@fandex.org with the handle fandexapp.
 
+## Decided 2026-12-23: the mood picker
+
+- **Discovery asks for a mood (nine) and a pace (four), nothing else** (Nils). No tenth mood, no setting category, no page headline, moods as a row of tickets, pace as four growing circles. → [mood-picker.md](mood-picker.md)
+
 ## Decided 2026-12-23: the community votes on a title's data
 
 - **Everybody signed in can vote a title's tags up or down, add a known tag, and vote on its mood and pace** (Nils). Enough votes change it for everybody; every title's page shows both. Setting is no category of its own (his call, the same day): the setting tags cover it. Not a premium feature: nothing extra is planned for subscribers for now (his call, the same day, over his first idea).

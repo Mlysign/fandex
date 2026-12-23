@@ -90,7 +90,7 @@ function fanOut(t: Animated.Value, i: number, n: number) {
 // The bar measures its row; each group says how wide it is open. Phones stay
 // folded whatever the room, as SM53 agreed.
 
-const ChipRoom = createContext<{ width: number; claim: (id: string, px: number) => () => void; claimed: number } | null>(null);
+const ChipRoom = createContext<{ width: number; claim: (id: string, px: number) => () => void; claimed: number; setUnfolded: (on: boolean) => void } | null>(null);
 
 /** Width of an open group of `n` 40 px circles with 8 px between them. */
 export const circlesWidth = (n: number) => n * 40 + (n - 1) * 8;
@@ -133,6 +133,8 @@ export function TypeFilter() {
       .start(({ finished }) => { if (finished) setOpen(false); });
   }, [t]);
   useOutsideClose(open, fold, group);
+  const tellRoom = useContext(ChipRoom)?.setUnfolded;
+  useEffect(() => tellRoom?.(open && !roomy), [tellRoom, open, roomy]);
   useEffect(() => { if (roomy) t.setValue(1); }, [roomy, t]);
   const folding = usePressScale(PRESS.chip);
 
@@ -253,7 +255,7 @@ function SearchButton() {
   );
 }
 
-export function SubBar<S extends string>({ tabs, filters, trailing, search, count, sort, actions, searchButton }: {
+export function SubBar<S extends string>({ tabs, filters, trailing, pill, search, count, sort, actions, searchButton }: {
   /** A Search button at the right end of the type filter's row, on a phone (Home, the calendar, Discovery). */
   searchButton?: boolean;
   tabs?: ReactNode;
@@ -261,6 +263,8 @@ export function SubBar<S extends string>({ tabs, filters, trailing, search, coun
   filters?: ReactNode;
   /** At the far end of the type filter's row: the Filters button. */
   trailing?: ReactNode;
+  /** What the page is narrowed to (Discovery's mood), before the Search button. Gives way while a phone's type row is open: it needs the width. */
+  pill?: ReactNode;
   search?: { value: string; onChange: (v: string) => void; placeholder: string };
   /** "TITLES · 1,945" */
   count?: { noun: string; n: number } | null;
@@ -277,7 +281,8 @@ export function SubBar<S extends string>({ tabs, filters, trailing, search, coun
   // The groups, the gaps between them, and one more circle for whatever else
   // sits on the row unclaimed (the calendar's month/list toggle).
   const claimed = parts.length ? parts.reduce((a, b) => a + b, 0) + parts.length * 8 + (filters ? 48 : 0) : 0;
-  const room = useMemo(() => ({ width: rowWidth, claim, claimed }), [rowWidth, claim, claimed]);
+  const [unfolded, setUnfolded] = useState(false);
+  const room = useMemo(() => ({ width: rowWidth, claim, claimed, setUnfolded }), [rowWidth, claim, claimed]);
 
   // Out of the way while the list scrolls down, back on any scroll up. A phone
   // only. Over a list it floats and slides, and never moves the list (lib/barScroll.tsx).
@@ -307,6 +312,7 @@ export function SubBar<S extends string>({ tabs, filters, trailing, search, coun
             </View>
           </ChipRoom.Provider>
           {trailing}
+          {unfolded ? null : pill}
           {searchButton && phone ? <SearchButton /> : null}
         </View>
         {tabs}

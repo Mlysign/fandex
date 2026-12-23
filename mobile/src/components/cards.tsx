@@ -32,7 +32,7 @@ const fmt = (r: number) => (r % 1 === 0 ? r.toFixed(0) : r.toFixed(1));
 export { ratingColor, StarPicker };
 
 /** A tap that is also a link in a browser: follow it inside the app, without a page load. */
-function useLink(href: string, usageKey?: string | null) {
+export function useLink(href: string, usageKey?: string | null) {
   const router = useRouter();
   const onPress = useCallback((e?: GestureResponderEvent) => {
     (e as unknown as { preventDefault?: () => void } | undefined)?.preventDefault?.();

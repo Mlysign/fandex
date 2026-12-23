@@ -33,6 +33,7 @@ import { slugCandidate } from "@/lib/publicUrl";
 import type { MediaType, Source } from "@/types";
 import { all, first, isConstraintError, stmt } from "../d1";
 import { addToPoolCountSql } from "../keptCounts";
+import { paceOfDerived, paceStatement } from "../moodPace";
 import { buildVector, deriveItem, DERIVE_VERSION, type ParsedLink } from "./derive";
 import { seasonRowsFromTmdb, storeShowSeasons } from "./seasons";
 
@@ -342,6 +343,7 @@ async function createItem(
     stmt(db, UPSERT_DOC_SQL, [
       id, JSON.stringify(vector), JSON.stringify(derived.facets), JSON.stringify(derived.merged), DERIVE_VERSION,
     ]),
+    paceStatement(db, id, paceOfDerived(derived)),
   ];
   for (const key of crossIdKeys([link])) {
     const [ns, ext] = key.split("\u0000");
@@ -537,6 +539,7 @@ export function rederiveStatements(
     stmt(db, UPSERT_DOC_SQL, [
       row.id, JSON.stringify(vector), JSON.stringify(derived.facets), JSON.stringify(derived.merged), DERIVE_VERSION,
     ]),
+    paceStatement(db, row.id, paceOfDerived(derived)),
   ];
 
   // Cross ids: write the difference only. matcher.ts deleted and re-inserted the

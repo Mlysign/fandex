@@ -132,7 +132,7 @@ An earlier version of this plan applied corrections on the device. That needs ev
 
 ## Order
 
-1. **With the mood picker** (being planned and built since 2026-12-23, apart from the votes): mood and pace stored with their source, and shown on a title's page. Adding the source later would mean judging every title again.
+1. **With the mood picker** (built 2026-12-23): mood and pace stored with their source, in `item_mood_pace` ([mood-picker.md](mood-picker.md)). Showing them on a title's page is not built; it comes with the sheet in step 4.
 2. **Corrections by hand:** `item_corrections`, `mergeTagTiers`, the cron step, the admin list, the backtest. It proves the path to the score without a voter.
 3. **Votes:** the migration, the route, the sync, account erasure, export and merge. Worker first, then the app, so no app asks for something the Worker does not know.
 4. **The sheet and "Add a tag"**, the texts, the legal changes, then the APK and the website.

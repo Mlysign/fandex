@@ -42,6 +42,7 @@ import { runHardcoverWalkStep } from "./hardcoverWalk";
 import { DB_SIZE_KEY, INTAKE_GAMES_KEY, intakeHousekeeping, LANE, runIntakeStep, seenHousekeeping } from "./intake";
 import { runDeepFeedStep, runPopularFeedStep, runSeriesFeedStep, runSeriesNamesFeedStep } from "./intakeFeeds";
 import { runCompactStep } from "./compactWalk";
+import { runPaceStep } from "./moodPace";
 import { runOpenLibraryTitlesStep } from "./openLibraryTitles";
 
 // ── 1. The export ───────────────────────────────────────────────────────────
@@ -1108,6 +1109,13 @@ export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Pr
     if (rd && (rd.rederived || rd.skipped)) console.log("rederive_step", rd);
   } catch (e) {
     console.error("rederive_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  // The pace of titles stored before the rule, or under an older one (moodPace.ts). One kv read a run once it is through.
+  try {
+    const pc = await runPaceStep(env);
+    if (pc.walked) console.log("pace_step", pc);
+  } catch (e) {
+    console.error("pace_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
   // The TMDB records stored before they were packed (compactWalk.ts), once asked for; otherwise one kv read a run.
   try {
