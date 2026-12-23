@@ -226,7 +226,6 @@ const fr: Dictionary = {
   "Your pages": "Tes pages",
   "Sign out": "Se déconnecter",
   "Discovery": "Découvrir",
-  "Picked for you": "Choisi pour toi",
   "Sign in to see what Fandex picks for you": "Connecte-toi pour voir ce que Fandex choisit pour toi",
   "These are chosen from what you rate and what you pick. Sign in and they fill themselves in.": "Ils sont choisis d’après ce que tu notes et choisis. Connecte-toi et ils se remplissent tout seuls.",
   "Working out what Fandex recommends for you…": "Calcul de ce que Fandex te recommande…",
