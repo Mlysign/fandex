@@ -109,7 +109,7 @@ function LibraryRing({ media, rated, size = 132 }: { media: MediumShare[]; rated
         ]) : null}
       </Svg>
       <Text style={styles.ringNumber}>{rated}</Text>
-      <Text style={styles.ringWord}>rated</Text>
+      <Text style={styles.ringWord}>{t('rated')}</Text>
     </View>
   );
 }
@@ -631,7 +631,7 @@ export default function InsightsScreen() {
                 <Pressable key={d.decade} onPress={() => { setBucket(null); setDecade((cur) => (cur === d.decade ? null : d.decade)); }} accessibilityRole="button" accessibilityLabel={t('{decade}s, average {avg} over {n}', { decade: String(d.decade), avg: d.avg.toFixed(1), n: d.count })} style={styles.eraCol}>
                   <Text style={styles.barCount}>{d.avg.toFixed(1)}</Text>
                   <View style={{ width: '100%', height: `${(d.avg / 10) * 70}%`, backgroundColor: d.avg >= data.baseline ? color.accent : color.neutral600, opacity: decade != null && decade !== d.decade ? 0.3 : 0.85, borderTopLeftRadius: 4, borderTopRightRadius: 4 }} />
-                  <Text numberOfLines={1} style={styles.barLabel}>{d.decade}s</Text>
+                  <Text numberOfLines={1} style={styles.barLabel}>{t('{decade}s', { decade: String(d.decade) })}</Text>
                   <Text numberOfLines={1} style={[styles.barLabel, { fontSize: 9 }]}>×{d.count}</Text>
                 </Pressable>
               ))}
@@ -693,7 +693,7 @@ const styles = StyleSheet.create({
   rowLabel: { fontFamily: font.sans, fontSize: 14, lineHeight: 18, color: color.textPrimary, fontVariant: ['tabular-nums'] },
   rowSub: { fontFamily: font.mono, fontSize: 9, lineHeight: 12, color: color.textMuted },
   colCompletion: { width: 56, alignItems: 'center' },
-  colRating: { width: 50, alignItems: 'center' },
+  colRating: { width: 56, alignItems: 'center' },
   colRec: { width: 80, alignItems: 'center' },
   rating: {
     minWidth: 48, textAlign: 'center', fontFamily: font.sans, fontSize: 12, lineHeight: 16, color: color.textPrimary, fontVariant: ['tabular-nums'],

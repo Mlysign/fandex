@@ -287,7 +287,7 @@ function PlatformGroupRow({ label, options, selected, onToggle, emptyHint }: {
           {shown.map((o) => <PlatformChip key={o.key} option={o} active={selected.includes(o.key)} onToggle={() => onToggle(o.key)} />)}
           {hidden > 0 ? (
             <Pressable onPress={() => setExpanded(true)} accessibilityRole="button" style={[styles.platformChip, styles.platformMore]}>
-              <Text style={[type.label, { color: color.accent }]}>+{hidden} more</Text>
+              <Text style={[type.label, { color: color.accent }]}>{t('+{n} more', { n: hidden })}</Text>
             </Pressable>
           ) : null}
           {expanded && options.length > PLATFORM_PREVIEW ? (
@@ -364,7 +364,7 @@ function AvailableOn({ items, selected, onChange, onEdit }: {
   );
 }
 
-export function FilterSheet({ open, onClose, filters, onChange, resultCount, noun, signedIn, items, onEditPlatforms }: {
+export function FilterSheet({ open, onClose, filters, onChange, resultCount, signedIn, items, onEditPlatforms }: {
   /** The list before these filters, so each platform can say how many of it there are. */
   items: CardItem[];
   /** Opens Settings, where "Your platforms" is edited. */
@@ -374,7 +374,6 @@ export function FilterSheet({ open, onClose, filters, onChange, resultCount, nou
   filters: Filters;
   onChange: (next: Filters) => void;
   resultCount: number;
-  noun: string;
   signedIn: boolean;
 }) {
   const active = countActive(filters);
@@ -414,11 +413,11 @@ export function FilterSheet({ open, onClose, filters, onChange, resultCount, nou
           <View style={styles.years}>
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={type.caption}>{t('From')}</Text>
-              <TextInput value={filters.yearFrom} onChangeText={(v) => set({ yearFrom: year(v) })} placeholder="any" placeholderTextColor={color.textSecondary} keyboardType="number-pad" accessibilityLabel={t('From year')} style={styles.input} />
+              <TextInput value={filters.yearFrom} onChangeText={(v) => set({ yearFrom: year(v) })} placeholder={t('any')} placeholderTextColor={color.textSecondary} keyboardType="number-pad" accessibilityLabel={t('From year')} style={styles.input} />
             </View>
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={type.caption}>{t('To')}</Text>
-              <TextInput value={filters.yearTo} onChangeText={(v) => set({ yearTo: year(v) })} placeholder="any" placeholderTextColor={color.textSecondary} keyboardType="number-pad" accessibilityLabel={t('To year')} style={styles.input} />
+              <TextInput value={filters.yearTo} onChangeText={(v) => set({ yearTo: year(v) })} placeholder={t('any')} placeholderTextColor={color.textSecondary} keyboardType="number-pad" accessibilityLabel={t('To year')} style={styles.input} />
             </View>
           </View>
         </Section>

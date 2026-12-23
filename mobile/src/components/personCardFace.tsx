@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Img } from '~/components/Img';
 import { color, font, radius, type } from '~/theme';
-import { t } from '~/lib/i18n';
+import { t, tn } from '~/lib/i18n';
 
 export interface PopularPerson {
   key: string;
@@ -52,7 +52,7 @@ export function PersonCaption({ person, hovered }: { person: PopularPerson; hove
     <>
       <Text numberOfLines={2} style={[personStyles.name, hovered && { textDecorationLine: 'underline' }]}>{person.name}</Text>
       <Text style={[type.label, { color: color.textSecondary, marginTop: 2 }]}>
-        {roleLabel(person.topRole, person.topType)} · {person.titleCount} titles
+        {roleLabel(person.topRole, person.topType)} · {tn('{n} title', '{n} titles', person.titleCount)}
       </Text>
     </>
   );

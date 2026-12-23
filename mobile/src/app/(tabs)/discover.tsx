@@ -429,7 +429,7 @@ export default function DiscoverScreen() {
       />
       <FilterSheet
         open={sheet} onClose={() => setSheet(false)} filters={filters} onChange={setFilters}
-        resultCount={sorted.length} noun="titles" signedIn={auth.status === 'signedIn'}
+        resultCount={sorted.length} signedIn={auth.status === 'signedIn'}
         items={typed} onEditPlatforms={() => { setSheet(false); router.push('/settings' as never); }}
       />
     </Screen>

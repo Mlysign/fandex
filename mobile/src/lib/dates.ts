@@ -3,7 +3,7 @@
 // maths moves a day across a DST boundary. "Today" and "this month" are the
 // one exception, because those mean the day on the person's own wall.
 
-import { num, t } from '~/lib/i18n/core';
+import { currentLanguage, num, t } from '~/lib/i18n/core';
 
 // The names come from the app language (lib/i18n): one text each for the
 // months, their short forms and the weekdays, the words space-separated.
@@ -50,8 +50,9 @@ export function dayLabel(date: string): string {
  * A date that names only a year ("1976") or a month ("1976-04"), as books and
  * board games often do: said as such, never as the 1st of January (2026-10-17).
  */
+// `{mon}`, not `{month}`: Spanish and Portuguese join a whole month's name with "de" (noviembre de 2026), never a short one (nov 2026).
 const shortMonthYear = (month: number, year: number | string): string =>
-  t('{month} {year}', { month: monthShort(month), year: String(year) });
+  t('{mon} {year}', { mon: monthShort(month), year: String(year) });
 const dayMonthYear = (day: number, month: number, year: number): string =>
   t('{day} {month} {year}', { day: String(day), month: monthShort(month), year: String(year) });
 
@@ -114,8 +115,18 @@ export function todayIso(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
+/** Chinese and Japanese count in ten thousands and hundred millions, never in thousands and millions: 54,321 is 5.4万. */
+const MYRIADS: Readonly<Record<string, readonly [string, string]>> = { 'zh-Hans': ['万', '亿'], ja: ['万', '億'] };
+
 /** 12,345 -> "12.3k". For vote counts, where the exact figure is noise. */
 export function compactCount(n: number): string {
+  const myriads = MYRIADS[currentLanguage().code];
+  if (myriads) {
+    if (n < 10_000) return num(n);
+    const [unit, sign] = n >= 100_000_000 ? [100_000_000, myriads[1]] : [10_000, myriads[0]];
+    const x = n / unit;
+    return `${num(Number(x.toFixed(x >= 100 ? 0 : 1)))}${sign}`;
+  }
   if (n >= 1_000_000) return t('{n}M', { n: num(Number((n / 1_000_000).toFixed(1))) });
   if (n >= 1000) return t('{n}k', { n: num(Number((n / 1000).toFixed(n >= 10_000 ? 0 : 1))) });
   return num(n);
@@ -124,5 +135,5 @@ export function compactCount(n: number): string {
 /** "Oct 26" for a YYYY-MM: the month scrubber beside a long list. */
 export function monthShortLabel(month: string): string {
   const [y, m] = month.split('-').map(Number);
-  return t('{month} {year}', { month: monthShort(m - 1), year: String(y).slice(2) });
+  return t('{mon} {year}', { mon: monthShort(m - 1), year: String(y).slice(2) });
 }

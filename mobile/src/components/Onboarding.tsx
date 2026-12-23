@@ -322,7 +322,7 @@ function Progress({ count }: { count: number }) {
   return (
     <View style={styles.progress} accessibilityLabel={t('{n} of {GOAL} rated', { n, GOAL })}>
       {Array.from({ length: GOAL }, (_, i) => <View key={i} style={[styles.dot, i < n && styles.dotOn]} />)}
-      <Text style={[type.caption, { marginLeft: space.sm }]}>{n} of {GOAL}</Text>
+      <Text style={[type.caption, { marginLeft: space.sm }]}>{t('{n} of {total}', { n, total: GOAL })}</Text>
     </View>
   );
 }

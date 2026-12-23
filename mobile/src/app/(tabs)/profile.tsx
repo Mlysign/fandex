@@ -104,7 +104,7 @@ export default function ProfileScreen() {
           <Avatar src={avatar} name={name} size={64} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text accessibilityRole="header" numberOfLines={1} style={type.serifXl}>{name}</Text>
-            <Text style={[type.meta, { marginTop: 4 }]}>@{handle}{joined ? t(' · joined {joined}', { joined }) : ''}</Text>
+            <Text style={[type.meta, { marginTop: 4 }]}>@{handle}{joined ? t(' · joined {joined}', { joined: String(joined) }) : ''}</Text>
           </View>
           <Pressable onPress={() => router.push('/settings')} accessibilityRole="link" accessibilityLabel={t('Settings')} hitSlop={2} style={styles.gear}>
             <SettingsIcon size={16} color={color.textSecondary} />
@@ -113,7 +113,7 @@ export default function ProfileScreen() {
 
         {stats ? (
           <View style={styles.stats}>
-            {[{ n: stats.tracked, l: 'tracked' }, { n: stats.rated, l: 'rated' }, { n: stats.wishlist, l: 'wishlist' }].map(({ n, l }, i) => (
+            {[{ n: stats.tracked, l: t('tracked') }, { n: stats.rated, l: t('rated') }, { n: stats.wishlist, l: t('wishlist') }].map(({ n, l }, i) => (
               <View key={l} style={[styles.stat, i > 0 && { borderLeftWidth: 1, borderLeftColor: color.border }]}>
                 <Text style={type.serifLg}>{n}</Text>
                 <Text style={[type.micro, { marginTop: 4, textTransform: 'none' }]}>{l}</Text>

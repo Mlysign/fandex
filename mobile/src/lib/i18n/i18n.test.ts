@@ -90,6 +90,28 @@ describe('the app texts', () => {
   }
 });
 
+describe('a text written straight into a screen', () => {
+  // The scans above read only the calls, so a bare `<Text>rated</Text>` stayed
+  // English in every language (2026-12-23). Names stay as they are; the admin
+  // screens and the website's launch pages are English on purpose.
+  const NAMES = new Set(['Fandex', 'BGG', 'Open Library', 'Hardcover']);
+  it('does not exist', () => {
+    const bare: string[] = [];
+    for (const file of files(SRC)) {
+      const rel = path.relative(SRC, file).split(path.sep).join('/');
+      if (!rel.endsWith('.tsx') || /(^|\/)dev\/|LaunchPages/.test(rel)) continue;
+      const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const visit = (node: ts.Node): void => {
+        const text = ts.isJsxText(node) ? node.text.trim() : '';
+        if (/[A-Za-z]{2}/.test(text) && !NAMES.has(text)) bare.push(`${rel}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${text}`);
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    expect(bare).toEqual([]);
+  });
+});
+
 describe('a text read at module load', () => {
   // A constant built when its module loads keeps the language of that moment:
   // a change in Settings would never reach it. Such a record is a `textRecord`,

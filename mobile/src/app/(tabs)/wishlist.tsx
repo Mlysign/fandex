@@ -54,7 +54,7 @@ const PROGRESS_SORTS = (): [ProgressSort, string][] => [
 const PLACEHOLDER = textRecord<Tab>(() => ({
   wishlist: t('Search your wishlist…'), progress: t('Search shows you’re watching…'), library: t('Search your library…'),
 }));
-const NOUN: Record<Tab, string> = { wishlist: 'saved', progress: 'shows', library: 'titles' };
+const NOUN = textRecord<Tab>(() => ({ wishlist: t('saved'), progress: t('shows'), library: t('titles') }));
 
 /** Cut a date-sorted list into months. Titles with no date go last, under their own heading. */
 /** The crowd's rating in whole-star bands, high to low, as the list is already sorted; titles without one last. */
@@ -220,7 +220,7 @@ function Shelf({ relation, tabs, query, setQuery }: { relation: 'wishlist' | 'li
         actions={<SyncButton filling={missing > 0} />}
         trailing={<FiltersButton active={countActive(filters)} onPress={() => setSheet(true)} />}
       />
-      <FilterSheet open={sheet} onClose={() => setSheet(false)} filters={filters} onChange={setFilters} resultCount={cards.length} noun="titles" signedIn items={allCards} onEditPlatforms={() => { setSheet(false); router.push('/settings' as never); }} />
+      <FilterSheet open={sheet} onClose={() => setSheet(false)} filters={filters} onChange={setFilters} resultCount={cards.length} signedIn items={allCards} onEditPlatforms={() => { setSheet(false); router.push('/settings' as never); }} />
       <PosterGrid
         items={sections ? undefined : cards}
         sections={sections}
