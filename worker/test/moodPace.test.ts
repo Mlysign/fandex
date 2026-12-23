@@ -136,3 +136,13 @@ describe("GET /v1/catalog/mood-pace", () => {
     expect((await call("/v1/catalog/mood-pace", { method: "POST" })).status).toBe(405);
   });
 });
+
+describe("a title's own page", () => {
+  it("carries its moods and pace, and null where nothing is known", async () => {
+    const { id } = await upsertMediaItem(db, film(9001, 100));
+    await db.prepare("UPDATE item_mood_pace SET moods = 'scare,twist' WHERE media_item_id = ?").bind(id).run();
+    expect((await (await call(`/v1/items/${id}`)).json() as any).moodPace).toEqual({ pace: "sitting", moods: "scare,twist" });
+    const show = await upsertMediaItem(db, showItem());
+    expect((await (await call(`/v1/items/${show.id}`)).json() as any).moodPace).toBeNull();
+  });
+});

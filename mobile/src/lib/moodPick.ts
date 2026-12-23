@@ -27,6 +27,12 @@ export const MOOD_NAME = textRecord<Mood>(() => ({
   away: t('Take me away'), suspense: t('Keep me in suspense'), scare: t('Scare me'), excite: t('Excite me'),
 }));
 
+/** What a title does, on its own page (components/MoodTicket.tsx): the same nine, said about it. */
+export const MOOD_DOES = textRecord<Mood>(() => ({
+  calm: t('Slows you down'), cheer: t('Cheers you up'), heart: t('Touches your heart'), brain: t('Feeds your brain'), twist: t('Messes with your head'),
+  away: t('Takes you away'), suspense: t('Keeps you in suspense'), scare: t('Scares you'), excite: t('Excites you'),
+}));
+
 /** The line under "More that fits": what the mood holds. */
 export const MOOD_NOTE = textRecord<Mood>(() => ({
   calm: t('Quiet, cosy and gentle titles you should like.'),

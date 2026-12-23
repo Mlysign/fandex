@@ -10,7 +10,8 @@
 // crowd-score maths are the site's own modules, imported, so an item reads the
 // same in the app as it did on fandex.org.
 
-import { mergeLinks, mergeForCanonical, extractYear } from "@/lib/merge";
+import { mergeLinks, mergeForCanonical, extractYear, removedTagKeys } from "@/lib/merge";
+import type { TagCorrections } from "@/lib/tagVotes";
 import { extractFacets, type Facet } from "@/lib/facets";
 import { representativeCommunity, averageCommunity } from "@/lib/ratings";
 import { communityVotes } from "@/lib/ratingsSort";
@@ -122,7 +123,8 @@ export interface DerivedItem {
   vectorBase: Omit<ItemVector, "id" | "slug" | "addedAt">;
 }
 
-export function deriveItem(type: MediaType, links: ParsedLink[], region: string = DEFAULT_COUNTRY): DerivedItem {
+/** `corrections` is what the votes and the admin made of the title's tags (corrections.ts). Required, so no caller can forget them. */
+export function deriveItem(type: MediaType, links: ParsedLink[], corrections: TagCorrections, region: string = DEFAULT_COUNTRY): DerivedItem {
   const mediaLinks: MediaLink[] = links.map((l) => ({
     id: "",
     mediaItemId: "",
@@ -134,8 +136,8 @@ export function deriveItem(type: MediaType, links: ParsedLink[], region: string 
     lastSynced: l.lastSynced,
   }));
 
-  const full = mergeLinks(mediaLinks, type, region);
-  const facets = extractFacets(mediaLinks, type, full);
+  const full = mergeLinks(mediaLinks, type, corrections, region);
+  const facets = extractFacets(mediaLinks, type, full, removedTagKeys(corrections));
   // The tiered tag list is the facets' input; the facets carry tier and rank
   // themselves, so the stored doc does not repeat it.
   const { tagTiers: _tiers, ...rest } = full;

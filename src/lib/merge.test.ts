@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { mergeForCanonical, mergeLinks, normalizeName, extractYear, KEYWORD_DISPLAY_CAP, TIER_CAPS } from "./merge";
+import { NO_CORRECTIONS, type TagCorrection } from "@/lib/tagVotes";
 
 // Pure-function coverage for the canonical merge + the normalization helpers the
 // matcher relies on. No DB — these are the priority/format rules in isolation.
@@ -98,7 +99,7 @@ describe("a book's date on the canonical row (2026-11-13)", () => {
 
   it("keeps Open Library's year when Hardcover names another, as the doc does", () => {
     expect(mergeForCanonical([hc("2019-04-08"), ol]).releaseDate).toBe("2017");
-    expect(mergeLinks([hc("2019-04-08"), ol].map((l) => ({ ...l, sourceId: "x", rawData: l.data })) as never, "book").releaseDate).toBe("2017");
+    expect(mergeLinks([hc("2019-04-08"), ol].map((l) => ({ ...l, sourceId: "x", rawData: l.data })) as never, "book", NO_CORRECTIONS).releaseDate).toBe("2017");
   });
 
   it("takes Hardcover's day when it names the same year", () => {
@@ -119,7 +120,7 @@ describe("tag tiers (2026-10-25)", () => {
   it("files every tag under its best tier, ranked, and caps the keyword tail", () => {
     const merged = mergeLinks([
       link("igdb", { genres: [{ name: "Shooter" }], themes: [{ name: "Horror" }], keywords: [{ name: "steam achievements" }, ...kw(20)], steamTags: ["Horror", "Story Rich", "kw 3"] }),
-    ], "game");
+    ], "game", NO_CORRECTIONS);
     const tiers = merged.tagTiers!;
     expect(tiers.filter((t) => t.tier === "genre")).toEqual([{ name: "Shooter", tier: "genre", rank: 1 }]);
     // Horror is IGDB's theme and Steam's voted tag: the theme wins, once.
@@ -137,7 +138,7 @@ describe("tag tiers (2026-10-25)", () => {
 
   it("lets a tag the voted cap leaves out fall back to the tier IGDB keyed it in", () => {
     const voted = Array.from({ length: TIER_CAPS.voted + 2 }, (_, i) => `v ${i + 1}`);
-    const merged = mergeLinks([link("igdb", { keywords: [{ name: `v ${TIER_CAPS.voted + 2}` }], steamTags: voted })], "game");
+    const merged = mergeLinks([link("igdb", { keywords: [{ name: `v ${TIER_CAPS.voted + 2}` }], steamTags: voted })], "game", NO_CORRECTIONS);
     const last = merged.tagTiers!.find((t) => t.name === `v ${TIER_CAPS.voted + 2}`);
     expect(last).toEqual({ name: `v ${TIER_CAPS.voted + 2}`, tier: "keyword", rank: 1 });
     expect(merged.tagTiers!.filter((t) => t.tier === "voted")).toHaveLength(TIER_CAPS.voted);
@@ -145,12 +146,12 @@ describe("tag tiers (2026-10-25)", () => {
 
   it("reads RAWG's voted tags, English only, and TMDB's keywords as the keyword tier", () => {
     // "Steam Achievements" files as noise and goes to the back; the Russian spelling is dropped.
-    const game = mergeLinks([link("rawg", { genres: [{ name: "Action" }], tags: [{ name: "Steam Achievements", language: "eng" }, { name: "Экшен", language: "rus" }, { name: "Steampunk", language: "eng" }] })], "game");
+    const game = mergeLinks([link("rawg", { genres: [{ name: "Action" }], tags: [{ name: "Steam Achievements", language: "eng" }, { name: "Экшен", language: "rus" }, { name: "Steampunk", language: "eng" }] })], "game", NO_CORRECTIONS);
     expect(game.tagTiers).toEqual([
       { name: "Action", tier: "genre", rank: 1 },
       { name: "Steampunk", tier: "voted", rank: 1 }, { name: "Steam Achievements", tier: "voted", rank: 2 },
     ]);
-    const film = mergeLinks([link("tmdb", { genres: [{ name: "Drama" }], keywords: { keywords: [{ name: "heist" }] } })], "movie");
+    const film = mergeLinks([link("tmdb", { genres: [{ name: "Drama" }], keywords: { keywords: [{ name: "heist" }] } })], "movie", NO_CORRECTIONS);
     expect(film.tagTiers).toEqual([{ name: "Drama", tier: "genre", rank: 1 }, { name: "heist", tier: "keyword", rank: 1 }]);
     expect(film.keywords).toEqual(["heist"]);
   });
@@ -159,7 +160,7 @@ describe("tag tiers (2026-10-25)", () => {
   // subjects that count, so it sat on the steampunk page and its own page did not show the tag.
   it("shows a book's subjects the score does not count, and counts the same eight", () => {
     const subjects = ["Bioterrorism", "Dystopian", "Terrorism", "Artificial intelligence", "Gene hacking", "Social aspects", "Climate", "Thailand", "Steampunk"];
-    const book = mergeLinks([link("openlibrary", { title: "The Windup Girl", subject: subjects })], "book");
+    const book = mergeLinks([link("openlibrary", { title: "The Windup Girl", subject: subjects })], "book", NO_CORRECTIONS);
     const counted = book.tagTiers!.filter((t) => t.tier === "keyword").map((t) => t.name);
     expect(counted).toHaveLength(TIER_CAPS.keyword);
     expect(counted).not.toContain("Steampunk");
@@ -172,13 +173,44 @@ describe("tag tiers (2026-10-25)", () => {
     const game = mergeLinks([
       link("igdb", { keywords: [{ name: "steam achievements" }, ...kw(KEYWORD_DISPLAY_CAP + 6)] }),
       link("bgg", { families: [] }),
-    ], "game");
+    ], "game", NO_CORRECTIONS);
     expect(game.keywords).toHaveLength(KEYWORD_DISPLAY_CAP);
     expect(game.keywords?.slice(0, 2)).toEqual(["kw 1", "kw 2"]);
     expect(game.keywords).not.toContain("steam achievements");
     // The facets are what they were: eight.
     expect(game.tagTiers!.filter((t) => t.tier === "keyword")).toHaveLength(TIER_CAPS.keyword);
-    const twice = mergeLinks([link("tmdb", { keywords: { keywords: [{ name: "Heist" }] } }), link("igdb", { keywords: [{ name: "heist" }, { name: "noir" }] })], "movie");
+    const twice = mergeLinks([link("tmdb", { keywords: { keywords: [{ name: "Heist" }] } }), link("igdb", { keywords: [{ name: "heist" }, { name: "noir" }] })], "movie", NO_CORRECTIONS);
     expect(twice.keywords).toEqual(["Heist", "noir"]);
+  });
+});
+
+describe("corrections on a title's tags (docs/community-votes.md)", () => {
+  const keywords = Array.from({ length: 24 }, (_, i) => ({ name: `kw ${i + 1}` }));
+  const links = [{ source: "igdb", sourceId: "1", rawData: { name: "G", genres: [{ name: "Adventure" }], keywords, steamTags: ["Cozy", "Pixel Graphics"] } }] as never;
+  const fix = (key: string, state: TagCorrection["state"], spellings: string[] = []): TagCorrection => ({ key, label: `${key} label`, state, spellings });
+  const tiers = (c: TagCorrection[]) => mergeLinks(links, "game", c).tagTiers!;
+  const at = (c: TagCorrection[], tier: string) => tiers(c).filter((t) => t.tier === tier).map((t) => t.name);
+
+  it("counts a confirmed twentieth keyword in full, first of the crowd's, and gives its place away", () => {
+    expect(at([fix("kw 20", "confirmed")], "voted")).toEqual(["kw 20", "Cozy", "Pixel Graphics"]);
+    expect(at([fix("kw 1", "confirmed")], "keyword")).toEqual(["kw 2", "kw 3", "kw 4", "kw 5", "kw 6", "kw 7", "kw 8", "kw 9"]);
+    expect(tiers([fix("kw 20", "confirmed")]).filter((t) => t.tier === "voted").map((t) => t.rank)).toEqual([1, 2, 3]);
+  });
+
+  it("adds a confirmed tag no provider lists, most agreed first", () => {
+    expect(at([fix("heist", "confirmed"), fix("cozy", "confirmed")], "voted")).toEqual(["heist label", "Cozy", "Pixel Graphics"]);
+  });
+
+  it("removes a tag in every spelling, from the counted ones and from the page's list", () => {
+    const merged = mergeLinks(links, "game", [fix("keyword", "removed", ["kw 2", "kw 12"]), fix("adventure", "removed")]);
+    const all = [...merged.tags, ...(merged.keywords ?? [])];
+    expect(all).not.toContain("kw 2");
+    expect(all).not.toContain("kw 12");
+    expect(all).not.toContain("Adventure");
+    expect(all).toContain("kw 9");
+  });
+
+  it("leaves a confirmed genre a genre", () => {
+    expect(tiers([fix("adventure", "confirmed")])).toEqual(tiers([]));
   });
 });

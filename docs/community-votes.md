@@ -1,6 +1,6 @@
-# Community votes on tags: the plan
+# Community votes on tags
 
-> **Status: planned, nothing built** (Nils, 2026-12-23). What he decided is in the first section; everything after it is mine and his to overrule. The mockup to tap through: [Arrival, votes on tags](https://claude.ai/artifact/75JcorLhDGC54yqf8yFn5S).
+> **Status: built 2026-12-23, not live.** The Worker, the app and the admin page are in `main`; voting is switched off (`TAG_VOTES` unset) until the privacy wording below is approved. The steps on the PC are in STATUS.md, "Back at the PC". Mood and pace on a title's page need no switch. What Nils decided is in the first section; everything after it is mine and his to overrule. The mockup to tap through: [Arrival, votes on tags](https://claude.ai/artifact/75JcorLhDGC54yqf8yFn5S).
 
 ## What Nils decided (2026-12-23)
 
@@ -23,6 +23,17 @@ This replaces "no per-title tag overrides" (2026-10-25), which was about Nils cu
 5. Signed out you see all of it, and the plus leads to the sign-in card.
 
 The question is "describes it well", not "is true": "car chase" is true of many films and says little about most. Upvotes steer the score, so the wording matters.
+
+## Where it lives
+
+| Part | Where |
+|---|---|
+| The rule, saving a vote, the counts, by hand, folding | `worker/src/votes.ts` (`SETTLE_SQL` is the only place the rule is applied) |
+| The two numbers and the shared types | `src/lib/tagVotes.ts` |
+| A title's corrections, into the merge | `worker/src/catalog/corrections.ts` → `mergeTagTiers` in `src/lib/merge.ts` |
+| Your votes on the device: sync, saving, your own score | `stateSync.ts` (kind `votes`), `itemActions.ts` (`setTagVote`), `fandexScore.ts` (`withVotes`, `applyOwnVotes`), all in `mobile/src/lib` |
+| The page and the sheet | `MoodTicket.tsx`, `LuggageTag.tsx`, `TagVoteSheet.tsx` in `mobile/src/components`; the words in `lib/tagVoting.ts`, the state in `lib/useTagVotes.ts` |
+| Results and settling by hand | `/dev/votes` in the app, `GET` and `PUT /v1/admin/corrections` |
 
 ## The rule
 
@@ -58,33 +69,34 @@ At launch few titles will reach three voters. Corrections by hand through the ad
 - **Your own votes are applied on the device**, in `resolveFacets` (`mobile/src/lib/fandexScore.ts`), which the score, your taste profile and the recommendations all read. Only the community's result goes through the Worker.
 - **The score stays taste only.** Votes say what a title is, never how good it is, so "never reads a crowd rating" (2026-10-23) holds.
 
-**What to expect:** small shifts. In the test of 2026-11-26, no other choice of keywords moved the rating error by more than 0.004 of a point. That test never raised a tag to full weight, so confirmed tags could move it more. Before votes reach the score, run `scripts/score-backtest.mjs` with a set of corrections made by hand. If it gets worse, confirmed tags keep half weight.
+**What to expect:** small shifts. In the test of 2026-11-26, no other choice of keywords moved the rating error by more than 0.004 of a point. That test never raised a tag to full weight, so confirmed tags could move it more. **Not measured yet:** `scripts/score-backtest.mjs` needs a real library, which the build did not have. Run it on the PC with corrections made by hand before switching votes on. If it gets worse, confirmed tags keep half weight.
 
-## Storage (one D1 migration)
+## Storage (migration 0015)
 
 | Table | Key | Holds |
 |---|---|---|
 | `user_item_votes` | `media_item_id, kind, tag_key, user_id` | `vote` (1 or -1), `updated_at` |
-| `item_vote_tally` | `media_item_id, kind, tag_key` | `up`, `down` |
-| `item_corrections` | `media_item_id, kind, tag_key` | `state` (`confirmed`, `removed`), `source` (`hand`, `community`), `rank`, `locked`, `pending` |
+| `item_vote_tally` | `media_item_id, kind, tag_key` | `label`, `up`, `down` |
+| `item_corrections` | `media_item_id, kind, tag_key` | `label`, `state` (`confirmed`, `removed`, `none`), `source` (`hand`, `community`), `pending`, `updated_at` |
 | `users.votes_rev` | | goes up by one with every change of that person's votes |
 
 - **The key makes a second vote impossible.** The same person voting again on the same tag overwrites the row, whatever the app, a retry or a second device sends. `kind` is `tag` for now; a second kind would need no migration.
-- **An index on `(user_id, vote)`** serves the person's own pull, the export and erasure.
+- **No rank and no lock column.** The order is the lead at the time of deriving, and `source = 'hand'` is the lock.
+- **An index on `(user_id)`** serves the person's own pull, the export and erasure.
 - **The tally is recounted from the votes on that one tag, in the same batch, never added up.** So a retried request counts once and the numbers cannot drift.
 - **`votes_rev` instead of "count and newest date"**, which the other kinds use: changing up to down within the same second would leave both the same, and another device would never notice.
-- **Votes sit under a bundle's main tag** (`tag_alias`, resolved by the Worker on write). When the weekly sweep bundles two tags, it moves the votes; where one person voted on both, the newer one stays.
+- **Votes sit under a bundle's main tag** (`tag_alias`, resolved by the Worker on write). When two tags are bundled later, the daily housekeeping moves the votes (`foldVoteAliases`), so neither the admin page nor the sweep has to know them; where one person voted on both, the newer one stays.
 
 ## A vote, step by step
 
-1. The app sends it with the write it already uses for ratings, `PUT /v1/me/state`, as `votes: { set, remove }`. Only a signed-in session is accepted (`actingSession`), and the person is read from the session, never from the request.
-2. The Worker checks it: the title exists, the tag is a known one, the vote is 1 or -1, the day's limit is not spent.
-3. One batch saves the vote recounts the tally, raises `votes_rev`, and writes a pending correction if the rule now says something else.
+1. The app sends it with the write it already uses for ratings, `PUT /v1/me/state`, as `votes: { set, remove }`, sent alone because votes have a budget and an answer of their own. Only a signed-in session is accepted (`actingSession`), and the person is read from the session, never from the request.
+2. The Worker checks it: the title exists, the tag is a known one (on the title, already voted on there, or on the title the app names as `seenOn`), the vote is 1 or -1, the day's limit is not spent.
+3. One batch saves the vote, recounts the tally, raises `votes_rev`, and writes a pending correction if the rule now says something else.
 4. The answer carries the new counts. The app then saves the vote on the device, in a new table `item_vote`.
 5. A cron step picks up pending corrections and derives the title again. It is not done in the request, which has 10 ms of CPU.
 6. The new `updated_at` carries the title to every device with the next catalog sync, and to fandex.org with the nightly build.
 
-**If the save fails**, the thumb goes back and says so, like a rating does today. There is no offline queue; that would be new for all of the app's writes and is not part of this. Quick taps on one tag are sent one after the other, so the last tap wins.
+**If the save fails**, the thumb goes back and says so, like a rating does today. There is no offline queue; that would be new for all of the app's writes and is not part of this. A second tap on the same tag waits until the first is saved. The person's scores are worked out again once, when the sheet closes, not per vote.
 
 ## Sync between devices
 
@@ -93,13 +105,13 @@ It follows the pattern of `follows` in `mobile/src/lib/stateSync.ts`, as a fifth
 - `/v1/me/state/counts` carries `votes_rev`; when it differs, the device pulls all of the person's votes (`GET /v1/me/state/votes`, paged) and replaces its copy in one transaction.
 - **The prune invariant applies:** a failed or partial pull throws and leaves the device's votes alone. A Worker that does not know the kind yet says nothing about it, which is not "no votes".
 - Signing out clears the device's votes (`clearState`), and a pull that outlived its session writes nothing.
-- The counts of all voters are fetched only when a sheet opens (`GET /v1/items/{id}/votes`, kept for a minute), never with a list or a page.
+- The counts of all voters are fetched only when a sheet opens (`GET /v1/items/{id}/votes`, never cached), or with a page that shows a tag only this person sees, for its "1 of 3".
 
 ## Applying a correction: in one place
 
 **`mergeTagTiers` (`src/lib/merge.ts`) takes the corrections as input.** Everything reads its result: the title's page, the score, the tags' own pages, the rails, "More like this" and the website. APKs already installed get it too, without an update.
 
-- Every caller passes them: `deriveItem` for a write and `mergedForRegion` for a read. A path that forgets brings a removed tag back, so a test fails when `mergeLinks` is called in the Worker without them.
+- Every caller passes them: `deriveItem` for a write and `mergedForRegion` for a read. A path that forgets brings a removed tag back, so the argument is required and the typecheck fails without it.
 - A removal covers every spelling bundled under the tag. Bundles resolve on the device, so the Worker looks up the title's aliases when it derives a title with corrections.
 
 An earlier version of this plan applied the community's corrections on the device too. That needs every screen to know about them, so it is dropped.
@@ -110,7 +122,7 @@ An earlier version of this plan applied the community's corrections on the devic
 - **Export** needs a block of its own (`worker/src/account.ts`).
 - **Merging two accounts:** where both voted on the same tag, the side the person picked wins, then a recount. Without that rule the merge fails.
 - **The clean-up of old browsed titles** (`worker/src/cron.ts`) must spare a title with votes, or it deletes them.
-- **Folding two titles into one** (`fold-items.mjs`, `regroup-items.mjs`) moves the votes, one per person.
+- **Folding two titles into one** (`fold-items.mjs`, `regroup-items.mjs`) moves the votes, one per person (`moveTitleVotesSql`).
 - **The person's own vote on a removed tag** must stay reachable: the sheet lists "Removed by the community" so a wrong removal can be voted back.
 
 ## Limits and abuse
@@ -120,23 +132,22 @@ An earlier version of this plan applied the community's corrections on the devic
 
 ## Legal and texts
 
-- The privacy policy names votes as stored data, and that only counts are shown to others, never who voted. The terms say a result stays when the account goes. Both need Nils's OK, in German and English.
-- The sheet's texts in all eight languages.
-- One usage count ("vote") in `APP_COUNT_KEYS`, with the policy, in the same change.
+- **The wording, waiting for Nils's OK.** Until then votes stay switched off:
 
-## Checks before it goes live
+  | Where | English | German |
+  |---|---|---|
+  | Privacy, what is stored | Votes on tags: which tags of a title you said fit or do not fit, and when. Other people see only how many voted each way, never who. | Stimmen zu Tags: bei welchen Tags eines Titels Sie angegeben haben, dass sie passen oder nicht passen, und wann. Andere sehen nur, wie viele so oder so gestimmt haben, nie wer. |
+  | Privacy, legal bases, first line | add "votes on tags" to the list | „Stimmen zu Tags“ in die Aufzählung |
+  | Privacy, how long | Your votes are deleted with your account and no longer counted. A tag that votes already added to or removed from a title can stay that way; it holds nothing about you. | Ihre Stimmen werden mit dem Konto gelöscht und nicht mehr mitgezählt. Ein Tag, den Stimmen bei einem Titel bereits ergänzt oder entfernt haben, kann so bleiben; er enthält nichts über Sie. |
+  | Terms, your content | When you vote on a title's tags, Fandex may use the result to change the tags everybody sees. | Wenn Sie über die Tags eines Titels abstimmen, darf Fandex mit dem Ergebnis die Tags ändern, die alle sehen. |
 
-- **Worker tests:** voting twice counts once · up to down moves both counts · taking it back · the same request sent twice · two people at once · every row of the rule table and the undo at level · a bundled spelling · signed out is a 401 · the daily limits · erasure, export and merge · clean-up spares voted titles · rows read and written per vote.
-- **Shared tests:** a confirmed twentieth keyword counts in full, a removed tag is gone in every spelling, a hand correction beats the community, a refresh changes nothing.
-- **App tests:** a failed pull keeps the votes, sign-out clears them, a second account never sees the first one's, a failed save goes back, your own no leaves your score and nobody else's.
-- **By hand on the local stack with test accounts**, never on fandex.org: vote on one device, see it on a second, change it there, see it back on the first, restart, sign out and in. Then three accounts confirm and remove a tag, and page, tag page, score and Why sheet agree.
-- **The score backtest**, as above.
+- The sheet's texts are in all eight languages, machine translated.
+- No usage count for votes: the database already holds how many there are.
 
-## Order
+## Checked, and still to check
 
-1. **With the mood picker** (built 2026-12-23): mood and pace stored with their source, in `item_mood_pace` ([mood-picker.md](mood-picker.md)). Showing them on a title's page is not built. It needs no votes, so it can come before the rest.
-2. **Corrections by hand:** `item_corrections`, `mergeTagTiers`, the cron step, the admin list, the backtest. It proves the path to the score without a voter.
-3. **Votes:** the migration, the route, the sync, account erasure, export and merge. Worker first, then the app, so no app asks for something the Worker does not know.
-4. **The sheet and "Add a tag"**, the texts, the legal changes, then the APK and the website.
+**Done on 2026-12-23:** the tests (`worker/test/votes.test.ts`, `merge.test.ts`, `stateSync.test.ts`, `fandexScore.test.ts`, `tagVoting.test.ts`), and by hand on a local stack with the three test accounts and made-up titles: two votes shown as a suggestion, the third confirmed one tag and removed another, the cron changed the title, a second device got the same votes and the same score, a vote without a connection went back and said so.
 
-My recommendation: step 1 with the mood picker, 2 to 4 after the launch on 16 February. Votes need people, and the launch plan is full.
+**Open:** the score backtest above, a look on the phone, and native speakers for the texts.
+
+**Switching votes on:** the wording approved and in `src/lib/legal/content`, then `TAG_VOTES` to `"1"` in `worker/wrangler.jsonc` and a deploy. An app without the feature notices nothing; one with it shows "Vote or add" on its next start.

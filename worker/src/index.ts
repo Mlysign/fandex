@@ -10,6 +10,7 @@
 //     GET  /v1/taxonomy                              tag categories, aliases, scoring config
 //     GET  /v1/items/{id}?region                       one item's detail
 //     GET  /v1/items/{type}/{slug}?region
+//     GET  /v1/items/{id}/votes                        how many people voted on its tags
 //     GET  /v1/resolve/{source}/{type}/{id}            find or fetch a provider title
 //     POST /v1/lookup  {refs:[{source,type,id}]}       which of these are held (no fetch)
 //     GET  /v1/shows/{id}/episodes
@@ -28,7 +29,7 @@
 //   Your rows (session required)
 //     GET    /v1/me
 //     PUT    /v1/me/prefs
-//     GET    /v1/me/state/{items|episodes|hidden|counts}
+//     GET    /v1/me/state/{items|episodes|hidden|follows|votes|counts}
 //     PUT    /v1/me/state
 //     GET    /v1/me/export
 //     GET    /v1/me/steam                          the Steam library and wishlist, for the device's sync
@@ -64,6 +65,7 @@ import { noteItemViewed } from "./freshness";
 import { baselineJson, FAST_CRON } from "./baseline";
 import { moodPaceJson } from "./moodPace";
 import { shelves } from "./shelves";
+import { applyVotes, correctByHand, correctionsJson, itemVotesJson, parseHandCorrection, parseVotes, tagVotesOn, votesJson } from "./votes";
 import { DEFAULT_DAILY_STEAM_CAP, steamLibrary } from "./steam";
 import { coverRoute } from "./covers";
 import { nowSeconds } from "./d1";
@@ -268,6 +270,14 @@ async function route(c: Ctx): Promise<Response> {
   }
 
   if (a === "items" && method === "GET") {
+    // How many people said what about its tags (votes.ts). Asked when the voting sheet opens, by anybody.
+    if (b && UUID.test(b) && d === "votes" && !e) {
+      if (!(await allow(c.env.RL_READ, `item-votes:${clientIp(request)}`))) return error(429, "rate-limited");
+      if (!spendSoftShared(c.env.DB, "lookup_refs", capFrom(c.env.DAILY_LOOKUP_CAP, DEFAULT_DAILY_LOOKUP_CAP), LOOKUP_MIN_UNITS, c.defer, await c.env.anonymousCaller!())) {
+        return error(503, "budget-exhausted");
+      }
+      return json(await itemVotesJson(c.env.DB, b.toLowerCase()), 200, { "Cache-Control": "no-store" });
+    }
     const region = url.searchParams.get("region");
     let body: string | null = null;
     if (b && !d && UUID.test(b)) body = await itemDetailJson(c.env.DB, { id: b.toLowerCase() }, region);
@@ -919,6 +929,12 @@ async function admin(c: Ctx, method: string, b?: string, d?: string): Promise<Re
       return saved();
     }
   }
+  // What the votes made of titles' tags, newest first, and settling one by hand (votes.ts).
+  if (b === "corrections" && !d) {
+    if (method === "PUT") await correctByHand(db, parseHandCorrection(await readJson(c.request, AUTH_BODY_MAX)));
+    else if (method !== "GET") return error(404, "not-found");
+    return json(await correctionsJson(db), 200, PRIVATE);
+  }
   // The Review section's own route: the proposals somebody said no to. The
   // proposals are worked out on the device; accepting one uses the routes above.
   // Each call answers with the whole list, which is short.
@@ -939,7 +955,7 @@ async function admin(c: Ctx, method: string, b?: string, d?: string): Promise<Re
 }
 
 /** The state reads the account's daily read allowance covers. */
-const STATE_READS = new Set(["items", "episodes", "hidden", "follows", "counts"]);
+const STATE_READS = new Set(["items", "episodes", "hidden", "follows", "votes", "counts"]);
 
 /** The account has read its day's allowance of its own rows (audit D2). */
 function readsExhausted(): Response {
@@ -1011,13 +1027,23 @@ async function me(c: Ctx, method: string, b?: string, d?: string): Promise<Respo
         : d === "episodes" ? await episodeStateJson(db, userId, c.url.searchParams, rows)
         : d === "hidden" ? await hiddenJson(db, userId, rows)
         : d === "follows" ? await followsJson(db, userId, rows)
+        : d === "votes" ? await votesJson(db, userId, c.url.searchParams, rows)
         : { ...(await stateCounts(db, userId)), ...(await followsCount(db, userId)) };
       if (rows.n > 1) spendSoft(db, `user_reads:${userId}`, readCap, rows.n - 1, c.defer);
       return json(body, 200, PRIVATE);
     }
     if (method === "PUT" && !d) {
       if (!(await allow(c.env.RL_WRITE, `write:${userId}`))) return error(429, "rate-limited");
-      const write = parseStateWrite(await readJson(c.request, STATE_BODY_MAX));
+      const sent = await readJson(c.request, STATE_BODY_MAX);
+      // Votes (votes.ts) have a budget and an answer of their own, so they are sent alone.
+      const votes = (sent as { votes?: unknown } | null)?.votes;
+      if (votes !== undefined) {
+        if (!tagVotesOn(c.env)) return error(404, "not-found");
+        if (Object.keys(sent as object).length > 1) return error(400, "bad-request", "votes are sent on their own");
+        const saved = await applyVotes(c.env, userId, parseVotes(votes));
+        return saved.ok ? json(saved, 200, PRIVATE) : error(503, "budget-exhausted", "Fandex cannot save more votes until tomorrow (UTC).");
+      }
+      const write = parseStateWrite(sent);
       const result = await applyStateWrite(c.env, userId, write);
       if (!result.ok) return error(503, "budget-exhausted", "Fandex cannot save more changes until tomorrow (UTC).");
       return json(result, 200, PRIVATE);

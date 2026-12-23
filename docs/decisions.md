@@ -375,7 +375,7 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
 - **The ten-point rating scale stays.** A coarser scale inflated the hit rate exactly as much as guessing the most common step, and the score learned less (ρ 0.22 → 0.16 at three steps).
 - **~~The labels are Nils's matrix of 2026-10-25~~ Gone 2026-10-27** with the odds line; the matrix is in `docs/archive/history.md`.
 - **Every change to the score is measured first on two bars, per medium, wishlist held out** (`scripts/score-backtest.mjs`), and `public/score-how-it-works.svg` changes with the score.
-- **Not built, by Nils's call:** hand-curated tag bundles ("outsiders") and per-title tag overrides. Systemic data fixes only. (Overrides by community vote are planned since 2026-12-23, below.)
+- **Not built, by Nils's call:** hand-curated tag bundles ("outsiders") and per-title tag overrides. Systemic data fixes only. (Overrides by community vote are built since 2026-12-23, above.)
 
 ### Added 2026-11-26, tags on a title's page (Nils)
 

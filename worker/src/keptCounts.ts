@@ -45,7 +45,7 @@ const STATE: Record<StateKind, { column: string; table: string; stamp: string }>
 const KINDS = Object.keys(STATE) as StateKind[];
 const KEPT_COLUMNS = KINDS.map((k) => `${STATE[k].column} ${k}`).join(", ");
 
-export const STATE_COUNTED_SQL = `SELECT ${KEPT_COLUMNS} FROM users WHERE id = ?1`;
+export const STATE_COUNTED_SQL = `SELECT ${KEPT_COLUMNS}, votes_rev FROM users WHERE id = ?1`;
 
 /**
  * Count again whichever of the three was dropped, and keep the answer. One
@@ -60,7 +60,7 @@ export const STATE_RECOUNT_SQL = `
       ELSE ${column} END`;
   }).join(",\n    ")}
    WHERE id = ?1
-  RETURNING ${KEPT_COLUMNS}`;
+  RETURNING ${KEPT_COLUMNS}, votes_rev`;
 
 /**
  * The statement a writer adds to its batch: this user's rows of these kinds are
@@ -75,6 +75,8 @@ export function dropStateCounts(db: D1Database, userId: string, kinds: readonly 
   ).bind(userId);
 }
 
+type CountedRow = Record<StateKind, string | null> & { votes_rev: number };
+
 /**
  * How many rows of each kind a user holds, and when the newest changed. The
  * client asks this before every pull and pulls only if the answer moved.
@@ -83,9 +85,9 @@ export function dropStateCounts(db: D1Database, userId: string, kinds: readonly 
  * tables that write touched, as every ask used to count all three.
  */
 export async function stateCounts(db: D1Database, userId: string): Promise<Record<string, number>> {
-  let row = await first<Record<StateKind, string | null>>(db, STATE_COUNTED_SQL, [userId]);
+  let row = await first<CountedRow>(db, STATE_COUNTED_SQL, [userId]);
   if (row && KINDS.some((k) => row![k] === null)) {
-    row = await first<Record<StateKind, string | null>>(db, STATE_RECOUNT_SQL, [userId]);
+    row = await first<CountedRow>(db, STATE_RECOUNT_SQL, [userId]);
   }
   const out: Record<string, number> = {};
   for (const k of KINDS) {
@@ -94,6 +96,9 @@ export async function stateCounts(db: D1Database, userId: string): Promise<Recor
     out[k] = n;
     out[`${k}UpdatedAt`] = newest;
   }
+  // A person's votes say when they changed by a counter of their own (votes.ts), on the row this reads anyway.
+  out.votes = row?.votes_rev ?? 0;
+  out.votesUpdatedAt = 0;
   return out;
 }
 

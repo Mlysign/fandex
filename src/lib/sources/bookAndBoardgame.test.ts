@@ -4,6 +4,7 @@ import { bggFranchises, bggThemes } from "@/lib/sources/bggPure";
 import { bookDate, bookSubjects, isWholeBook, parseDay, seriesFromEditions, seriesFromSubjects } from "@/lib/sources/bookPure";
 import { extractFacets } from "@/lib/facets";
 import { mergeLinks } from "@/lib/merge";
+import { NO_CORRECTIONS } from "@/lib/tagVotes";
 import type { MediaLink } from "@/types";
 
 // BGG's `thing` answer, in the shape its documentation gives (xmlapi2/thing?stats=1).
@@ -63,7 +64,7 @@ describe("reading BGG's XML", () => {
 
   it("gives the score a designer, a publisher, a franchise and genre tags", () => {
     const link = { source: "bgg", sourceId: "13", rawData: thing } as unknown as MediaLink;
-    const merged = mergeLinks([link], "boardgame");
+    const merged = mergeLinks([link], "boardgame", NO_CORRECTIONS);
     expect(merged).toMatchObject({ title: "CATAN", releaseDate: "1995", collection: "Catan", designers: ["Klaus Teuber"], players: { min: 3, max: 4 }, weight: 2.29 });
     expect(merged.communityRatings).toEqual([expect.objectContaining({ source: "bgg", score: 7.1, outOf: 10 })]);
     const facets = extractFacets([link], "boardgame", merged);
@@ -116,7 +117,7 @@ describe("Open Library's books", () => {
       series_name: ["Dune"], publisher: ["Chilton", "Ace"], subject: ["Science fiction", "Ecology"], ratings_average: 4.3, ratings_count: 448,
       number_of_pages_median: 608,
     } } as unknown as MediaLink;
-    const merged = mergeLinks([link], "book");
+    const merged = mergeLinks([link], "book", NO_CORRECTIONS);
     expect(merged).toMatchObject({ title: "Dune", releaseDate: "1965", collection: "Dune", authors: ["Frank Herbert"], pageCount: 608, publisher: "Chilton" });
     expect(merged.storeLinks).toEqual([{ name: "Open Library", url: "https://openlibrary.org/works/OL893414W", source: "openlibrary" }]);
     const facets = extractFacets([link], "book", merged);

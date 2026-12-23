@@ -11,20 +11,21 @@ const worker = vi.hoisted(() => ({
   stateEpisodes: vi.fn(),
   stateHidden: vi.fn(),
   stateFollows: vi.fn(),
+  stateVotes: vi.fn(),
 }));
 const writesSent = vi.hoisted(() => ({ n: 0 }));
 vi.mock('~/lib/api', () => ({ api: worker, stateWritesSentSoFar: () => writesSent.n }));
 
-const { syncState, clearState, applyLocalWrite, forgetRecentCheck } = await import('./stateSync');
+const { syncState, clearState, applyLocalVote, applyLocalWrite, forgetRecentCheck } = await import('./stateSync');
 
 function fakeDb() {
   let tables: Record<string, Map<string, unknown[]>> = {
-    item_state: new Map(), episode_state: new Map(), hidden_item: new Map(), facet_follow: new Map(), meta: new Map(),
+    item_state: new Map(), episode_state: new Map(), hidden_item: new Map(), facet_follow: new Map(), item_vote: new Map(), meta: new Map(),
   };
   let failWrites = false;
 
   const keyFor = (table: string, p: unknown[]) =>
-    table === 'item_state' || table === 'episode_state' ? p.slice(0, 3).join('|') : String(p[0]);
+    table === 'item_state' || table === 'episode_state' ? p.slice(0, 3).join('|') : table === 'item_vote' ? p.slice(0, 2).join('|') : String(p[0]);
   const tableIn = (sql: string) => Object.keys(tables).find((t) => new RegExp(`\\b${t}\\b`).test(sql))!;
 
   const write = (sql: string, params: unknown[]) => {
@@ -33,6 +34,7 @@ function fakeDb() {
     if (sql.startsWith('DELETE FROM meta WHERE')) tables.meta.delete(String(params[0]));
     else if (sql.startsWith('DELETE FROM hidden_item WHERE')) tables.hidden_item.delete(String(params[0]));
     else if (sql.startsWith('DELETE FROM facet_follow WHERE')) tables.facet_follow.delete(String(params[0]));
+    else if (sql.startsWith('DELETE FROM item_vote WHERE')) tables.item_vote.delete(params.join('|'));
     else if (sql.startsWith('DELETE')) tables[table].clear();
     else if (sql.startsWith('INSERT OR IGNORE') && tables[table].has(keyFor(table, params))) return;
     else tables[table].set(keyFor(table, params), params);
@@ -130,6 +132,50 @@ describe('a check right behind another', () => {
   });
 });
 
+describe('your votes', () => {
+  const vote = (id: string, tag: string) => ({ mediaItemId: id, tag, label: tag, vote: 1 });
+  const serveVotes = (rows: ReturnType<typeof vote>[], rev: number) => {
+    serve([item('a')], [], []);
+    const counts = { items: 1, itemsUpdatedAt: 1, episodes: 0, episodesUpdatedAt: 0, hidden: 0, hiddenUpdatedAt: 0, follows: 0, followsUpdatedAt: 0, votes: rev, votesUpdatedAt: 0 };
+    worker.stateCounts.mockResolvedValue(counts);
+    worker.stateVotes.mockImplementation(async (after?: { mediaItemId: string; tag: string }) => {
+      const from = after ? rows.findIndex((r) => r.mediaItemId === after.mediaItemId && r.tag === after.tag) + 1 : 0;
+      return { rows: rows.slice(from, from + 2), done: from + 2 > rows.length };
+    });
+  };
+
+  it('come page by page, replace the copy when their counter moved, and go with the account', async () => {
+    serveVotes([vote('a', 'x'), vote('a', 'y'), vote('b', 'x')], 5);
+    const f = fakeDb();
+    expect((await syncState(f.db)).votes).toBe(3);
+    expect(f.keys('item_vote')).toEqual(['a|x', 'a|y', 'b|x']);
+    // Another device took one back.
+    serveVotes([vote('a', 'x'), vote('b', 'x')], 6);
+    await syncState(f.db);
+    expect(f.keys('item_vote')).toEqual(['a|x', 'b|x']);
+    await applyLocalVote(f.db, { ...vote('c', 'z'), vote: -1 });
+    await applyLocalVote(f.db, { ...vote('a', 'x'), vote: null });
+    expect(f.keys('item_vote')).toEqual(['b|x', 'c|z']);
+    await clearState(f.db);
+    expect(f.count('item_vote')).toBe(0);
+  });
+
+  it('stay when a page fails, and when the Worker is older than they are', async () => {
+    serveVotes([vote('a', 'x')], 5);
+    const f = fakeDb();
+    await syncState(f.db);
+    serveVotes([vote('a', 'x'), vote('a', 'y'), vote('b', 'x')], 6);
+    worker.stateVotes.mockResolvedValueOnce({ rows: [vote('a', 'y')], done: false }).mockRejectedValueOnce(new Error('offline'));
+    await expect(syncState(f.db)).rejects.toThrow('offline');
+    expect(f.keys('item_vote')).toEqual(['a|x']);
+    serve([item('a'), item('b')], [], []);
+    worker.stateVotes.mockClear();
+    await syncState(f.db, true);
+    expect(worker.stateVotes).not.toHaveBeenCalled();
+    expect(f.keys('item_vote')).toEqual(['a|x']);
+  });
+});
+
 describe('a pull', () => {
   it('walks every page of every kind and lands all of it', async () => {
     serve(
@@ -139,7 +185,7 @@ describe('a pull', () => {
     );
     const f = fakeDb();
     const res = await syncState(f.db);
-    expect(res).toEqual({ changed: true, items: 5, episodes: 3, hidden: 1, follows: 0 });
+    expect(res).toEqual({ changed: true, items: 5, episodes: 3, hidden: 1, follows: 0, votes: 0 });
     expect(f.count('item_state')).toBe(5);
     expect(f.count('episode_state')).toBe(3);
     expect(f.keys('hidden_item')).toEqual(['h1']);

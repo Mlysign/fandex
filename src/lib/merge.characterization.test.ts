@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { mergeLinks, explainMerge, mergeForCanonical } from "./merge";
+import { NO_CORRECTIONS } from "@/lib/tagVotes";
 import type { MediaLink, Source } from "@/types";
 
 // Characterization snapshot of the FULL merge output. merge.ts's ~40 detail
@@ -121,15 +122,15 @@ const traktShow = {
 
 describe("mergeLinks characterization", () => {
   it("movie: tmdb + trakt + letterboxd", () => {
-    expect(mergeLinks([link("tmdb", "27205", tmdbMovie), link("trakt", "16662", traktMovie), link("letterboxd", "inception", letterboxdMovie)], "movie"))
+    expect(mergeLinks([link("tmdb", "27205", tmdbMovie), link("trakt", "16662", traktMovie), link("letterboxd", "inception", letterboxdMovie)], "movie", NO_CORRECTIONS))
       .toMatchSnapshot();
   });
   it("game: steam + rawg + igdb", () => {
-    expect(mergeLinks([link("steam", "1091500", steamGame), link("rawg", "41494", rawgGame), link("igdb", "1877", igdbGame)], "game"))
+    expect(mergeLinks([link("steam", "1091500", steamGame), link("rawg", "41494", rawgGame), link("igdb", "1877", igdbGame)], "game", NO_CORRECTIONS))
       .toMatchSnapshot();
   });
   it("show: tmdb + trakt", () => {
-    expect(mergeLinks([link("tmdb", "1396", tmdbShow), link("trakt", "1", traktShow)], "show"))
+    expect(mergeLinks([link("tmdb", "1396", tmdbShow), link("trakt", "1", traktShow)], "show", NO_CORRECTIONS))
       .toMatchSnapshot();
   });
 });

@@ -24,7 +24,7 @@ export const DATABASE_NAME = 'fandex.db';
  * sync and Steam sync then failed on "no such table: facet_follow" (found on
  * Nils's phone, 2026-10-26). `src/lib/mobileDbSchema.test.ts` now fails when the two differ.
  */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {
   // Two connections write this file: the app's, and the one the widget's
@@ -205,6 +205,22 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
       DELETE FROM up_next WHERE season IS NULL;
     `);
     await stamp(db, (version = 9));
+  }
+
+  if (version < 10) {
+    // Your votes on titles' tags (docs/community-votes.md), pulled from the
+    // Worker with your other rows (lib/stateSync.ts). The Fandex Score reads
+    // them for you alone: your yes counts a tag in full, your no takes it out.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS item_vote (
+        media_item_id TEXT NOT NULL,
+        tag_key TEXT NOT NULL,
+        label TEXT NOT NULL,
+        vote INTEGER NOT NULL,
+        PRIMARY KEY (media_item_id, tag_key)
+      ) WITHOUT ROWID;
+    `);
+    await stamp(db, (version = 10));
   }
 }
 

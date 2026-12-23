@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildProfile, buildPullModel, centreFor, computeFandexScore, fitGains, MIN_RATED_FOR_MEDIUM_CENTRE, OWN_GAINS_PRIOR, prepareTaxonomy, pullFacetIds, resolveFacets, softRange, type FandexScore, type GainPoint, type RatedTitle, type ScoreFacet, type TaxonomyJson } from './fandexScore';
+import { buildProfile, buildPullModel, centreFor, computeFandexScore, fitGains, MIN_RATED_FOR_MEDIUM_CENTRE, OWN_GAINS_PRIOR, prepareTaxonomy, pullFacetIds, resolveFacets, softRange, type FandexScore, type GainPoint, type RatedTitle, type ScoreFacet, type TaxonomyJson, withVotes } from './fandexScore';
 
 // The old site's agreement probe went with the site (tag `old-site-final`), and
 // since 2026-10-23 the app departs from it on purpose. These pin the rules a
@@ -65,6 +65,25 @@ describe('the Fandex Score on the device', () => {
     expect(low.score).toBeLessThan(10);
     // Bent, the breakdown still adds up.
     expect(high.center + high.reasons.reduce((n, r) => n + r.contribution, 0)).toBeCloseTo(high.score, 0);
+  });
+
+  it('reads your own votes: a yes counts in full or adds the tag, a no takes it out, for that title alone', () => {
+    const tax = prepareTaxonomy(json());
+    const mine = withVotes(tax, [
+      { mediaItemId: 'x', tag: 'noir', label: 'noir', vote: 1 }, { mediaItemId: 'x', tag: 'musical', label: 'musical', vote: -1 },
+      { mediaItemId: 'x', tag: 'heist', label: 'heist', vote: 1 }, { mediaItemId: 'x', tag: 'drama', label: 'drama', vote: 1 },
+    ]);
+    const raw: ScoreFacet[] = [{ ...tag('noir'), tier: 'keyword' }, { ...tag('musical'), tier: 'keyword' }, { ...tag('drama'), tier: 'genre' }];
+    expect(resolveFacets(raw, 'x', mine).map((f) => [f.key, f.tier])).toEqual([['noir', 'voted'], ['drama', 'genre'], ['heist', 'voted']]);
+    expect(resolveFacets(raw, 'y', mine)).toEqual(resolveFacets(raw, 'y', tax));
+    expect(withVotes(tax, [])).toBe(tax);
+    const profile = buildProfile(library, tax);
+    const before = computeFandexScore([tag('musical')], 'x', profile, tax)!;
+    expect(before.score).toBeLessThan(60);
+    expect(computeFandexScore([tag('musical')], 'x', profile, mine)!.score).toBeGreaterThan(60);
+    // Voted on one spelling, bundled since.
+    const bundled = withVotes(prepareTaxonomy(json({ tagAliases: [['film noir', 'noir']] })), [{ mediaItemId: 'x', tag: 'film noir', label: 'film noir', vote: -1 }]);
+    expect(resolveFacets([tag('noir')], 'x', bundled)).toEqual([]);
   });
 
   it('gives no score below three rated titles, or when nothing matches', () => {

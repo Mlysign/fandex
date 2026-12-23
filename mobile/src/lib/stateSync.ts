@@ -14,7 +14,7 @@
 // half-empty library.
 
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { api, stateWritesSentSoFar, type EpisodeStateRow, type ItemStateRow, type StateCounts, type StateWrite } from '~/lib/api';
+import { api, stateWritesSentSoFar, type EpisodeStateRow, type ItemStateRow, type StateCounts, type StateWrite, type VoteRow } from '~/lib/api';
 import { KEPT_FILMOGRAPHY_LIKE } from '~/lib/filmography';
 import { getMeta, setMeta, inTransaction, OWN_GAINS_KEY, PULL_FIT_KEY, KEPT_RECOMMENDED_KEY, KEPT_POOL_KEY, KEPT_CALIBRATION_KEY, REC_TITLE_CUTS_KEY, TRAKT_PLAYS_SENT_KEY } from '~/lib/db';
 
@@ -23,7 +23,7 @@ import { getMeta, setMeta, inTransaction, OWN_GAINS_KEY, PULL_FIT_KEY, KEPT_RECO
  * A single signature over all three made every rating re-download every
  * episode row the account holds (12,000 and more for a Trakt library).
  */
-const KINDS = ['items', 'episodes', 'hidden', 'follows'] as const;
+const KINDS = ['items', 'episodes', 'hidden', 'follows', 'votes'] as const;
 type Kind = (typeof KINDS)[number];
 const signatureKey = (k: Kind) => `state_signature_${k}`;
 /** The single signature used before 2026-10-23. Cleared on sign-out with the others. */
@@ -38,6 +38,7 @@ export interface StateSyncResult {
   episodes: number;
   hidden: number;
   follows: number;
+  votes: number;
 }
 
 /** The pull outlived the session it was started for (a sign-out, another account). Nothing was written. */
@@ -74,6 +75,19 @@ async function allEpisodes(): Promise<EpisodeStateRow[]> {
     if (res.done || !res.rows.length) return out;
     const last = res.rows[res.rows.length - 1];
     after = { mediaItemId: last.mediaItemId, season: last.season, episode: last.episode };
+  }
+  throw new Error('state pull did not finish');
+}
+
+async function allVotes(): Promise<VoteRow[]> {
+  const out: VoteRow[] = [];
+  let after: { mediaItemId: string; tag: string } | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = await api.stateVotes(after);
+    out.push(...res.rows);
+    if (res.done || !res.rows.length) return out;
+    const last = res.rows[res.rows.length - 1];
+    after = { mediaItemId: last.mediaItemId, tag: last.tag };
   }
   throw new Error('state pull did not finish');
 }
@@ -121,17 +135,19 @@ export function forgetRecentCheck(): void {
 
 async function pullIfChanged(db: SQLiteDatabase, counts: StateCounts, force: boolean, stillCurrent?: () => boolean): Promise<StateSyncResult> {
   const due: Kind[] = [];
-  for (const k of KINDS) if (force || (await getMeta(db, signatureKey(k))) !== signature(counts, k)) due.push(k);
+  // A Worker older than the votes counts none and has no route for them: not asked, and nothing deleted.
+  for (const k of KINDS) if (counts[k] !== undefined || k !== 'votes') if (force || (await getMeta(db, signatureKey(k))) !== signature(counts, k)) due.push(k);
   if (!due.length) {
-    return { changed: false, items: counts.items, episodes: counts.episodes, hidden: counts.hidden, follows: counts.follows ?? 0 };
+    return { changed: false, items: counts.items, episodes: counts.episodes, hidden: counts.hidden, follows: counts.follows ?? 0, votes: counts.votes ?? 0 };
   }
 
   // Every kind that changed, in memory, BEFORE the first local write. See the header.
-  const [items, episodes, hidden, follows] = await Promise.all([
+  const [items, episodes, hidden, follows, votes] = await Promise.all([
     due.includes('items') ? allItems() : null,
     due.includes('episodes') ? allEpisodes() : null,
     due.includes('hidden') ? api.stateHidden() : null,
     due.includes('follows') ? api.stateFollows() : null,
+    due.includes('votes') ? allVotes() : null,
   ]);
 
   await inTransaction(db, async () => {
@@ -140,6 +156,7 @@ async function pullIfChanged(db: SQLiteDatabase, counts: StateCounts, force: boo
     if (episodes) await db.runAsync('DELETE FROM episode_state');
     if (hidden) await db.runAsync('DELETE FROM hidden_item');
     if (follows) await db.runAsync('DELETE FROM facet_follow');
+    if (votes) await db.runAsync('DELETE FROM item_vote');
 
     const putItem = await db.prepareAsync(
       `INSERT OR REPLACE INTO item_state
@@ -173,6 +190,9 @@ async function pullIfChanged(db: SQLiteDatabase, counts: StateCounts, force: boo
     for (const f of follows?.rows ?? []) {
       await db.runAsync('INSERT OR REPLACE INTO facet_follow (facet_id, mode, label, followed_at) VALUES (?, ?, ?, ?)', [f.facetId, f.mode, f.label, f.followedAt]);
     }
+    for (const v of votes ?? []) {
+      await db.runAsync(PUT_VOTE, [v.mediaItemId, v.tag, v.label, v.vote]);
+    }
 
     // Stored with the rows, in the same transaction. A signature that landed
     // without its rows would tell every later sync there was nothing to do.
@@ -185,8 +205,11 @@ async function pullIfChanged(db: SQLiteDatabase, counts: StateCounts, force: boo
     episodes: episodes?.length ?? counts.episodes,
     hidden: hidden?.rows.length ?? counts.hidden,
     follows: follows?.rows.length ?? counts.follows ?? 0,
+    votes: votes?.length ?? counts.votes ?? 0,
   };
 }
+
+const PUT_VOTE = 'INSERT OR REPLACE INTO item_vote (media_item_id, tag_key, label, vote) VALUES (?, ?, ?, ?)';
 
 /**
  * Mirror a write the Worker has ACCEPTED into the device's copy, so the
@@ -251,6 +274,15 @@ export async function applyLocalWrite(db: SQLiteDatabase, write: StateWrite, ski
   });
 }
 
+/** Mirror a vote the Worker has ACCEPTED, on the same terms as `applyLocalWrite`. Null takes it back. */
+export async function applyLocalVote(db: SQLiteDatabase, v: { mediaItemId: string; tag: string; label: string; vote: 1 | -1 | null }): Promise<void> {
+  lastCheck = null;
+  await inTransaction(db, async () => {
+    if (v.vote === null) await db.runAsync('DELETE FROM item_vote WHERE media_item_id = ? AND tag_key = ?', [v.mediaItemId, v.tag]);
+    else await db.runAsync(PUT_VOTE, [v.mediaItemId, v.tag, v.label, v.vote]);
+  });
+}
+
 /**
  * A write the Worker stored only in part. It does not say WHICH upserts it
  * skipped, so none are mirrored: the deletes and the hidden changes are, and
@@ -273,6 +305,7 @@ export async function clearState(db: SQLiteDatabase): Promise<void> {
     await db.runAsync('DELETE FROM episode_state');
     await db.runAsync('DELETE FROM hidden_item');
     await db.runAsync('DELETE FROM facet_follow');
+    await db.runAsync('DELETE FROM item_vote');
     for (const key of [OLD_SIGNATURE_KEY, PULL_FIT_KEY, REC_TITLE_CUTS_KEY, KEPT_RECOMMENDED_KEY, KEPT_POOL_KEY, KEPT_CALIBRATION_KEY, OWN_GAINS_KEY, TRAKT_PLAYS_SENT_KEY, ...KINDS.map(signatureKey)]) await db.runAsync('DELETE FROM meta WHERE key = ?', [key]);
     // Whose filmographies were kept follows from the library that just left (lib/filmography.ts).
     await db.runAsync('DELETE FROM meta WHERE key LIKE ?', [KEPT_FILMOGRAPHY_LIKE]);

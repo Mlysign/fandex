@@ -14,14 +14,14 @@ import { useSQLiteContext } from 'expo-sqlite';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { api, type ScoreReport } from '~/lib/api';
+import { api, type ScoreReport, type VoteRow } from '~/lib/api';
 import { useAuth } from '~/lib/AuthProvider';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
 import { getMeta, KEPT_CALIBRATION_KEY, OWN_GAINS_KEY, ownGainsAccountKey, PULL_FIT_KEY, setMeta } from '~/lib/db';
 import { etagKey, refreshEtagList, type EtagList } from '~/lib/etagList';
 import { pageImpacts, type ImpactKind, type PageImpact } from '~/lib/facetImpact';
 import {
-  buildProfile, buildPullModelSteps, computeFandexScore, prepareTaxonomy, WISHLIST_WEIGHT,
+  buildProfile, buildPullModelSteps, computeFandexScore, prepareTaxonomy, WISHLIST_WEIGHT, withVotes,
   type BaselineTitle, type ConsumedTitle, type FandexScore, type FollowMode, type Gains, type Profile, type RatedTitle, type ScoreBand, type ScoreFacet, type Taxonomy, type TaxonomyJson,
 } from '~/lib/fandexScore';
 import { parseStoredFit, PULL_FIT_VERSION, storedFitOf, type PullModel, type StoredPullFit } from '~/lib/pullModel';
@@ -310,6 +310,10 @@ export async function sendScoreReport(db: SQLiteDatabase, cal: Map<string, Mediu
 }
 
 /** What you follow or avoid, by the score's facet id, off this device (lib/stateSync.ts keeps it in step with the Worker). */
+/** Your votes on titles' tags, in a fixed order so their fingerprint is the same for the same votes. */
+export const ownVotes = (db: SQLiteDatabase): Promise<VoteRow[]> =>
+  db.getAllAsync<VoteRow>('SELECT media_item_id mediaItemId, tag_key tag, label, vote FROM item_vote ORDER BY media_item_id, tag_key');
+
 export async function followedFacets(db: SQLiteDatabase): Promise<Map<string, FollowMode>> {
   const rows = await db.getAllAsync<{ facet_id: string; mode: string }>('SELECT facet_id, mode FROM facet_follow');
   return new Map(rows.map((r) => [r.facet_id, r.mode === 'avoid' ? 'avoid' : 'follow']));
@@ -430,6 +434,9 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const catalog = useCatalogSync();
   const [taxonomy, setTaxonomy] = useState<Taxonomy | null>(null);
+  // The taxonomy with your own votes on it (`withVotes`): what the profile in use was built with, and what every score reads.
+  const [voted, setVoted] = useState<{ base: Taxonomy; print: string; tax: Taxonomy } | null>(null);
+  const votedRef = useRef<{ base: Taxonomy; print: string; tax: Taxonomy } | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   // How right the score has been on your own ratings, measured after each profile build.
   const [calibration, setCalibration] = useState<Map<string, MediumCalibration> | null>(null);
@@ -513,6 +520,8 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
     if (!signedIn || !taxonomy) {
       setProfile(null);
       setCalibration(null);
+      setVoted(null);
+      votedRef.current = null;
       printRef.current = null;
       setPrint(null);
       if (auth.status !== 'loading') setReady(true);
@@ -521,33 +530,45 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
     if (filling || pullBaseline === undefined) return;
     (async () => {
       const started = Date.now();
-      const [rated, consumed, follows] = await Promise.all([ratedTitles(db), consumedTitles(db), followedFacets(db)]);
+      const [rated, consumed, follows, votes] = await Promise.all([ratedTitles(db), consumedTitles(db), followedFacets(db), ownVotes(db)]);
       if (!live) return;
+      // Kept while neither the taxonomy nor a vote changed: its identity is what a pull fit and every list hang on.
+      const votesPrint = votes.length ? textPrint(JSON.stringify(votes)) : '';
+      let mine = votedRef.current;
+      if (!mine || mine.base !== taxonomy || mine.print !== votesPrint) {
+        mine = { base: taxonomy, print: votesPrint, tax: withVotes(taxonomy, votes) };
+        // The same print as the shared one: a vote moves one title's tags, which is no reason to fit
+        // pull again, seconds of work (lib/SeekOutProvider.tsx). The next fit reads the votes anyway.
+        const base = taxonomyPrints.get(taxonomy);
+        if (base) taxonomyPrints.set(mine.tax, base);
+        votedRef.current = mine;
+      }
+      const tax = mine.tax;
       // While pull is off the screen (PULL_SHOWN) nothing reads the model: it was never in
       // the number. Fitting it anyway held every score back by its seconds on each rebuild,
       // and a sign-in, which forgets the stored fit, fitted from nothing once per row pull:
       // Home sat without a score for about two minutes (Nils, 2026-11-07).
       const signature = PULL_SHOWN ? pullSignature(consumed, await baselinePresent(db), pullBaseline) : '';
       if (!live) return;
-      let cached = PULL_SHOWN ? pullFit.current : { signature, tax: taxonomy, model: null };
+      let cached = PULL_SHOWN ? pullFit.current : { signature, tax, model: null };
       let fitMs = 0;
       let reused = false;
-      if (!cached || cached.signature !== signature || cached.tax !== taxonomy) {
+      if (!cached || cached.signature !== signature || cached.tax !== tax) {
         const fitStarted = Date.now();
         // What a stored fit must have been made on to stand in for this one.
-        const fitKey = pullFitKey(taxonomy, signature);
+        const fitKey = pullFitKey(tax, signature);
         const stored = fitKey ? await storedPullFit(db, fitKey) : null;
         if (!live) return;
         reused = !!stored;
         let model: PullModel | null;
         try {
-          model = await pullModelFor(db, consumed, taxonomy, () => live, stored ?? undefined);
+          model = await pullModelFor(db, consumed, tax, () => live, stored ?? undefined);
         } catch (e) {
           // A newer rebuild took over; it fits again with what changed.
           if (e instanceof SliceCancelled) return;
           throw e;
         }
-        cached = { signature, tax: taxonomy, model };
+        cached = { signature, tax, model };
         fitMs = Date.now() - fitStarted;
         if (!live) return;
         pullFit.current = cached;
@@ -557,15 +578,18 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
       const gainsPrint = taxonomyPrints.get(taxonomy) ?? null;
       const ownGains = gainsPrint ? await storedOwnGains(db, gainsPrint, userId) : null;
       if (!live) return;
-      const built = buildProfile(rated, taxonomy, { consumed, pull: cached.model, follows, gains: ownGains });
+      // Your votes are part of the profile's print: one on a title you never rated moves that title and not the profile.
+      const printTax = votesPrint ? `${gainsPrint ?? ''}/${votesPrint}` : gainsPrint;
+      const built = buildProfile(rated, tax, { consumed, pull: cached.model, follows, gains: ownGains });
       const model = cached.model;
       console.log('fandex_profile', JSON.stringify({
         rated: rated.length, consumed: consumed.length, follows: follows.size, facets: built.w.size,
         pull: model ? { media: Object.fromEntries(model.media), facets: model.beta.size, sweeps: model.sweeps, ms: fitMs, reused } : null,
-        ms: Date.now() - started, same: profilePrint(built, gainsPrint) === printRef.current,
+        ms: Date.now() - started, same: profilePrint(built, printTax) === printRef.current,
       }));
       // The same profile again: what is in use stands, and nothing re-scores.
-      const builtPrint = profilePrint(built, gainsPrint);
+      const builtPrint = profilePrint(built, printTax);
+      setVoted(mine);
       if (builtPrint === printRef.current) { setReady(true); return; }
       printRef.current = builtPrint;
       setProfile(built);
@@ -588,14 +612,14 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
       setTimeout(() => {
         if (!live) return;
         const started = Date.now();
-        void calibrate(rated, built, taxonomy).then(({ media: cal, gains }) => {
+        void calibrate(rated, built, tax).then(({ media: cal, gains }) => {
           if (!live) return;
           // The same pass fitted your own gains, and measured with them: the
           // profile takes them when they moved enough to change a number, and
           // the next start begins with them.
           const moved = Math.abs(gains.up - built.gains.up) >= OWN_GAINS_STEP || Math.abs(gains.down - built.gains.down) >= OWN_GAINS_STEP;
           const inUse = moved ? { ...built, gains } : built;
-          const inUsePrint = moved ? profilePrint(inUse, gainsPrint) : builtPrint;
+          const inUsePrint = moved ? profilePrint(inUse, printTax) : builtPrint;
           if (moved) { printRef.current = inUsePrint; setProfile(inUse); setPrint(inUsePrint); setRevision((r) => r + 1); }
           // Kept under the profile now in use, on the same terms as the gains below.
           if (rated.length > 0 && !rowsSyncingRef.current) void setMeta(db, KEPT_CALIBRATION_KEY, JSON.stringify({ print: inUsePrint, media: [...cal] })).catch(() => undefined);
@@ -614,22 +638,23 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
     return () => { live = false; };
   }, [db, signedIn, userId, auth.status, taxonomy, pullBaseline, auth.rowsRevision, catalog.revision, filling]);
 
+  const taxInUse = voted && voted.base === taxonomy ? voted.tax : taxonomy;
   const score = useCallback((id: string, facets: ScoreFacet[], type?: string) =>
-    (profile && taxonomy ? computeFandexScore(facets, id, profile, taxonomy, type) : null), [profile, taxonomy]);
+    (profile && taxInUse ? computeFandexScore(facets, id, profile, taxInUse, type) : null), [profile, taxInUse]);
 
   const scoresFor = useCallback(async (ids: string[], alive?: () => boolean, each?: (row: FacetRow, fx: FandexScore | null) => void) => {
     const out = new Map<string, RowScore>();
-    if (!profile || !taxonomy || !ids.length) return out;
+    if (!profile || !taxInUse || !ids.length) return out;
     await readFacetRows(db, ids, (r) => {
-      const fx = computeFandexScore(r.facets, r.id, profile, taxonomy, r.type);
+      const fx = computeFandexScore(r.facets, r.id, profile, taxInUse, r.type);
       if (fx) out.set(r.id, { score: fx.score, band: fx.band });
       each?.(r, fx);
     }, alive);
     return out;
-  }, [db, profile, taxonomy]);
+  }, [db, profile, taxInUse]);
 
   const impactsFor = useCallback((kind: ImpactKind, key: string) =>
-    (profile && taxonomy ? pageImpacts(kind, key, profile, taxonomy) : []), [profile, taxonomy]);
+    (profile && taxInUse ? pageImpacts(kind, key, profile, taxInUse) : []), [profile, taxInUse]);
 
   const reloadTaxonomy = useCallback(async () => {
     await refreshEtagList(db, TAXONOMY, true);
@@ -650,15 +675,15 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
     // The same rounding the score itself uses, so the two never disagree by a tenth.
     const center = profile && profile.w.size > 0 && profile.ratedItemCount >= 3 ? Math.round(profile.baseline * 100) / 10 : null;
     return {
-      ready, center, score, scoresFor, impactsFor, profile, revision, print, taxonomy, reloadTaxonomy, adoptTaxonomy,
+      ready, center, score, scoresFor, impactsFor, profile, revision, print, taxonomy: taxInUse, reloadTaxonomy, adoptTaxonomy,
       follows: profile?.follows ?? NO_FOLLOWS,
-      categoryLabel: (id) => (id ? taxonomy?.categories.get(id)?.label ?? null : null),
+      categoryLabel: (id) => (id ? taxInUse?.categories.get(id)?.label ?? null : null),
       calibrationFor: (type) => {
         const own = type ? calibration?.get(type) : undefined;
         return (own && own.n >= MIN_CALIBRATION ? own : calibration?.get('all')) ?? null;
       },
     };
-  }, [ready, profile, taxonomy, calibration, score, scoresFor, impactsFor, revision, print, reloadTaxonomy, adoptTaxonomy]);
+  }, [ready, profile, taxInUse, calibration, score, scoresFor, impactsFor, revision, print, reloadTaxonomy, adoptTaxonomy]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

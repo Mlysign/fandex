@@ -164,7 +164,9 @@ function castProminence(index: number): number {
 export function extractFacets(
   links: MediaLink[],
   type: MediaType,
-  merged: { tags?: string[]; keywords?: string[]; tagTiers?: { name: string; tier: TagTier; rank: number }[]; originalLanguage?: string | null }
+  merged: { tags?: string[]; keywords?: string[]; tagTiers?: { name: string; tier: TagTier; rank: number }[]; originalLanguage?: string | null },
+  /** Tag keys the title's corrections removed (`removedTagKeys`, merge.ts): `merged` lacks them already, and none is worked out here. */
+  removed: ReadonlySet<string> = new Set()
 ): Facet[] {
   const out: Facet[] = [];
   const seen = new Set<string>();
@@ -186,7 +188,7 @@ export function extractFacets(
     // TMDB's own code first; the merged field is a display name ("Japanese", or "JA" when TMDB names no language).
     const language = links.find((l) => l.source === "tmdb")?.rawData?.original_language ?? merged.originalLanguage;
     const japanese = typeof language === "string" && /^(ja|japanese)$/i.test(language);
-    if (japanese && genres.some((g) => tagKey(g) === "animation")) {
+    if (japanese && !removed.has("anime") && genres.some((g) => tagKey(g) === "animation")) {
       push({ kind: "tag", key: "anime", label: "Anime", category: categorizeTag("anime"), tier: "genre", rank: genres.length + 1 });
     }
   }

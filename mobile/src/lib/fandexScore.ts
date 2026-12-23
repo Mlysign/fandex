@@ -28,6 +28,7 @@
 // is scored without its own rating, and without its own place in the pull
 // counts (leave-one-out, exact, since only this title's facets enter).
 
+import { categorizeTag } from '@/lib/tags';
 import { DEFAULT_SCORING_CONFIG, type ScoringConfigValues } from '@/lib/scoringDefaults';
 import { fitPullModelSteps, timesAverage, type PullModel, type PullPick, type PullTitle, type StoredPullFit } from './pullModel';
 import { tagTitle } from './tagLabel';
@@ -68,6 +69,23 @@ export interface Taxonomy {
   ipOverrides: Map<string, { ipKey: string; label: string; mode: 'add' | 'remove' }[]>;
   /** `kind|key` → the display name somebody chose. */
   labels: Map<string, string>;
+  /** Your own votes on titles' tags, by title and tag key (`withVotes`). Absent for a taxonomy that is nobody's. */
+  votes?: OwnVotes;
+}
+
+/** Your votes as the score reads them: title → tag key → your yes or no. */
+export type OwnVotes = ReadonlyMap<string, ReadonlyMap<string, { vote: number; label: string }>>;
+
+/** The taxonomy as YOU read it: `resolveFacets` then takes your votes into account. The keys follow a bundle made since you voted. */
+export function withVotes(tax: Taxonomy, rows: readonly { mediaItemId: string; tag: string; label: string; vote: number }[]): Taxonomy {
+  if (!rows.length) return tax;
+  const votes = new Map<string, Map<string, { vote: number; label: string }>>();
+  for (const r of rows) {
+    const of = votes.get(r.mediaItemId) ?? new Map<string, { vote: number; label: string }>();
+    of.set(tax.tagAliases.get(r.tag) ?? r.tag, { vote: r.vote, label: r.label });
+    votes.set(r.mediaItemId, of);
+  }
+  return { ...tax, votes };
 }
 
 export function prepareTaxonomy(json: TaxonomyJson): Taxonomy {
@@ -152,9 +170,32 @@ function applyIpFacets(facets: ScoreFacet[], itemId: string | null, tax: Taxonom
   return out;
 }
 
-/** A title's facets as the score reads them: the catalog's raw facets with the taxonomy applied. */
+/**
+ * Your own votes, on top of what everybody sees: a tag you said no to is not
+ * this title's for you, one you said yes to counts as a voted tag does, and
+ * one the title does not carry is added. A genre keeps its tier, which already
+ * counts in full.
+ */
+function applyOwnVotes(facets: ScoreFacet[], itemId: string | null, tax: Taxonomy): ScoreFacet[] {
+  const mine = itemId ? tax.votes?.get(itemId) : undefined;
+  if (!mine) return facets;
+  const out: ScoreFacet[] = [];
+  const met = new Set<string>();
+  for (const f of facets) {
+    const v = f.kind === 'tag' ? mine.get(f.key)?.vote : undefined;
+    if (v) met.add(f.key);
+    if (v === -1) continue;
+    out.push(v === 1 && f.tier === 'keyword' ? { ...f, tier: 'voted' } : f);
+  }
+  for (const [key, v] of mine) {
+    if (v.vote === 1 && !met.has(key)) out.push({ kind: 'tag', key, label: tax.labels.get(`tag|${key}`) ?? tagTitle(v.label), category: categorizeTag(key), tier: 'voted' });
+  }
+  return out;
+}
+
+/** A title's facets as the score reads them: the catalog's raw facets with the taxonomy and your own votes applied. */
 export function resolveFacets(raw: ScoreFacet[], itemId: string | null, tax: Taxonomy): ScoreFacet[] {
-  return applyIpFacets(applyTagAliases(raw, tax), itemId, tax);
+  return applyIpFacets(applyOwnVotes(applyTagAliases(raw, tax), itemId, tax), itemId, tax);
 }
 
 /**

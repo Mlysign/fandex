@@ -3,7 +3,7 @@
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Bookmark, Eye, EyeOff, Star } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { displayTitle } from '@/lib/titles';
 import { t, useT } from '~/lib/i18n';
@@ -46,7 +46,12 @@ import { titleIndex } from '~/lib/titleIdentity';
 import { bookPart, numberedPart, orderByPart, ownPartNote, SPIN_OFF, type CardPart } from '~/lib/seriesParts';
 import { tmdbCollectionFor, tmdbCollectionNamed } from '~/lib/tmdb';
 import { count as countUsage } from '~/lib/usageCounts';
-import { TraktAuthError, traktSignInMessage } from '~/lib/trakt';
+import { saveErrorText } from '~/lib/actionError';
+import { useTagVotesOn } from '~/lib/features';
+import { nameTag } from '~/lib/itemTags';
+import { standingOf } from '~/lib/tagVoting';
+import { useTagVotes } from '~/lib/useTagVotes';
+import { TagVoteSheet } from '~/components/TagVoteSheet';
 import { color, font, radius, space } from '~/theme';
 
 const PUBLIC_TYPES = new Set(['movie', 'show', 'game', 'book', 'boardgame']);
@@ -301,6 +306,27 @@ export default function ItemScreen() {
   /** The Why sheet, opened from the seal. One sheet for the page: the seal is drawn twice on a wide window. */
   const [why, setWhy] = useState(false);
   const save = useSavePop();
+  // Votes on the tags (docs/community-votes.md): yours, and the counts once they are needed.
+  const votesOn = useTagVotesOn();
+  const [voting, setVoting] = useState(false);
+  const { taxonomy } = scores;
+  const tagVotes = useTagVotes({ itemId, on: votesOn && auth.status === 'signedIn', revision: auth.rowsRevision, taxonomy });
+  const pageTags = useMemo(
+    () => (item ? [...item.merged.tags, ...(item.merged.keywords ?? [])].map((x) => nameTag(x, taxonomy)) : []),
+    [item, taxonomy],
+  );
+  // A tag only you see says how many votes it still needs, so then the counts are asked for with the page.
+  const { mine: myVotes, tallies, loadTallies } = tagVotes;
+  const alone = useMemo(() => {
+    const listed = new Set(pageTags.map((x) => x.key));
+    return pageTags.length > 0 && [...myVotes].some(([key, v]) => v.vote > 0 && !listed.has(key));
+  }, [pageTags, myVotes]);
+  useEffect(() => { if (alone && !tallies) void loadTallies(); }, [alone, tallies, loadTallies]);
+  const closeVoting = () => {
+    setVoting(false);
+    // Once for the whole visit, not per vote: your scores are worked out again.
+    if (tagVotes.takeChanged()) auth.rowsChanged();
+  };
   const [actionError, setActionError] = useState<string | null>(null);
   /** Run one action; say why if it failed. A failed step wrote nothing after it. */
   const act = useCallback((run: () => Promise<void>) => {
@@ -310,13 +336,7 @@ export default function ItemScreen() {
       .then(() => auth.rowsChanged())
       .catch((e: unknown) => {
         console.warn('item_action_failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e));
-        setActionError(
-          e instanceof TraktAuthError ? traktSignInMessage(e, t('You can do that on the You tab.'))
-          : e instanceof ApiError && e.code === 'offline' ? t('No connection. Nothing was changed.')
-          : e instanceof ApiError && e.code === 'budget-exhausted' ? t('Fandex cannot save more changes until tomorrow.')
-          : e instanceof ApiError ? t('Fandex could not save that. Nothing was changed.')
-          : e instanceof Error ? e.message : t('That did not work. Nothing was changed.'),
-        );
+        setActionError(saveErrorText(e));
       })
       .finally(() => setBusy(false));
   }, [auth]);
@@ -401,6 +421,8 @@ export default function ItemScreen() {
         categoryLabel={scores.categoryLabel} follows={scores.follows} onOpenFacet={(href) => router.push(href as never)}
         onFollow={auth.status === 'signedIn' ? (reason, mode) => act(() => setFollow(db, [{ facetId: facetId(reason), label: reason.label }], mode)) : undefined}
       />
+
+      {votesOn && auth.status === 'signedIn' ? <TagVoteSheet open={voting} onClose={closeVoting} page={pageTags} votes={tagVotes} taxonomy={taxonomy} /> : null}
 
       {auth.status === 'signedIn' && mine ? (
         <View style={styles.actionsBlock}>
@@ -504,6 +526,12 @@ export default function ItemScreen() {
       <ItemPage
         item={item}
         personal={personal}
+        tagVotes={votesOn && auth.status !== 'loading' ? {
+          mine: myVotes,
+          progress: (key) => standingOf({ listed: false, counts: true, tally: tallies?.get(key), mine: 1 }).progress,
+          // Shown to everybody: signed out, it asks for the sign-in.
+          onVote: auth.status === 'signedIn' ? () => { haptics.tap(); setVoting(true); } : signInFirst,
+        } : undefined}
         seal={recommended && fandex ? (
           <RecMedallion
             level={recommended.level} value={String(Math.round(fandex.score))} caption={t('Fandex Score')} size={SEAL_SIZE} backed onWhy={openWhy}
