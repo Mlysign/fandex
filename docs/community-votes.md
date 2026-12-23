@@ -1,4 +1,4 @@
-# Community votes on tags, mood, pace and setting: the plan
+# Community votes on tags, mood and pace: the plan
 
 > **Status: planned, nothing built** (Nils, 2026-12-23). What he decided is in the first section; everything after it is mine and his to overrule. Read it before building the mood picker's storage, since the two share it.
 
@@ -6,7 +6,7 @@
 
 - **Everybody who is signed in can vote.** Nothing extra for subscribers for now (this replaced his first idea, a premium feature, the same day).
 - **Vote a tag on a title up or down**, and **add an existing tag** the title lacks. Enough votes against a tag and the system removes it.
-- **Every title's page shows its mood, pace and setting**, and people vote on those too. The community can override them.
+- **Every title's page shows its mood and pace**, and people vote on those too. The community can override them. Setting was the third at first; he dropped it as a category of its own the same day, because the setting tags already say it. Those are voted like every tag.
 - **Upvoted tags change which tags the Fandex Score uses**, because the score takes only the most relevant ones.
 - **A vote belongs to a person:** stored per account, the same when you come back, one per tag, changeable later, and synced.
 
@@ -14,7 +14,7 @@ This replaces "no per-title tag overrides" (2026-10-25), which was about Nils cu
 
 ## What a person sees
 
-1. A title's page has one row with **mood, pace and setting**, above the tags. Empty ones read "Add".
+1. A title's page has one row with **mood and pace**, above the tags. Empty ones read "Add".
 2. A tap on one of them, or on a tag, opens a sheet: "Does this describe the title well?", **thumbs up, thumbs down**, and how many people said so. There are no thumbs beside every tag, because a title has up to 24.
 3. **Your own vote stays marked** on the sheet, and the tag carries a small mark on the page, on every device you use. Tapping the other thumb changes it, tapping the same one takes it back.
 4. **"Add a tag"** is a search over tags Fandex already knows, never free text. Steam opened with free text in 2014 and got insults and spoilers on store pages ([PC Gamer](https://www.pcgamer.com/uk/steam-lets-the-internet-tag-games-with-predictable-consequences)). Adding a tag is your upvote for it. The tag shows for you at once, marked "suggested", and for everybody once enough people agree.
@@ -32,7 +32,7 @@ The question is "describes it well", not "is true": "car chase" is true of many 
 | 0 up, 3 down · 2 up, 5 down | **Removed**: gone from the page, the tag's own page and the score |
 | 7 up, 10 down | Unchanged: too close |
 
-**Mood and setting** can have several values, and each is voted like a tag. **Pace has one value**: your vote is a pick, picking another moves it, and the new value wins when it leads the current one by the same rule.
+**A title can have several moods**, and each is voted like a tag. **Pace has one value**: your vote is a pick, picking another moves it, and the new value wins when it leads the current one by the same rule.
 
 **Who wins:** a correction by hand (admin), then the community, then Claude's judgment or the points, then the provider. No sweep, provider refresh or re-derive undoes a community result.
 
@@ -66,7 +66,7 @@ At launch few titles will reach three voters. Corrections by hand through the ad
 | `item_corrections` | `media_item_id, kind, tag_key` | `state` (`confirmed`, `removed`), `source` (`hand`, `community`), `rank`, `locked`, `pending` |
 | `users.votes_rev` | | goes up by one with every change of that person's votes |
 
-- **The key makes a second vote impossible.** The same person voting again on the same tag overwrites the row, whatever the app, a retry or a second device sends. `kind` is `tag`, `mood`, `pace` or `setting`.
+- **The key makes a second vote impossible.** The same person voting again on the same tag overwrites the row, whatever the app, a retry or a second device sends. `kind` is `tag`, `mood` or `pace`.
 - **An index on `(user_id, vote)`** serves the person's own pull, the export and erasure.
 - **The tally is recounted from the votes on that one tag, in the same batch, never added up.** So a retried request counts once and the numbers cannot drift.
 - **`votes_rev` instead of "count and newest date"**, which the other kinds use: changing up to down within the same second would leave both the same, and another device would never notice.
@@ -98,7 +98,7 @@ It follows the pattern of `follows` in `mobile/src/lib/stateSync.ts`, as a fifth
 
 - Every caller passes them: `deriveItem` for a write and `mergedForRegion` for a read. A path that forgets brings a removed tag back, so a test fails when `mergeLinks` is called in the Worker without them.
 - A removal covers every spelling bundled under the tag. Bundles resolve on the device, so the Worker looks up the title's aliases when it derives a title with corrections.
-- Mood, pace and setting live beside the tags, each value with its source. The mood picker reads the result.
+- Mood and pace live beside the tags, each value with its source. The mood picker reads the result.
 
 An earlier version of this plan applied corrections on the device. That needs every screen to know about them, so it is dropped.
 
@@ -132,7 +132,7 @@ An earlier version of this plan applied corrections on the device. That needs ev
 
 ## Order
 
-1. **With the mood picker:** mood, pace and setting stored with their source, and shown on a title's page. Adding the source later would mean judging every title again.
+1. **With the mood picker** (being planned and built since 2026-12-23, apart from the votes): mood and pace stored with their source, and shown on a title's page. Adding the source later would mean judging every title again.
 2. **Corrections by hand:** `item_corrections`, `mergeTagTiers`, the cron step, the admin list, the backtest. It proves the path to the score without a voter.
 3. **Votes:** the migration, the route, the sync, account erasure, export and merge. Worker first, then the app, so no app asks for something the Worker does not know.
 4. **The sheet and "Add a tag"**, the texts, the legal changes, then the APK and the website.

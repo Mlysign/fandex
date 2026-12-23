@@ -27,7 +27,7 @@ waste this file was created to stop.
 
 ## Decided 2026-12-23: the community votes on a title's data
 
-- **Everybody signed in can vote a title's tags up or down, add a known tag, and vote on its mood, pace and setting** (Nils). Enough votes change it for everybody; every title's page shows the three. Not a premium feature: nothing extra is planned for subscribers for now (his call, the same day, over his first idea).
+- **Everybody signed in can vote a title's tags up or down, add a known tag, and vote on its mood and pace** (Nils). Enough votes change it for everybody; every title's page shows both. Setting is no category of its own (his call, the same day): the setting tags cover it. Not a premium feature: nothing extra is planned for subscribers for now (his call, the same day, over his first idea).
 - **Upvoted tags change which tags the Fandex Score uses** (Nils).
 - **One vote per person and tag, kept, changeable and synced** (Nils). How it all works is the plan, mine to propose → [community-votes.md](community-votes.md)
 
