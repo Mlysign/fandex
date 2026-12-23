@@ -5,6 +5,7 @@ Screens, data sources and the APK build are in `docs/app.md`; what the app still
 ## Building a screen
 
 - **A screen is a PORT of the old site's component, not a design.** Read the old file first (`git show old-site-final:src/components/kit.tsx`, likewise `cards`, `SubBar`, `AppNav`, `UpNext`) and copy its sizes. Every screen lives under `src/app/(tabs)/`, which is what puts the navigation on it. → [[app-parity-with-old-site]]
+- **A page in the bottom bar opens with its content, never with its own name as a headline** (Nils, 2026-12-23): the bar already says where you are. It was removed once and came back with Discovery.
 - **Two import prefixes: `~/` is `mobile/src`, `@/` is the ROOT's `src`.** A shared module must not import a package the app does not own, not even for a type, and the app's own `tsc` won't tell you: locally the root's `node_modules` resolve it, CI installs only the app's and fails. `src/lib/appSiteImports.test.ts` catches it locally.
 - **`EXPO_PUBLIC_*` values are public by construction.** Only the TMDB key may be one. → `docs/app-plan.md`
 - **An auth gate ASKS, it never disappears.** A screen that redirects, renders nothing or shows inert "sign in to…" text reads as broken. Gate the per-user part, not the wrapper, and offer the sign-in (`components/SignIn.tsx`). → [[anon-gates-must-ask-not-bounce]]

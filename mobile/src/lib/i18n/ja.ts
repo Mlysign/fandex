@@ -226,7 +226,6 @@ const ja: Dictionary = {
   "Your pages": "あなたのページ",
   "Sign out": "ログアウト",
   "Discovery": "ディスカバー",
-  "Picked for you": "あなたのために選びました",
   "Sign in to see what Fandex picks for you": "ログインして Fandex があなたに選んだものを見る",
   "These are chosen from what you rate and what you pick. Sign in and they fill themselves in.": "あなたの評価と選択から選ばれます。ログインすると自動で埋まります。",
   "Working out what Fandex recommends for you…": "Fandex のおすすめを計算中…",

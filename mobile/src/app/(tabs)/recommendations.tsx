@@ -28,7 +28,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { dayISO } from '@/lib/dailyRotation';
 import { CardRail } from '~/components/cards';
-import { Button, EmptyState, Eyebrow } from '~/components/kit';
+import { Button, EmptyState } from '~/components/kit';
 import { SignIn } from '~/components/SignIn';
 import { SubBar } from '~/components/SubBar';
 import { Screen } from '~/components/ui';
@@ -147,19 +147,11 @@ export default function DiscoveryScreen() {
     [recommendation, withoutHidden, types],
   );
 
-  const head = (
-    <View style={{ marginBottom: 4 }}>
-      <Eyebrow>{t('Picked for you')}</Eyebrow>
-      <Text accessibilityRole="header" style={[type.serifXl, { marginTop: 4 }]}>{t('Discovery')}</Text>
-    </View>
-  );
-
   if (auth.status === 'signedOut') {
     return (
       <Screen wide>
         <SubBar searchButton />
         <View style={[styles.main, styles.page]}>
-          {head}
           <SignIn title={t('Sign in to see what Fandex picks for you')} hint={t('These are chosen from what you rate and what you pick. Sign in and they fill themselves in.')} />
         </View>
       </Screen>
@@ -209,7 +201,6 @@ export default function DiscoveryScreen() {
         onEndReached={showMore} onEndReachedThreshold={1.5}
         ListHeaderComponent={(
           <View style={{ gap: roomy ? 32 : 24, marginBottom: roomy ? 32 : 24 }}>
-            {head}
             {bestRail}
             {railState}
             {nothingAtAll ? (

@@ -226,7 +226,6 @@ const zhHans: Dictionary = {
   "Your pages": "你的页面",
   "Sign out": "退出登录",
   "Discovery": "发现",
-  "Picked for you": "为你精选",
   "Sign in to see what Fandex picks for you": "登录以查看 Fandex 为你精选的内容",
   "These are chosen from what you rate and what you pick. Sign in and they fill themselves in.": "它们根据你的评分和选择挑出。登录后会自动填满。",
   "Working out what Fandex recommends for you…": "正在计算 Fandex 为你推荐的内容…",
