@@ -49,7 +49,7 @@ for (const it of items) {
   const derived = deriveItem(it.type, links.map((l) => ({
     source: l.source, sourceId: l.source_id, releaseDate: l.release_date, lastSynced: l.last_synced,
     data: JSON.parse(l.raw_data),
-  })));
+  })), []);
   const facetsSame = JSON.stringify(derived.facets) === proj.facets;
   const mergedSame = JSON.stringify(derived.merged) === proj.merged;
   if (facetsSame && mergedSame) { out.identical++; continue; }

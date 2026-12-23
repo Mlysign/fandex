@@ -10,6 +10,7 @@ import { bookCard, openLibraryWorkByIsbn } from "@/lib/sources/openlibrary";
 import { __resetBreakers } from "@/lib/http";
 import { extractFacets } from "@/lib/facets";
 import { mergeLinks } from "@/lib/merge";
+import { NO_CORRECTIONS } from "@/lib/tagVotes";
 import type { MediaLink } from "@/types";
 
 // Hardcover, the second book source (2026-10-17). The shapes are the ones its
@@ -139,11 +140,11 @@ describe("a Hardcover record", () => {
   });
 
   it("files moods with the voted tags, after the genres and tags", () => {
-    const m = mergeLinks([{ source: "hardcover", sourceId: "426728", rawData: parseHardcoverBook(ROW) } as unknown as MediaLink], "book");
+    const m = mergeLinks([{ source: "hardcover", sourceId: "426728", rawData: parseHardcoverBook(ROW) } as unknown as MediaLink], "book", NO_CORRECTIONS);
     expect(m.tagTiers?.filter((t) => t.tier === "voted").map((t) => t.name)).toEqual(["Fantasy", "Fiction", "magic", "adventurous"]);
     // A record stored before moods were taken has no `moods` and still merges.
     const { moods: _, ...old } = parseHardcoverBook(ROW)!;
-    expect(mergeLinks([{ source: "hardcover", sourceId: "426728", rawData: old } as unknown as MediaLink], "book").tags).toEqual(["Fantasy", "Fiction", "magic"]);
+    expect(mergeLinks([{ source: "hardcover", sourceId: "426728", rawData: old } as unknown as MediaLink], "book", NO_CORRECTIONS).tags).toEqual(["Fantasy", "Fiction", "magic"]);
   });
 
   it("matches a Hardcover record to a book on the folded title and a shared author", () => {
@@ -229,13 +230,13 @@ describe("a book held by both", () => {
   const hcLink = { source: "hardcover", sourceId: "1", rawData: DUNE_HC } as unknown as MediaLink;
 
   it("takes its title, series and cover from Open Library, its date from Hardcover, and no Hardcover rating", () => {
-    const m = mergeLinks([olLink, hcLink], "book");
+    const m = mergeLinks([olLink, hcLink], "book", NO_CORRECTIONS);
     expect(m.title).toBe("Dune");
     expect(m.collection).toBe("Dune");
     expect(m.posterUrl).toBe("https://covers.openlibrary.org/b/id/11481354-L.jpg");
     // Hardcover's cover only where Open Library has none (Nils, 2026-10-17).
     const noCover = { ...olLink, rawData: { ...(olLink as any).rawData, cover_i: undefined } } as unknown as MediaLink;
-    expect(mergeLinks([noCover, hcLink], "book").posterUrl).toBe(DUNE_HC.cover);
+    expect(mergeLinks([noCover, hcLink], "book", NO_CORRECTIONS).posterUrl).toBe(DUNE_HC.cover);
     expect(m.releaseDate).toBe("1965-08-01");
     expect(m.authors).toEqual(["Frank Herbert"]);
     // Open Library's first ISBN as it lists it: its normalizer predates Hardcover and is unchanged.
@@ -247,17 +248,17 @@ describe("a book held by both", () => {
   it("keeps Open Library's date when Hardcover's names another year", () => {
     // An edition's date, or a placeholder: the first year of print is the safer one.
     const reprint = { ...hcLink, rawData: { ...DUNE_HC, releaseDate: "2005-08-02" } } as unknown as MediaLink;
-    expect(mergeLinks([olLink, reprint], "book").releaseDate).toBe("1965-08-01");
+    expect(mergeLinks([olLink, reprint], "book", NO_CORRECTIONS).releaseDate).toBe("1965-08-01");
     // The same year: Hardcover's, first by priority.
     const sameYear = { ...hcLink, rawData: { ...DUNE_HC, releaseDate: "1965-06-01" } } as unknown as MediaLink;
-    expect(mergeLinks([olLink, sameYear], "book").releaseDate).toBe("1965-06-01");
+    expect(mergeLinks([olLink, sameYear], "book", NO_CORRECTIONS).releaseDate).toBe("1965-06-01");
     // Hardcover alone: its date.
-    expect(mergeLinks([reprint], "book").releaseDate).toBe("2005-08-02");
+    expect(mergeLinks([reprint], "book", NO_CORRECTIONS).releaseDate).toBe("2005-08-02");
   });
 
   it("gives the score an author and a series off a Hardcover-only book", () => {
     const rothfuss = { source: "hardcover", sourceId: "426728", rawData: parseHardcoverBook(ROW) } as unknown as MediaLink;
-    const m = mergeLinks([rothfuss], "book");
+    const m = mergeLinks([rothfuss], "book", NO_CORRECTIONS);
     expect(m).toMatchObject({ title: "The Doors of Stone", collection: "The Kingkiller Chronicle", releaseDate: null, communityRatings: [] });
     const facets = extractFacets([rothfuss], "book", m);
     expect(facets).toEqual(expect.arrayContaining([

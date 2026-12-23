@@ -306,7 +306,7 @@ describe('step 9', () => {
               ('tmdb-only', NULL, NULL, 2, ${NOW}), ('real', 1, 7, 6, ${NOW})`);
     await migrate(db);
     expect(raw.prepare('SELECT media_item_id FROM up_next').all()).toEqual([{ media_item_id: 'real' }]);
-    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 9 });
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: SCHEMA_VERSION });
   });
 });
 

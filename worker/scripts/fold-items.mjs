@@ -32,6 +32,11 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { registerHooks } from "node:module";
+import { resolve as aliasResolve } from "../../scripts/alias-hooks.mjs";
+
+registerHooks({ resolve: aliasResolve });
+const { moveTitleVotesSql } = await import("../src/votes.ts");
 
 const [pairsFile, ...flags] = process.argv.slice(2);
 const where = flags.includes("--remote") ? "--remote" : flags.includes("--local") ? "--local" : null;
@@ -134,6 +139,7 @@ for (const { port, target } of pairs) {
   // lookup or resolve of it lands there instead of creating it again
   // (provider_aliases, migration 0004).
   sql.push(`INSERT OR IGNORE INTO provider_aliases (source, source_id, media_type, media_item_id) SELECT source, source_id, media_type, '${target}' FROM media_links WHERE media_item_id = '${port}';`);
+  sql.push(...moveTitleVotesSql(port, target).map((s) => `${s};`));
   sql.push(`UPDATE OR IGNORE item_ip_override SET media_item_id = '${target}' WHERE media_item_id = '${port}';`);
   for (const t of ["item_ip_override", "item_doc", "media_external_ids", "media_links"]) sql.push(`DELETE FROM ${t} WHERE media_item_id = '${port}';`);
   sql.push(`DELETE FROM media_items WHERE id = '${port}';`);

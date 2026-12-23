@@ -20,6 +20,7 @@
 
 import { all, first } from "./d1";
 import { dropStateCounts } from "./keptCounts";
+import { recountWithout } from "./votes";
 
 // ── Which tables hold this user's data ──────────────────────────────────────
 
@@ -104,7 +105,7 @@ export interface AccountDeletionResult {
  * and a merge delete them all. A new per-account counter goes here.
  */
 export function accountBudgetKinds(userId: string): string[] {
-  return ["user_writes", "small_saves", "export", "merges", "user_reads", "promotions"].map((k) => `${k}:${userId}`);
+  return ["user_writes", "small_saves", "export", "merges", "user_reads", "promotions", "votes"].map((k) => `${k}:${userId}`);
 }
 
 function deleteAccountBudgets(db: D1Database, userId: string): D1PreparedStatement {
@@ -115,13 +116,15 @@ function deleteAccountBudgets(db: D1Database, userId: string): D1PreparedStateme
 export async function deleteAccount(db: D1Database, userId: string): Promise<AccountDeletionResult> {
   const tables = await userScopedTables(db);
   const results = await db.batch([
+    // What everybody sees of this account's votes is their count (votes.ts).
+    recountWithout(db, userId),
     ...tables.map((t) => db.prepare(`DELETE FROM "${t}" WHERE user_id = ?`).bind(userId)),
     db.prepare("DELETE FROM users WHERE id = ?").bind(userId),
     // The account's own counters of the day carry its id in their name
     // (budget.ts). Not personal data in any useful sense, but the id is, and
     // "everything is deleted" means everything (audit, 2026-11-22).
     deleteAccountBudgets(db, userId),
-  ]);
+  ]).then((all) => all.slice(1));
 
   const perTable: Record<string, number> = {};
   let total = 0;
@@ -149,7 +152,7 @@ export async function deleteAccount(db: D1Database, userId: string): Promise<Acc
 // itemState) and `syncLog` are gone with the server-side sync that produced
 // them; `itemState` is the same data, complete. Identities carry no metadata
 // because none is stored.
-export const ACCOUNT_EXPORT_SCHEMA_VERSION = 7;
+export const ACCOUNT_EXPORT_SCHEMA_VERSION = 8;
 
 function parseStringList(raw: string | null): string[] {
   if (!raw) return [];
@@ -175,7 +178,7 @@ export async function buildAccountExportJson(db: D1Database, userId: string, now
   }>(db, "SELECT id, created_at, last_seen_at, country, platforms, media_types FROM users WHERE id = ?", [userId]);
   if (!user) return null;
 
-  const [identities, itemState, episodes, hidden, scoreReports, follows] = await db.batch<{ j: string | null }>([
+  const [identities, itemState, episodes, hidden, scoreReports, follows, votes] = await db.batch<{ j: string | null }>([
     db.prepare(
       `SELECT json_group_array(json_object('provider', provider, 'providerUserId', provider_user_id,
               'displayName', display_name, 'avatarUrl', avatar_url, 'createdAt', created_at)) j
@@ -216,6 +219,13 @@ export async function buildAccountExportJson(db: D1Database, userId: string, now
       `SELECT json_group_array(json_object('facetId', facet_id, 'mode', mode, 'label', label, 'followedAt', followed_at)) j
          FROM (SELECT facet_id, mode, label, followed_at FROM user_facet_follows WHERE user_id = ? ORDER BY followed_at, facet_id)`,
     ).bind(userId),
+    // Your votes on titles' tags (migration 0015).
+    db.prepare(
+      `SELECT json_group_array(json_object('mediaItemId', media_item_id, 'title', title, 'tag', tag_key, 'vote', vote, 'votedAt', updated_at)) j
+         FROM (SELECT v.media_item_id, m.title, v.tag_key, v.vote, v.updated_at
+                 FROM user_item_votes v LEFT JOIN media_items m ON m.id = v.media_item_id
+                WHERE v.user_id = ? ORDER BY v.updated_at, v.media_item_id, v.tag_key)`,
+    ).bind(userId),
   ]);
   const list = (r: D1Result<{ j: string | null }>) => r.results?.[0]?.j ?? "[]";
 
@@ -231,6 +241,7 @@ export async function buildAccountExportJson(db: D1Database, userId: string, now
       "'hidden' lists titles you asked Fandex to stop suggesting. They stay in the catalog and in your library.",
       "'scoreReports' holds counts your device sent about how your match compared with your own ratings, per medium. No title and no rating is in them.",
       "'follows' lists the tags, people, studios and franchises you asked Fandex to treat as something you seek out, or to keep away from you.",
+      "'votes' lists your votes on whether a tag describes a title: 1 is yes, -1 is no. Everybody else only sees how many people voted.",
       "Fandex stores no access tokens for your connected accounts. They stay on your device.",
       "Titles are shown for convenience; the catalog itself is shared and is not part of your personal data.",
     ],
@@ -246,7 +257,7 @@ export async function buildAccountExportJson(db: D1Database, userId: string, now
   const headJson = JSON.stringify(head);
   return (
     `${headJson.slice(0, -1)},"identities":${list(identities)},"itemState":${list(itemState)},` +
-    `"episodes":${list(episodes)},"hidden":${list(hidden)},"scoreReports":${list(scoreReports)},"follows":${list(follows)}}`
+    `"episodes":${list(episodes)},"hidden":${list(hidden)},"scoreReports":${list(scoreReports)},"follows":${list(follows)},"votes":${list(votes)}}`
   );
 }
 
@@ -321,6 +332,10 @@ const EPISODE_CONFLICT = `
   EXISTS (SELECT 1 FROM user_episode_state t
            WHERE t.user_id = ?2 AND t.media_item_id = f.media_item_id
              AND t.season_number = f.season_number AND t.episode_number = f.episode_number)`;
+
+const VOTE_CONFLICT = (v: string) => `
+  EXISTS (SELECT 1 FROM user_item_votes t
+           WHERE t.user_id = ?2 AND t.media_item_id = ${v}.media_item_id AND t.kind = ${v}.kind AND t.tag_key = ${v}.tag_key)`;
 
 export async function mergeConflicts(db: D1Database, fromUserId: string, intoUserId: string): Promise<MergeConflicts> {
   const ids = [fromUserId, intoUserId];
@@ -456,6 +471,11 @@ export async function mergeAccounts(
       `DELETE FROM user_facet_follows AS f WHERE f.user_id = ?1
          AND EXISTS (SELECT 1 FROM user_facet_follows t WHERE t.user_id = ?2 AND t.facet_id = f.facet_id)`,
     ).bind(loser, winner),
+    // One person has one vote. Where both accounts voted on a tag, the picked
+    // side's stands, and the counts lose the other's before it goes.
+    recountWithout(db, loser, VOTE_CONFLICT("v"), winner),
+    db.prepare(`DELETE FROM user_item_votes AS v WHERE v.user_id = ?1 AND ${VOTE_CONFLICT("v")}`).bind(loser, winner),
+    db.prepare("UPDATE users SET votes_rev = votes_rev + 1 WHERE id = ?").bind(intoUserId),
   ];
   const moveStart = statements.length;
   for (const t of tables) {

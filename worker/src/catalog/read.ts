@@ -11,6 +11,7 @@ import type { MediaLink, MediaType, Source } from "@/types";
 import { kvGet, kvSet } from "../budget";
 import { all, first, nowSeconds, run } from "../d1";
 import { poolSize } from "../keptCounts";
+import { CORRECTIONS_SQL, parseCorrections, type CorrectionRow } from "./corrections";
 import { DERIVE_VERSION } from "./derive";
 
 // ── One item ─────────────────────────────────────────────────────────────────
@@ -25,11 +26,14 @@ interface ItemDocRow {
   facets: string | null;
   merged: string | null;
   derive_version: number | null;
+  pace: string | null;
+  moods: string | null;
 }
 
 const ITEM_DOC_SELECT = `
-  SELECT mi.id, mi.type, mi.slug, mi.browsed, mi.updated_at, d.vector, d.facets, d.merged, d.derive_version
-    FROM media_items mi LEFT JOIN item_doc d ON d.media_item_id = mi.id`;
+  SELECT mi.id, mi.type, mi.slug, mi.browsed, mi.updated_at, d.vector, d.facets, d.merged, d.derive_version, f.pace, NULLIF(f.moods, '') moods
+    FROM media_items mi LEFT JOIN item_doc d ON d.media_item_id = mi.id
+    LEFT JOIN item_mood_pace f ON f.media_item_id = mi.id`;
 
 /**
  * The detail payload for one item, as a JSON string, or null.
@@ -65,7 +69,9 @@ export async function itemDetailJson(
   return (
     `{"id":${JSON.stringify(row.id)},"type":${JSON.stringify(row.type)},"slug":${JSON.stringify(row.slug)},` +
     `"inPool":${row.browsed === 0},"updatedAt":${row.updated_at},"deriveVersion":${DERIVE_VERSION},"region":${JSON.stringify(region)},` +
-    `"vector":${row.vector},"facets":${row.facets},"merged":${merged}}`
+    `"vector":${row.vector},"facets":${row.facets},"merged":${merged},` +
+    // As stored, a comma list: the page parses it with the picker's own `parseMoods` (src/lib/moodPace.ts).
+    `"moodPace":${row.pace || row.moods ? JSON.stringify({ pace: row.pace, moods: row.moods }) : "null"}}`
   );
 }
 
@@ -75,11 +81,11 @@ export async function itemDetailJson(
  * link) kept its old doc until something rewrote the row.
  */
 async function mergedForRegion(db: D1Database, id: string, type: MediaType, region: string, stale = false): Promise<string | null> {
-  const rows = await all<{ source: string; source_id: string; release_date: string | null; last_synced: number; raw_data: string }>(
-    db,
-    "SELECT source, source_id, release_date, last_synced, raw_data FROM media_links WHERE media_item_id = ?",
-    [id],
-  );
+  const [linkRes, corrRes] = await db.batch([
+    db.prepare("SELECT source, source_id, release_date, last_synced, raw_data FROM media_links WHERE media_item_id = ?").bind(id),
+    db.prepare(CORRECTIONS_SQL).bind(id),
+  ]);
+  const rows = linkRes.results as { source: string; source_id: string; release_date: string | null; last_synced: number; raw_data: string }[];
   // Only TMDB carries per-region data. Without it the default doc is already right.
   if (!stale && !rows.some((r) => r.source === "tmdb")) return null;
   const links: MediaLink[] = rows.map((r) => {
@@ -91,7 +97,7 @@ async function mergedForRegion(db: D1Database, id: string, type: MediaType, regi
     };
   });
   // `tagTiers` is the facets' input, not part of a doc (derive.ts strips it the same way).
-  const { tagTiers: _tiers, ...full } = mergeLinks(links, type, region);
+  const { tagTiers: _tiers, ...full } = mergeLinks(links, type, parseCorrections(corrRes.results as CorrectionRow[]), region);
   return JSON.stringify({ ...full, sources: full.sources.map((s) => ({ source: s.source, sourceId: s.sourceId })) });
 }
 

@@ -49,6 +49,7 @@ import { resolve as aliasResolve } from "../../scripts/alias-hooks.mjs";
 
 registerHooks({ resolve: aliasResolve });
 const { deriveItem, buildVector, DERIVE_VERSION } = await import("../src/catalog/derive.ts");
+const { moveTitleVotesSql, markCorrectionsSql } = await import("../src/votes.ts");
 const { normalizeName } = await import("../../src/lib/normalize.ts");
 const { extractCrossIds } = await import("../../src/lib/matcherPure.ts");
 
@@ -235,6 +236,7 @@ if (removedLeft.length) throw new Error(`links still on removed titles: ${remove
 for (const id of removed) {
   sql.push(`UPDATE provider_aliases SET media_item_id = ${q(idOf(redirects.find((r) => r.from === slugOf(id))?.to ?? slugOf(id)))} WHERE media_item_id = ${q(id)};`);
   const target = redirects.find((r) => r.from === slugOf(id));
+  if (target) sql.push(...moveTitleVotesSql(id, idOf(target.to)).map((s) => `${s};`));
   if (target) sql.push(`UPDATE OR IGNORE item_ip_override SET media_item_id = ${q(idOf(target.to))} WHERE media_item_id = ${q(id)};`);
   for (const t of ["item_ip_override", "item_doc", "media_external_ids", "provider_aliases"]) sql.push(`DELETE FROM ${t} WHERE media_item_id = ${q(id)};`);
   sql.push(`DELETE FROM media_items WHERE id = ${q(id)};`);
@@ -249,7 +251,8 @@ for (const id of touched) {
   const row = itemById.get(id);
   const ls = linksOf(id).map(parsed);
   if (!ls.length) throw new Error(`${row.slug} would be left with no link`);
-  const derived = deriveItem(type, ls);
+  const derived = deriveItem(type, ls, []);
+  sql.push(`${markCorrectionsSql(id)};`); // What people voted goes back on with the cron's next run.
   const vector = buildVector(derived, { id, slug: row.slug, createdAt: row.created_at });
   const gained = [...userRows.values()].some((r) => r.media_item_id === id) || folds.some((f) => idOf(f.to) === id);
   sql.push(`UPDATE media_items SET title = ${q(derived.canonical.title)}, norm_title = ${q(normalizeName(derived.canonical.title))}, release_date = ${q(derived.canonical.releaseDate)}, poster_url = ${q(derived.canonical.posterUrl)}, vote_count = ${q(derived.voteCount)}, vote_average = ${q(derived.voteAverage)}${gained && row.browsed ? ", browsed = 0" : ""}, updated_at = unixepoch() WHERE id = ${q(id)};`);

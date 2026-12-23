@@ -86,6 +86,11 @@ export interface Env {
   DAILY_USER_WRITE_CAP_PER_USER?: string;
   /** Rows one account may read from its own state per UTC day (audit D2). Optional; me.ts has the default. */
   DAILY_USER_READ_CAP_PER_USER?: string;
+  /** "1" switches voting on tags on (src/votes.ts), once the privacy policy names it. */
+  TAG_VOTES?: string;
+  /** Votes per UTC day, everybody together and one account's share. Optional; votes.ts has the defaults. */
+  DAILY_VOTES_CAP?: string;
+  DAILY_VOTES_PER_USER?: string;
   /** New titles one account may put into the shared pool per UTC day (audit D11). Optional; me.ts has the default. */
   DAILY_PROMOTIONS_PER_USER?: string;
   /**

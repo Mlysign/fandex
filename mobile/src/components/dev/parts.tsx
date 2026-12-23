@@ -333,7 +333,7 @@ export function SplitBars({ rows, labelA, labelB, emptyNote }: {
 const SPLIT_A = color.accent;
 const SPLIT_B = color.scoreBaseline;
 
-export type DevPage = 'overview' | 'website' | 'app' | 'accounts' | 'scorecheck' | 'weights' | 'taxonomy';
+export type DevPage = 'overview' | 'website' | 'app' | 'accounts' | 'scorecheck' | 'weights' | 'taxonomy' | 'votes';
 
 /**
  * The admin area in two groups (Nils, 2026-12-07): numbers you only read, and the
@@ -349,7 +349,7 @@ const DEV_GROUPS: { label: string; links: [DevPage, string, string][] }[] = [
       ['accounts', 'Accounts', '/dev/users'], ['scorecheck', 'Score check', '/dev/score'],
     ],
   },
-  { label: 'Score settings', links: [['weights', 'Weights', '/dev/weights'], ['taxonomy', 'Taxonomy', '/dev/taxonomy']] },
+  { label: 'Score settings', links: [['weights', 'Weights', '/dev/weights'], ['taxonomy', 'Taxonomy', '/dev/taxonomy'], ['votes', 'Tag votes', '/dev/votes']] },
 ];
 
 export function DashHeader({ title, subtitle, here, children }: { title: string; subtitle: string; here: DevPage; children?: ReactNode }) {

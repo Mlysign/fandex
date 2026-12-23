@@ -53,11 +53,17 @@ async function counted(user = USER): Promise<Record<string, number>> {
   ).bind(user).all<{ k: string; n: number; mx: number | null }>();
   const out: Record<string, number> = {};
   for (const r of res.results) { out[r.k] = r.n; out[`${r.k}UpdatedAt`] = r.mx ?? 0; }
-  return out;
+  // Not a count: a counter of the person's own (votes.ts).
+  const rev = await db.prepare("SELECT votes_rev FROM users WHERE id = ?").bind(user).first<{ votes_rev: number }>();
+  return { ...out, votes: rev?.votes_rev ?? 0, votesUpdatedAt: 0 };
 }
 
-const kept = (user = USER) =>
-  db.prepare(STATE_COUNTED_SQL).bind(user).first<Record<"items" | "episodes" | "hidden", string | null>>();
+const kept = async (user = USER) => {
+  const row = await db.prepare(STATE_COUNTED_SQL).bind(user).first<Record<"items" | "episodes" | "hidden", string | null> & { votes_rev: number }>();
+  if (!row) return row;
+  const { votes_rev: _, ...counts } = row;
+  return counts;
+};
 
 /** `n` watched episodes of the show, written straight to the table, so nothing is dropped. */
 const episodes = (n: number, user = USER) =>
@@ -73,7 +79,7 @@ describe("the state counts", () => {
 
     // An account with nothing, in the shape and the key order a device has always been sent.
     expect(JSON.stringify(await stateCounts(db, USER))).toBe(
-      '{"items":0,"itemsUpdatedAt":0,"episodes":0,"episodesUpdatedAt":0,"hidden":0,"hiddenUpdatedAt":0}',
+      '{"items":0,"itemsUpdatedAt":0,"episodes":0,"episodesUpdatedAt":0,"hidden":0,"hiddenUpdatedAt":0,"votes":0,"votesUpdatedAt":0}',
     );
     await same();
 

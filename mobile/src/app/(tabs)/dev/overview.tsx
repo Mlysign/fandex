@@ -29,6 +29,7 @@ const PAGES: [string, string, string][] = [
   ['Score check', '/dev/score', 'How close the Fandex Score lands to the ratings people actually give.'],
   ['Weights', '/dev/weights', 'Edit how much each kind of tag and person counts. Changes everyone\'s score.'],
   ['Taxonomy', '/dev/taxonomy', 'Edit tags, categories and franchises, and answer the Review suggestions.'],
+  ['Tag votes', '/dev/votes', 'What people\'s votes changed on which title, and settling a tag by hand.'],
 ];
 
 const VISIT_LABEL: Record<string, string> = { under1: 'Under a minute', '1to5': '1 to 5 minutes', '5to15': '5 to 15 minutes', over15: 'Over 15 minutes' };

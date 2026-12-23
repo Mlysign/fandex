@@ -11,12 +11,21 @@ import { tagTitle } from '~/lib/tagLabel';
 
 export type { TagDisplayGroup };
 
-export function tagGroups(tags: string[], keywords: string[], taxonomy: Taxonomy | null): TagDisplayGroup[] {
-  const items = [...tags, ...keywords].map((t) => {
-    const raw = tagKey(t);
-    const key = taxonomy?.tagAliases.get(raw) ?? raw;
-    return { key, label: taxonomy?.labels.get(`tag|${key}`) ?? tagTitle(t) };
-  });
+/** A tag as a page names it: its bundle's main key and the chosen name. */
+export interface NamedTag { key: string; label: string }
+
+export function nameTag(label: string, taxonomy: Taxonomy | null, spelling = tagKey(label)): NamedTag {
+  const key = taxonomy?.tagAliases.get(spelling) ?? spelling;
+  return { key, label: taxonomy?.labels.get(`tag|${key}`) ?? tagTitle(label) };
+}
+
+/** `more`: tags only this person sees on the title, the ones they said yes to (docs/community-votes.md). */
+export function tagGroups(tags: string[], keywords: string[], taxonomy: Taxonomy | null, more: readonly NamedTag[] = []): TagDisplayGroup[] {
+  return groupNamed([...[...tags, ...keywords].map((t) => nameTag(t, taxonomy)), ...more], taxonomy);
+}
+
+/** Named tags by category, less the ones in an ignored category. */
+export function groupNamed(items: NamedTag[], taxonomy: Taxonomy | null): TagDisplayGroup[] {
   // Without a taxonomy (first launch, offline) the built-in rules still sort
   // every tag into a category; only the hand-made overrides are missing.
   const categories = taxonomy ? [...taxonomy.categories].map(([id, c]) => ({ id, label: c.label, color: '' })) : [];

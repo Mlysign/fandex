@@ -34,6 +34,7 @@ import {
 } from "@/lib/sources/hardcover";
 import { bggConfigured, BggNotConfigured, hotBgg, searchBgg, setBggToken } from "@/lib/sources/bgg";
 import type { Env } from "./env";
+import { tagVotesOn } from "./votes";
 import { hardcoverHalf, useHardcover } from "./hardcover";
 import { allow, cachedAnswer, clientIp, error, json } from "./http";
 
@@ -128,7 +129,7 @@ export async function shelves(c: ShelfCtx, method: string, a: string, b?: string
   useHardcover(c.env);
 
   if (a === "features" && !b) {
-    return json({ boardgames: bggConfigured(), books: true, hardcover: hardcoverConfigured() }, 200, { "Cache-Control": "public, max-age=300" });
+    return json({ boardgames: bggConfigured(), books: true, hardcover: hardcoverConfigured(), tagVotes: tagVotesOn(c.env) }, 200, { "Cache-Control": "public, max-age=300" });
   }
 
   if (a === "search" && (b === "books" || b === "boardgames")) {

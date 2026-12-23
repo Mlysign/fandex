@@ -15,7 +15,7 @@
 // The two related rails are worked out on a device from its catalog copy and
 // come in as `related`, like `personal`. A static page has none.
 
-import { ArrowLeft, ArrowRight, Globe, Share2 } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, Globe, Plus, Share2 } from 'lucide-react-native';
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { buyLinks } from '@/lib/buyLinks';
@@ -28,6 +28,8 @@ import { BrandGlyph, hasBrandMark } from '~/components/BrandGlyph';
 import { ExtLink } from '~/components/ExtLink';
 import { part, useItemPageCss } from '~/components/itemLayout';
 import { Img } from '~/components/Img';
+import { LuggageTag } from '~/components/LuggageTag';
+import { MoodTicket } from '~/components/MoodTicket';
 import { TypeIcon } from '~/components/Logo';
 import { Trailer } from '~/components/Trailer';
 import { T } from '~/components/ui';
@@ -35,7 +37,8 @@ import type { CommunityRating, ItemDetail } from '~/lib/api';
 import { compactCount, longDate, todayIso } from '~/lib/dates';
 import type { Taxonomy } from '~/lib/fandexScore';
 import { ITEM_SCROLL_ID } from '~/lib/prerender';
-import { tagGroups } from '~/lib/itemTags';
+import { nameTag, tagGroups } from '~/lib/itemTags';
+import type { MyVotes } from '~/lib/tagVoting';
 import { color, font, radius, space, TYPE_LABEL } from '~/theme';
 import { t, tn } from '~/lib/i18n';
 
@@ -503,7 +506,10 @@ function TitleBlock({ kind, title, metaParts, metaStyle, dots, ratings, yourRati
 
 // ── The page ─────────────────────────────────────────────────────────────────
 
-export function ItemPage({ item, personal, seal, yourRating, progress, related, footer, taxonomy = null, topInset = 0, bottomInset = 0, onBack, backHref, onShare, onOpenFacet }: {
+/** `mine` is yes (above 0) or no by tag key. `progress` is "1 of 3" for one only this person sees. */
+export interface PageTagVotes { mine: MyVotes; progress: (key: string) => string | null; onVote?: () => void }
+
+export function ItemPage({ item, personal, seal, yourRating, progress, related, footer, taxonomy = null, tagVotes, topInset = 0, bottomInset = 0, onBack, backHref, onShare, onOpenFacet }: {
   item: ItemDetail;
   /** Rendered under the title, before the synopsis. */
   personal?: ReactNode;
@@ -521,6 +527,8 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
   onOpenFacet?: (href: string) => void;
   /** Tag categories, bundles and chosen names. Without it the tags still group, by the built-in rules. */
   taxonomy?: Taxonomy | null;
+  /** What this person said about the tags, and the way to say it. A static page has neither. */
+  tagVotes?: PageTagVotes;
   /** The status bar's height, on a device whose hero runs under it. */
   topInset?: number;
   /** What the last line has to clear, on a device that draws under its navigation buttons. */
@@ -557,7 +565,10 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
   const watchable = item.type === 'movie' || item.type === 'show';
   // In the shop and the language of the country the page was asked for.
   const buy = item.type === 'book' ? buyLinks(m, item.region) : null;
-  const groups = tagGroups(m.tags, m.keywords ?? [], taxonomy);
+  const mine = tagVotes?.mine;
+  // Yours come last in their row: what everybody sees keeps its place.
+  const groups = tagGroups(m.tags, m.keywords ?? [], taxonomy, [...(mine ?? [])].filter(([, v]) => v.vote > 0).map(([key, v]) => nameTag(v.label, taxonomy, key)));
+  const everybodys = new Set([...m.tags, ...(m.keywords ?? [])].map((x) => nameTag(x, taxonomy).key));
   const gameModes = m.gameModes ?? [];
   const dlc = m.dlc ?? [];
   const offer = offerLabel(m.streamingOfferType);
@@ -607,6 +618,7 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
         </View>
 
         {personal}
+        <MoodTicket moodPace={item.moodPace} />
 
         {m.tagline ? <Text {...part('prose')} style={styles.tagline}>{m.tagline}</Text> : null}
         {/* Cleaned here too: a stored description predates the normalizer's clean-up until its title is derived again. */}
@@ -791,37 +803,51 @@ export function ItemPage({ item, personal, seal, yourRating, progress, related, 
           </View>
         ) : null}
 
-        {groups.length || m.platforms.length || gameModes.length ? (
+        {groups.length || m.platforms.length || gameModes.length || tagVotes?.onVote ? (
           <View>
-            <SectionHeading>{t('Tags & details')}</SectionHeading>
-            <View style={styles.tagGroups}>
-              {groups.map((g) => {
-                const tint = g.id === 'genre' ? color.facet.genre : color.facet.tag;
-                return (
-                  <View key={g.id} style={styles.chips}>
-                    <Text style={styles.groupLabel}>{g.label}</Text>
-                    {g.items.map((it) => (
-                      <FacetLink key={it.key} href={`/tag/${keyToSlug(it.key)}`} style={[styles.chip, { backgroundColor: `${tint}21` }]}>
-                        <Text style={[styles.chipText, { color: tint }]}>{it.label}</Text>
+            <View style={styles.tagHead}>
+              <T variant="eyebrow" style={{ color: color.accent }}>{groups.length || tagVotes?.onVote ? t('Tags') : t('Details')}</T>
+              {tagVotes?.onVote ? (
+                <Pressable onPress={tagVotes.onVote} accessibilityRole="button" style={({ pressed }) => [styles.voteButton, pressed && { opacity: 0.6 }]}>
+                  <Plus size={17} color={color.accent} />
+                  <Text style={styles.voteLabel}>{t('Vote or add')}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {groups.map((g) => (
+              <View key={g.id} style={styles.tagRow}>
+                <Text style={styles.tagCategory}>{g.label}</Text>
+                <View style={styles.tags}>
+                  {g.items.map((it) => {
+                    const vote = mine?.get(it.key)?.vote ?? 0;
+                    const onlyMine = !everybodys.has(it.key);
+                    return (
+                      // A tap opens the tag's page, whatever was voted. Voting is behind "Vote or add" (Nils, 2026-12-23).
+                      <FacetLink
+                        key={it.key} href={`/tag/${keyToSlug(it.key)}`} style={styles.tagLink}
+                        label={vote > 0 ? t('{tag}, you said yes', { tag: it.label }) : vote < 0 ? t('{tag}, you said no', { tag: it.label }) : undefined}>
+                        <LuggageTag label={it.label} genre={g.id === 'genre'} mine={vote} onlyMine={onlyMine} note={onlyMine ? tagVotes?.progress(it.key) : null} />
                       </FacetLink>
-                    ))}
-                  </View>
-                );
-              })}
-              {/* Platforms by their display name, once each: "PC" and "PC (Microsoft Windows)" were two chips (2026-10-23). */}
-              {[[t('Platforms'), [...new Set(m.platforms.map(platformLabel))]], [t('Modes & perspective'), gameModes]].map(([label, list]) =>
-                (list as string[]).length ? (
-                  <View key={label as string} style={styles.chips}>
-                    <Text style={styles.groupLabel}>{label as string}</Text>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+            {/* Platforms by their display name, once each: "PC" and "PC (Microsoft Windows)" were two chips (2026-10-23). */}
+            {[[t('Platforms'), [...new Set(m.platforms.map(platformLabel))]], [t('Modes & perspective'), gameModes]].map(([label, list]) =>
+              (list as string[]).length ? (
+                <View key={label as string} style={styles.tagRow}>
+                  <Text style={[styles.tagCategory, { paddingTop: 6 }]}>{label as string}</Text>
+                  <View style={[styles.tags, { gap: space.xs, paddingVertical: 4 }]}>
                     {(list as string[]).map((it) => (
                       <View key={it} style={[styles.chip, { backgroundColor: `${color.textSecondary}1F` }]}>
                         <Text style={[styles.chipText, { color: color.textSecondary }]}>{it}</Text>
                       </View>
                     ))}
                   </View>
-                ) : null,
-              )}
-            </View>
+                </View>
+              ) : null,
+            )}
           </View>
         ) : null}
 
@@ -954,9 +980,16 @@ const styles = StyleSheet.create({
   providerBody: { flex: 1, minWidth: 0, gap: space.xxs },
   attribution: { marginTop: space.sm, alignSelf: 'flex-start' },
 
-  tagGroups: { gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs },
-  groupLabel: { fontFamily: font.sans, fontSize: 10, letterSpacing: 0.4, textTransform: 'uppercase', color: color.textSecondary, marginRight: space.xxs },
+  tagHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 16, marginBottom: space.xs },
+  // 44 to touch, without taking 44 from the page.
+  voteButton: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 44, marginVertical: -14 },
+  voteLabel: { fontFamily: font.sansBold, fontSize: 13, lineHeight: 18, color: color.accent },
+  tagRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  tagCategory: { width: 74, paddingTop: 14, fontFamily: font.sans, fontSize: 11, lineHeight: 16, color: color.textSecondary },
+  tags: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', columnGap: 7 },
+  // 44 to touch around the tag's 32.
+  tagLink: { paddingVertical: 6, maxWidth: '100%' },
   // 24 tall with its 16 px line: the smallest a tap target may be (it was 22).
   chip: { paddingHorizontal: space.sm, paddingVertical: 4, borderRadius: radius.full },
   chipText: { fontFamily: font.sans, fontSize: 12, lineHeight: 16 },

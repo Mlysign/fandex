@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mergeLinks, regionalReleaseDate } from "@/lib/merge";
+import { NO_CORRECTIONS } from "@/lib/tagVotes";
 import { pickRegionalReleaseDate } from "@/lib/sources/normalize";
 import type { MediaLink } from "@/types";
 
@@ -56,9 +57,9 @@ describe("the merged release date", () => {
       { iso_3166_1: "DE", release_dates: [d("2026-09-09", 1), d("2026-10-08", 3)] },
       { iso_3166_1: "US", release_dates: [d("2026-07-20", 1), d("2026-07-24", 3)] },
     ])];
-    expect(mergeLinks(links, "movie", "DE").releaseDate).toBe("2026-10-08");
-    expect(mergeLinks(links, "movie", "US").releaseDate).toBe("2026-07-24");
+    expect(mergeLinks(links, "movie", NO_CORRECTIONS, "DE").releaseDate).toBe("2026-10-08");
+    expect(mergeLinks(links, "movie", NO_CORRECTIONS, "US").releaseDate).toBe("2026-07-24");
     // A country TMDB lists nothing for keeps the primary date.
-    expect(mergeLinks(links, "movie", "FR").releaseDate).toBe("2026-07-15");
+    expect(mergeLinks(links, "movie", NO_CORRECTIONS, "FR").releaseDate).toBe("2026-07-15");
   });
 });

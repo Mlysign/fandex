@@ -43,6 +43,7 @@ import { DB_SIZE_KEY, INTAKE_GAMES_KEY, intakeHousekeeping, LANE, runIntakeStep,
 import { runDeepFeedStep, runPopularFeedStep, runSeriesFeedStep, runSeriesNamesFeedStep } from "./intakeFeeds";
 import { runCompactStep } from "./compactWalk";
 import { runPaceStep } from "./moodPace";
+import { foldVoteAliases, runCorrectionsStep } from "./votes";
 import { runOpenLibraryTitlesStep } from "./openLibraryTitles";
 
 // ── 1. The export ───────────────────────────────────────────────────────────
@@ -813,6 +814,8 @@ export async function runHousekeepingStep(env: Env, now = Date.now()): Promise<{
             AND NOT EXISTS (SELECT 1 FROM user_item_state s WHERE s.media_item_id = m.id)
             AND NOT EXISTS (SELECT 1 FROM user_episode_state e WHERE e.media_item_id = m.id)
             AND NOT EXISTS (SELECT 1 FROM user_hidden_items h WHERE h.media_item_id = m.id)
+            AND NOT EXISTS (SELECT 1 FROM user_item_votes v WHERE v.media_item_id = m.id)
+            AND NOT EXISTS (SELECT 1 FROM item_corrections c WHERE c.media_item_id = m.id)
             AND NOT EXISTS (SELECT 1 FROM baseline_items b WHERE b.media_item_id = m.id)
             AND NOT EXISTS (SELECT 1 FROM item_ip_override o WHERE o.media_item_id = m.id)
           LIMIT ?2)`,
@@ -830,6 +833,13 @@ export async function runHousekeepingStep(env: Env, now = Date.now()): Promise<{
     }
   } catch (e) {
     console.warn("intake_housekeeping_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  // Votes on a tag that has since joined a bundle (votes.ts).
+  try {
+    const moved = await foldVoteAliases(env.DB);
+    if (moved) console.log("vote_aliases_folded", { moved });
+  } catch (e) {
+    console.warn("vote_aliases_failed", { error: e instanceof Error ? e.message : String(e) });
   }
   const dbBytes = dropped.meta.size_after ?? 0;
   if (dbBytes > DB_SIZE_WARN_BYTES) console.error("db_size_high", { dbBytes, warnAt: DB_SIZE_WARN_BYTES });
@@ -1025,6 +1035,13 @@ export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Pr
     if (vr.refreshed || vr.failed) console.log("view_refresh_step", vr);
   } catch (e) {
     console.error("view_refresh_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  // What people voted reaches the titles (votes.ts), ahead of the walks that end the run. One read while nothing waits.
+  try {
+    const cs = await runCorrectionsStep(env);
+    if (cs.applied || cs.retried) console.log("corrections_step", cs);
+  } catch (e) {
+    console.error("corrections_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
   try {
     const b = await runBaselineStep(env);

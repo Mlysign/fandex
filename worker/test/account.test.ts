@@ -42,7 +42,7 @@ describe("which tables are personal", () => {
 
   it("finds exactly the personal tables in the real schema", async () => {
     expect(await userScopedTables(db)).toEqual([
-      "score_report", "user_episode_state", "user_facet_follows", "user_hidden_items", "user_identities", "user_item_state",
+      "score_report", "user_episode_state", "user_facet_follows", "user_hidden_items", "user_identities", "user_item_state", "user_item_votes",
     ]);
   });
 
@@ -114,7 +114,7 @@ describe("export", () => {
     const { film, show, game } = await seedUser(a, "g-a");
     const ex = JSON.parse((await buildAccountExportJson(db, a, new Date("2026-10-04T12:00:00Z")))!);
 
-    expect(ex).toMatchObject({ schemaVersion: 7, service: "fandex", exportedAt: "2026-10-04T12:00:00.000Z" });
+    expect(ex).toMatchObject({ schemaVersion: 8, service: "fandex", exportedAt: "2026-10-04T12:00:00.000Z" });
     expect(ex.user).toMatchObject({ id: a, country: "DE", platforms: ["s:netflix", "p:pc"], mediaTypes: ["movie", "show"] });
     expect(ex.identities).toEqual([expect.objectContaining({ provider: "google", providerUserId: "g-a", displayName: "Nils" })]);
     expect(ex.itemState).toHaveLength(2);

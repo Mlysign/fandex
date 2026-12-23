@@ -245,6 +245,14 @@ async function detail(p) {
 }
 step(`${details.size} titles loaded (${fetched} fetched, ${details.size - fetched} from the last build, ${gone} gone)`);
 
+// What each title does for you and how much time it takes: one list for all of
+// them, because a judgment moves no title's `updatedAt` and so no kept page.
+{
+  const list = await getJson(`${API}/v1/catalog/mood-pace`);
+  const of = new Map((list?.groups ?? []).flatMap(([pace, moods, ids]) => ids.map((id) => [id, { pace: pace || null, moods: moods || null }])));
+  for (const [id, item] of details) item.moodPace = of.get(id) ?? null;
+}
+
 // ── 4. The pages ─────────────────────────────────────────────────────────────
 
 fs.rmSync(STAGE, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });

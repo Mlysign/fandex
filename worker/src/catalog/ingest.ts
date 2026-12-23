@@ -30,10 +30,12 @@ import { normalizeName } from "@/lib/normalize";
 import { extractYear } from "@/lib/merge";
 import { extractCrossIds, mergeRawData } from "@/lib/matcherPure";
 import { slugCandidate } from "@/lib/publicUrl";
+import { NO_CORRECTIONS, type TagCorrections } from "@/lib/tagVotes";
 import type { MediaType, Source } from "@/types";
 import { all, first, isConstraintError, stmt } from "../d1";
 import { addToPoolCountSql } from "../keptCounts";
 import { paceOfDerived, paceStatement } from "../moodPace";
+import { CORRECTIONS_SQL, parseCorrections, type CorrectionRow } from "./corrections";
 import { buildVector, deriveItem, DERIVE_VERSION, type ParsedLink } from "./derive";
 import { seasonRowsFromTmdb, storeShowSeasons } from "./seasons";
 
@@ -311,7 +313,7 @@ async function createItem(
   const link: ParsedLink = {
     source: item.source, sourceId: item.sourceId, releaseDate: item.releaseDate, lastSynced: now, data: projected,
   };
-  const derived = deriveItem(item.type, [link]);
+  const derived = deriveItem(item.type, [link], NO_CORRECTIONS);
   // The MERGED title, not the source's: matcher.ts ran remergeItem before
   // ensureItemSlug for the same reason. The slug is built from the title the
   // page will show, and it never changes afterwards.
@@ -440,7 +442,7 @@ async function writeLinkAndRederiveOnce(
   projected: any,
   projectionVersion: number,
 ): Promise<void> {
-  const [itemRes, linksRes, extRes, tokenRes] = await db.batch([
+  const [itemRes, linksRes, extRes, tokenRes, corrRes] = await db.batch([
     stmt(db, "SELECT id, type, slug, created_at FROM media_items WHERE id = ?", [mediaItemId]),
     stmt(
       db,
@@ -449,6 +451,7 @@ async function writeLinkAndRederiveOnce(
     ),
     stmt(db, "SELECT source, external_id FROM media_external_ids WHERE media_item_id = ?", [mediaItemId]),
     stmt(db, LINKS_TOKEN_SQL, [mediaItemId]),
+    stmt(db, CORRECTIONS_SQL, [mediaItemId]),
   ]);
   const token = (tokenRes.results as { token: string }[])[0]?.token ?? "";
   const row = (itemRes.results as ItemRow[])[0];
@@ -476,7 +479,7 @@ async function writeLinkAndRederiveOnce(
          projection_version = excluded.projection_version, raw_data = excluded.raw_data`,
       [item.source, item.sourceId, item.type, mediaItemId, item.title, item.releaseDate, now, projectionVersion, storedJson(item.source, projected)],
     ),
-    ...rederiveStatements(db, row, links, extRes.results as { source: string; external_id: string }[]),
+    ...rederiveStatements(db, row, links, extRes.results as { source: string; external_id: string }[], parseCorrections(corrRes.results as CorrectionRow[])),
   ];
   await db.batch(statements);
 }
@@ -490,7 +493,7 @@ async function writeLinkAndRederiveOnce(
  * under the current version itself.
  */
 export async function rederiveItem(db: D1Database, row: ItemRow): Promise<boolean> {
-  const [linksRes, extRes, tokenRes] = await db.batch([
+  const [linksRes, extRes, tokenRes, corrRes] = await db.batch([
     stmt(
       db,
       "SELECT source, source_id, media_type, release_date, last_synced, raw_data FROM media_links WHERE media_item_id = ?",
@@ -498,13 +501,14 @@ export async function rederiveItem(db: D1Database, row: ItemRow): Promise<boolea
     ),
     stmt(db, "SELECT source, external_id FROM media_external_ids WHERE media_item_id = ?", [row.id]),
     stmt(db, LINKS_TOKEN_SQL, [row.id]),
+    stmt(db, CORRECTIONS_SQL, [row.id]),
   ]);
   const token = (tokenRes.results as { token: string }[])[0]?.token ?? "";
   const links = (linksRes.results as LinkRow[]).map(parseLink);
   try {
     await db.batch([
       stmt(db, LINKS_GUARD_SQL, [token, row.id]),
-      ...rederiveStatements(db, row, links, extRes.results as { source: string; external_id: string }[]),
+      ...rederiveStatements(db, row, links, extRes.results as { source: string; external_id: string }[], parseCorrections(corrRes.results as CorrectionRow[])),
     ]);
     return true;
   } catch (e) {
@@ -522,8 +526,9 @@ export function rederiveStatements(
   row: ItemRow,
   links: ParsedLink[],
   storedExternalIds: { source: string; external_id: string }[],
+  corrections: TagCorrections,
 ): D1PreparedStatement[] {
-  const derived = deriveItem(row.type as MediaType, links);
+  const derived = deriveItem(row.type as MediaType, links, corrections);
   const vector = buildVector(derived, { id: row.id, slug: row.slug, createdAt: row.created_at });
 
   const statements: D1PreparedStatement[] = [

@@ -1,4 +1,5 @@
 import type { Source, MediaLink, EnrichedItem, MediaType, CommunityRating, TagTier } from "@/types";
+import { NO_CORRECTIONS, type TagCorrections } from "./tagVotes";
 import { type SourceNormalized, normalizeSource } from "./sources/normalize";
 import { DEFAULT_COUNTRY } from "./countries";
 import { tagKey } from "./facets";
@@ -74,8 +75,15 @@ export const TIER_CAPS: Record<TagTier, number> = { genre: 12, theme: 12, voted:
  * under the next tier that lists it: Steam's fifteenth voted tag is often the
  * specific one ("Heist", "Medieval"), and IGDB keys it too. The facets are
  * built from this, not from `tags`.
+ *
+ * The one place a title's corrections apply (tagVotes.ts, docs/community-votes.md).
+ * A removed tag is out in every spelling. A confirmed one stands at the head of
+ * the voted tier whatever listed it, on top of that tier's cap, so it counts in
+ * full and takes no crowd tag's place; the keyword place it held goes to the
+ * next keyword. A confirmed GENRE stays one: everybody agrees an action film is
+ * Action, which says little about anybody's taste.
  */
-function mergeTagTiers(norm: Map<Source, SourceNormalized>): { name: string; tier: TagTier; rank: number }[] {
+function mergeTagTiers(norm: Map<Source, SourceNormalized>, corrections: TagCorrections): { name: string; tier: TagTier; rank: number }[] {
   const seen = new Map<string, { name: string; at: Partial<Record<TagTier, number>> }>();
   let position = 0;
   for (const s of TAG_SOURCES) {
@@ -88,19 +96,35 @@ function mergeTagTiers(norm: Map<Source, SourceNormalized>): { name: string; tie
       position++;
     }
   }
+  for (const key of removedTagKeys(corrections)) seen.delete(key);
+  const confirmed: string[] = [];
+  for (const c of corrections) {
+    if (c.state !== "confirmed") continue;
+    const listed = [c.key, ...c.spellings].filter((k) => seen.has(k));
+    if (listed.some((k) => seen.get(k)?.at.genre !== undefined)) continue;
+    confirmed.push(listed.length ? (seen.get(listed[0]) as { name: string }).name : c.label);
+    for (const k of listed) seen.delete(k);
+  }
   const out: { name: string; tier: TagTier; rank: number }[] = [];
   const placed = new Set<string>();
   for (const tier of TIER_ORDER) {
+    const first = tier === "voted" ? confirmed : [];
+    first.forEach((name, i) => out.push({ name, tier, rank: i + 1 }));
     const inTier: { key: string; name: string; order: number }[] = [];
     for (const [key, e] of seen) {
       if (!placed.has(key) && e.at[tier] !== undefined) inTier.push({ key, name: e.name, order: e.at[tier] as number });
     }
     inTier.sort((a, b) => a.order - b.order).slice(0, TIER_CAPS[tier]).forEach((e, i) => {
       placed.add(e.key);
-      out.push({ name: e.name, tier, rank: i + 1 });
+      out.push({ name: e.name, tier, rank: first.length + i + 1 });
     });
   }
   return out;
+}
+
+/** Every key a removal covers: the tag's own and its bundle's other spellings. */
+export function removedTagKeys(corrections: TagCorrections): Set<string> {
+  return new Set(corrections.filter((c) => c.state === "removed").flatMap((c) => [c.key, ...c.spellings]));
 }
 
 /**
@@ -119,9 +143,9 @@ function mergeTagTiers(norm: Map<Source, SourceNormalized>): { name: string; tie
  */
 export const KEYWORD_DISPLAY_CAP = 24;
 
-/** Every source's keyword-tier tags in source order, one per tag key: the page's list, `KEYWORD_DISPLAY_CAP` at most. */
-function keywordNames(norm: Map<Source, SourceNormalized>): string[] {
-  const seen = new Set<string>();
+/** Every source's keyword-tier tags in source order, one per tag key: the page's list, `KEYWORD_DISPLAY_CAP` at most, without the removed. */
+function keywordNames(norm: Map<Source, SourceNormalized>, corrections: TagCorrections): string[] {
+  const seen = removedTagKeys(corrections);
   const out: string[] = [];
   for (const s of TAG_SOURCES) {
     for (const t of norm.get(s)?.tiers ?? []) {
@@ -145,7 +169,8 @@ function normalizeAll(mediaLinks: { source: Source; data: any }[], type: MediaTy
 
 // ── Main merge function ───────────────────────────────────────────
 
-export function mergeLinks(mediaLinks: MediaLink[], type: MediaType, region: string = DEFAULT_COUNTRY): Omit<EnrichedItem, "id" | "type" | "platformSources"> {
+/** `corrections` is required on purpose: a caller that forgot them would bring a removed tag back. */
+export function mergeLinks(mediaLinks: MediaLink[], type: MediaType, corrections: TagCorrections, region: string = DEFAULT_COUNTRY): Omit<EnrichedItem, "id" | "type" | "platformSources"> {
   const norm = normalizeAll(mediaLinks.map((l) => ({ source: l.source, data: l.rawData })), type);
 
   // ── Single-value fields (priority order) ──────────────────────
@@ -212,7 +237,7 @@ export function mergeLinks(mediaLinks: MediaLink[], type: MediaType, region: str
   const images = dedup(unionValues(IMAGE_SOURCES, norm, "images"));
   // The tags in tier order, so the display cut below never drops a genre for
   // a keyword, and the page's chips are the facets the score reads.
-  const tagTiers = mergeTagTiers(norm);
+  const tagTiers = mergeTagTiers(norm, corrections);
   const tags = dedup(tagTiers.map((t) => t.name));
   const platforms = dedup(unionValues(PLATFORM_SOURCES, norm, "platforms"));
 
@@ -246,7 +271,7 @@ export function mergeLinks(mediaLinks: MediaLink[], type: MediaType, region: str
   // Every source's keyword tier, for the page: TMDB's keywords, IGDB's, a book's
   // subjects. TMDB's alone until 2026-11-26, so a film showed the keywords the
   // score does not count and a book or a game did not.
-  const keywords = keywordNames(norm);
+  const keywords = keywordNames(norm, corrections);
 
   // IMDb id — from TMDB external_ids/imdb_id or Trakt ids.
   const imdbId = pickField(["tmdb", "trakt"], norm, "imdbId");
@@ -405,8 +430,8 @@ export function explainMerge(mediaLinks: MediaLink[], type: MediaType): MergeFie
 
   // ── Union fields (same source lists + slices as mergeLinks) ───
   unionRow("images", IMAGE_SOURCES, dedup(unionValues(IMAGE_SOURCES, norm, "images")).slice(0, 12), (x) => x);
-  unionRow("tags", TAG_SOURCES, dedup(mergeTagTiers(norm).map((t) => t.name)).slice(0, 30), (x) => x);
-  unionRow("keywords", TAG_SOURCES, keywordNames(norm), (x) => x);
+  unionRow("tags", TAG_SOURCES, dedup(mergeTagTiers(norm, NO_CORRECTIONS).map((t) => t.name)).slice(0, 30), (x) => x);
+  unionRow("keywords", TAG_SOURCES, keywordNames(norm, NO_CORRECTIONS), (x) => x);
   unionRow("platforms", PLATFORM_SOURCES, dedup(unionValues(PLATFORM_SOURCES, norm, "platforms")).slice(0, 10), (x) => x);
   unionRow("communityRatings", RATING_SOURCES, unionValues(RATING_SOURCES, norm, "communityRatings"), (x) => x.source);
   unionRow("gameModes", GAME_MODE_SOURCES, dedup(unionValues(GAME_MODE_SOURCES, norm, "gameModes")).slice(0, 8), (x) => x);

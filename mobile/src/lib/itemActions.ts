@@ -18,9 +18,10 @@
 // "local"), which is the reason accounts exist.
 
 import type { SQLiteDatabase } from 'expo-sqlite';
+import type { TagTally } from '@/lib/tagVotes';
 import { api, type ItemStateKey, type ItemStateUpsert, type MediaType, type StateWrite } from '~/lib/api';
 import { getMeta, setMeta, TRAKT_PLAYS_SENT_KEY } from '~/lib/db';
-import { applyLocalWrite } from '~/lib/stateSync';
+import { applyLocalVote, applyLocalWrite } from '~/lib/stateSync';
 import { loadTraktTokens, traktAccessToken, traktMissed, traktPost } from '~/lib/trakt';
 
 export interface ActionTarget {
@@ -292,4 +293,28 @@ export async function setFollow(db: SQLiteDatabase, facets: { facetId: string; l
   const write: StateWrite = { follows: mode ? { set: facets.map((f) => ({ facetId: f.facetId, mode, label: f.label })) } : { remove: facets.map((f) => f.facetId) } };
   const saved = await api.writeState(write);
   await applyLocalWrite(db, write, saved?.skipped);
+}
+
+/**
+ * Say yes (1) or no (-1) to a tag of a title, or take it back (null), and
+ * answer with the tag's new counts. It counts in your own Fandex Score at once
+ * (`resolveFacets`), and for everybody once enough people agree
+ * (docs/community-votes.md). Like a follow, no provider hears of it.
+ *
+ * `spelling` is for a tag found by searching: how the device's catalog copy
+ * writes it. A title that carries it is sent along as the proof that Fandex
+ * knows the tag, because only a known one can be added.
+ */
+export async function setTagVote(db: SQLiteDatabase, mediaItemId: string, tag: { key: string; spelling?: string }, vote: 1 | -1 | null): Promise<TagTally> {
+  let seenOn: string | undefined;
+  if (vote && tag.spelling) {
+    // `instr`, not LIKE: a key holds `_` and `%` as themselves.
+    const row = await db.getFirstAsync<{ id: string }>('SELECT id FROM catalog WHERE instr(facets, ?) > 0 LIMIT 1', [`"kind":"tag","key":${JSON.stringify(tag.spelling)}`]);
+    seenOn = row?.id;
+  }
+  const { votes: [saved] } = await api.writeVotes(vote
+    ? { set: [{ mediaItemId, tag: tag.spelling ?? tag.key, vote, ...(seenOn ? { seenOn } : {}) }] }
+    : { remove: [{ mediaItemId, tag: tag.key }] });
+  await applyLocalVote(db, { mediaItemId, tag: saved.tag, label: saved.label, vote });
+  return saved;
 }

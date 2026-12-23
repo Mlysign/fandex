@@ -2,6 +2,7 @@
 // is worker/src/index.ts and the shapes are the ones its handlers build.
 
 import type { ScoringConfigValues } from '@/lib/scoringDefaults';
+import type { TagState, TagTally } from '@/lib/tagVotes';
 import type { ScoreFacet, TaxonomyJson } from '~/lib/fandexScore';
 import { API_URL } from '~/lib/config';
 import type { SeriesPart } from '~/lib/seriesParts';
@@ -167,6 +168,8 @@ export interface ItemDetail {
   vector: ItemVector;
   facets: Facet[];
   merged: MergedItem;
+  /** What it does for you and how much time it takes, as stored (`parseMoods`, src/lib/moodPace.ts). Null when neither is known. */
+  moodPace?: { pace: string | null; moods: string | null } | null;
 }
 
 export interface DeltaCursor { since: number; after: string }
@@ -334,7 +337,19 @@ export interface StateCounts {
   episodes: number; episodesUpdatedAt: number;
   hidden: number; hiddenUpdatedAt: number;
   follows: number; followsUpdatedAt: number;
+  /** A counter that moves with every vote of yours. Absent from a Worker older than the votes. */
+  votes?: number; votesUpdatedAt?: number;
 }
+
+/** One of your votes on a title's tag, by the bundle's main key: 1 yes, -1 no. */
+export interface VoteRow { mediaItemId: string; tag: string; label: string; vote: number }
+/** One settled tag of one title. `pending`: the title does not show it yet. `young`: votes from accounts under a week old. */
+export interface AdminCorrection {
+  mediaItemId: string; title: string; type: string; slug: string | null; tag: string; label: string;
+  state: TagState; source: 'community' | 'hand'; pending: number; updatedAt: number; up: number; down: number; young: number;
+}
+/** `seenOn` is a title that carries the tag, for one the voted title does not list: it proves Fandex knows the tag. */
+export interface VoteWrite { set?: { mediaItemId: string; tag: string; vote: 1 | -1; seenOn?: string }[]; remove?: { mediaItemId: string; tag: string }[] }
 
 /** A tag, person, studio or franchise you follow or avoid, by the score's facet id (`kind|role|key`). */
 export interface FollowRow { facetId: string; mode: 'follow' | 'avoid'; label: string; followedAt: number }
@@ -429,7 +444,7 @@ export const api = {
   authorSeries: (author: string) =>
     request<{ results: { name: string; books: ProviderResult[] }[] }>(`/v1/facet/books${q({ kind: 'author-series', q: author })}`),
   /** Which optional types the API has switched on (board games need a BGG token). */
-  features: () => request<{ boardgames: boolean; books: boolean; hardcover?: boolean }>('/v1/features'),
+  features: () => request<{ boardgames: boolean; books: boolean; hardcover?: boolean; tagVotes?: boolean }>('/v1/features'),
   /** Upcoming games, most anticipated first, forty a page (1 to 10). */
   browseGames: (page: number, window?: 'recent') => request<{ results: GameSearchResult[]; more: boolean }>(`/v1/browse/games${q({ page: String(page), window })}`),
   /** A tag's or a studio's games at IGDB, most rated first. */
@@ -472,6 +487,8 @@ export const api = {
     ),
   stateHidden: () => request<{ rows: { mediaItemId: string; hiddenAt: number }[] }>('/v1/me/state/hidden'),
   stateFollows: () => request<{ rows: FollowRow[] }>('/v1/me/state/follows'),
+  stateVotes: (after?: { mediaItemId: string; tag: string }) =>
+    request<StatePage<VoteRow>>(`/v1/me/state/votes${q({ afterItem: after?.mediaItemId, afterTag: after?.tag })}`),
   catalogPlatforms: (region: string) =>
     request<{ region: string; games: Record<string, string[]>; streaming: Record<string, string[]> }>(`/v1/catalog/platforms${q({ region })}`),
   // The admin page's read. Past the browser's cache on purpose: the route is
@@ -545,6 +562,17 @@ export const api = {
     stateWritesSent++;
     return request<StateWriteResult>('/v1/me/state', json('PUT', write));
   },
+  /** Votes go on their own: they have a daily limit, and answer with the tags' new counts. */
+  writeVotes: (votes: VoteWrite) => {
+    stateWritesSent++;
+    return request<{ ok: true; votes: (TagTally & { mediaItemId: string })[] }>('/v1/me/state', json('PUT', { votes }));
+  },
+  /** How many people said yes and no to each tag of a title. */
+  itemVotes: (id: string) => request<{ tags: TagTally[] }>(`/v1/items/${encodeURIComponent(id)}/votes`),
+  /** Every tag the votes or an admin settled, newest first (worker/src/votes.ts, correctionsJson). */
+  adminCorrections: () => request<{ rows: AdminCorrection[] }>('/v1/admin/corrections'),
+  adminCorrect: (c: { mediaItemId: string; tag: string; state: 'confirmed' | 'removed' | 'none' | 'release' }) =>
+    request<{ rows: AdminCorrection[] }>('/v1/admin/corrections', json('PUT', c)),
 
   /** The Steam library and wishlist of the signed-in account, read by the Worker with its key (lib/steamSync.ts). */
   steamLibrary: () => request<SteamLibrary>('/v1/me/steam'),

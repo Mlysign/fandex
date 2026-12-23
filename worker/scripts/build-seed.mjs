@@ -179,7 +179,7 @@ for (const it of items) {
     try { data = JSON.parse(l.raw_data); } catch { summary.notes.push(`unparseable blob on ${l.source}:${l.source_id}`); }
     return { source: l.source, sourceId: l.source_id, releaseDate: l.release_date, lastSynced: l.last_synced, data };
   });
-  const derived = deriveItem(it.type, parsed);
+  const derived = deriveItem(it.type, parsed, []); // A seed has no votes, so no corrections.
   const vector = buildVector(derived, { id: it.id, slug: it.slug, createdAt: it.created_at });
 
   // The site wrote these three with the same mergeForCanonical. A difference
