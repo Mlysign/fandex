@@ -1,63 +1,140 @@
 # Community votes on tags, mood, pace and setting: the plan
 
-> **Status: planned, nothing built** (Nils, 2026-12-23). His ask is in "What Nils decided"; everything under "Proposed" is mine and his to overrule. Read this before building the mood picker's storage, since the two share it.
+> **Status: planned, nothing built** (Nils, 2026-12-23). What he decided is in the first section; everything after it is mine and his to overrule. Read it before building the mood picker's storage, since the two share it.
 
 ## What Nils decided (2026-12-23)
 
-- **Votes on a title's data are a premium feature**, once there is a subscription. The reason: iterations on Fandex keep running into data that is missing or wrong.
-- **Vote a tag on a title up or down.** Enough votes against it and the system removes it.
-- **Add an existing tag to a title** that lacks it.
+- **Everybody who is signed in can vote.** Nothing extra for subscribers for now (this replaced his first idea, a premium feature, the same day).
+- **Vote a tag on a title up or down**, and **add an existing tag** the title lacks. Enough votes against a tag and the system removes it.
 - **Every title's page shows its mood, pace and setting**, and people vote on those too. The community can override them.
+- **Upvoted tags change which tags the Fandex Score uses**, because the score takes only the most relevant ones.
+- **A vote belongs to a person:** stored per account, the same when you come back, one per tag, changeable later, and synced.
 
-This replaces one line of 2026-10-25: "no per-title tag overrides" was about Nils curating titles by hand. Corrections by many people are the systemic version of it.
+This replaces "no per-title tag overrides" (2026-10-25), which was about Nils curating titles by hand.
 
-## Open, asked on 2026-12-23: who can vote
+## What a person sees
 
-The recommendation is **every signed-in account votes, and premium gets more**. A vote needs several people on the same title, and premium is gated at 3,500 weekly actives. At 3% paying (the rate behind that gate) that is about 105 subscribers for the 11,628 titles in the pool. Voting for everybody can also start before there is a subscription.
+1. A title's page has one row with **mood, pace and setting**, above the tags. Empty ones read "Add".
+2. A tap on one of them, or on a tag, opens a sheet: "Does this describe the title well?", **thumbs up, thumbs down**, and how many people said so. There are no thumbs beside every tag, because a title has up to 24.
+3. **Your own vote stays marked** on the sheet, and the tag carries a small mark on the page, on every device you use. Tapping the other thumb changes it, tapping the same one takes it back.
+4. **"Add a tag"** is a search over tags Fandex already knows, never free text. Steam opened with free text in 2014 and got insults and spoilers on store pages ([PC Gamer](https://www.pcgamer.com/uk/steam-lets-the-internet-tag-games-with-predictable-consequences)). Adding a tag is your upvote for it. The tag shows for you at once, marked "suggested", and for everybody once enough people agree.
+5. Signed out you see all of it, and a tap leads to the sign-in card.
 
-| | Everybody signed in | Premium |
+The question is "describes it well", not "is true": "car chase" is true of many films and says little about most. Upvotes steer the score, so the wording matters.
+
+## The rule
+
+**A change happens when it leads by at least 3 votes and holds at least two thirds of the votes on it.** It is undone when the votes are level again, so nothing flickers at the limit. Both numbers are settings, to be raised as the number of voters grows.
+
+| Votes on a tag | Result |
+|---|---|
+| 3 up, 0 down | **Confirmed**: counts fully in the score. A suggested tag appears for everybody. |
+| 0 up, 3 down · 2 up, 5 down | **Removed**: gone from the page, the tag's own page and the score |
+| 7 up, 10 down | Unchanged: too close |
+
+**Mood and setting** can have several values, and each is voted like a tag. **Pace has one value**: your vote is a pick, picking another moves it, and the new value wins when it leads the current one by the same rule.
+
+**Who wins:** a correction by hand (admin), then the community, then Claude's judgment or the points, then the provider. No sweep, provider refresh or re-derive undoes a community result.
+
+**Not votable:** people, studios, franchises, dates, ratings. They are facts with a source.
+
+At launch few titles will reach three voters. Corrections by hand through the admin cover that time with the same machinery.
+
+## The Fandex Score
+
+"Only the most relevant tags" is still right, and it happens in two steps:
+
+1. **Per title:** of the keywords providers list, only the **first eight in the provider's order** count, at half weight. Genres, themes and tags ranked by a crowd (Steam, Hardcover) have their own caps; crowd tags count in full (`TIER_CAPS`, `src/lib/merge.ts`).
+2. **Per person:** of those, the **twelve that speak most for** the title and the **two that speak most against** it, by your own ratings (`topTagsPositive`, `topTagsNegative`).
+
+**Votes act on step 1.** Step 2 stays personal: it is your taste.
+
+- **A confirmed tag joins the crowd tier** and stands first in it, most agreed first. It counts in full instead of half, and it counts even when the provider listed it twentieth. The place it held among the eight goes to the next keyword.
+- **A removed tag leaves the score**, for this title and in what your ratings teach about that tag.
+- **A confirmed genre is only protected, not strengthened.** Everybody will agree that an action film is Action, and that says little about one person's taste.
+- **Votes below the rule change nothing.** Your single vote does not move your own score either.
+- **The score stays taste only.** Votes say what a title is, never how good it is, so "never reads a crowd rating" (2026-10-23) holds.
+
+**What to expect:** small shifts. In the test of 2026-11-26, no other choice of keywords moved the rating error by more than 0.004 of a point. That test never raised a tag to full weight, so confirmed tags could move it more. Before votes reach the score, run `scripts/score-backtest.mjs` with a set of corrections made by hand. If it gets worse, confirmed tags keep half weight.
+
+## Storage (one D1 migration)
+
+| Table | Key | Holds |
 |---|---|---|
-| See mood, pace and setting | yes | yes |
-| Vote on what a title already has | yes | yes |
-| Your own correction counts for you at once, in your app, your score and the mood picker | no | yes |
-| Suggest a tag a title does not have | no | yes |
+| `user_item_votes` | `media_item_id, kind, tag_key, user_id` | `vote` (1 or -1), `updated_at` |
+| `item_vote_tally` | `media_item_id, kind, tag_key` | `up`, `down` |
+| `item_corrections` | `media_item_id, kind, tag_key` | `state` (`confirmed`, `removed`), `source` (`hand`, `community`), `rank`, `locked`, `pending` |
+| `users.votes_rev` | | goes up by one with every change of that person's votes |
 
-"Subscribers only" is the other option. It works with the same design; only the check on the route changes.
+- **The key makes a second vote impossible.** The same person voting again on the same tag overwrites the row, whatever the app, a retry or a second device sends. `kind` is `tag`, `mood`, `pace` or `setting`.
+- **An index on `(user_id, vote)`** serves the person's own pull, the export and erasure.
+- **The tally is recounted from the votes on that one tag, in the same batch, never added up.** So a retried request counts once and the numbers cannot drift.
+- **`votes_rev` instead of "count and newest date"**, which the other kinds use: changing up to down within the same second would leave both the same, and another device would never notice.
+- **Votes sit under a bundle's main tag** (`tag_alias`, resolved by the Worker on write). When the weekly sweep bundles two tags, it moves the votes; where one person voted on both, the newer one stays.
 
-## Proposed: how it behaves
+## A vote, step by step
 
-**One rule for tags.** A change happens when it leads by at least 3 votes and has at least two thirds of all votes on it. 3 against 0 removes a tag, 5 against 2 does too, 10 against 7 does not. It is undone when the votes are level again, so a tag does not flicker around the limit. Both numbers are settings: raise them as the number of voters grows.
+1. The app sends it with the write it already uses for ratings, `PUT /v1/me/state`, as `votes: { set, remove }`. Only a signed-in session is accepted (`actingSession`), and the person is read from the session, never from the request.
+2. The Worker checks it: the title exists, the tag is a known one, the vote is 1 or -1, the day's limit is not spent.
+3. One batch saves the vote (for pace, the earlier pick goes), recounts the tally, raises `votes_rev`, and writes a pending correction if the rule now says something else.
+4. The answer carries the new counts. The app then saves the vote on the device, in a new table `item_vote`.
+5. A cron step picks up pending corrections and derives the title again. It is not done in the request, which has 10 ms of CPU.
+6. The new `updated_at` carries the title to every device with the next catalog sync, and to fandex.org with the nightly build.
 
-**Mood, pace and setting are choices.** You pick what fits, up to as many as the mood picker allows for that row. The value that is there keeps its place until another one meets the same rule. Someone who agrees votes for it, which protects it.
+**If the save fails**, the thumb goes back and says so, like a rating does today. There is no offline queue; that would be new for all of the app's writes and is not part of this. Quick taps on one tag are sent one after the other, so the last tap wins.
 
-**Community beats automatic, always.** The order is: a correction by hand, then the community, then Claude's judgment or the points, then the provider. A weekly sweep, a provider refresh or a re-derive never undoes a community correction.
+## Sync between devices
 
-**Only tags Fandex already knows.** The field is a search over existing tags, never free text. Steam opened with free text in 2014 and got insults and plot spoilers on store pages ([PC Gamer](https://www.pcgamer.com/uk/steam-lets-the-internet-tag-games-with-predictable-consequences)). It also means no new texts to moderate or translate.
+It follows the pattern of `follows` in `mobile/src/lib/stateSync.ts`, as a fifth kind, `votes`:
 
-**You vote on titles you know.** Only a title in your library, one vote per person and value, changeable at any time, and at most 100 votes a day. A new account has to rate five titles first.
+- `/v1/me/state/counts` carries `votes_rev`; when it differs, the device pulls all of the person's votes (`GET /v1/me/state/votes`, paged) and replaces its copy in one transaction.
+- **The prune invariant applies:** a failed or partial pull throws and leaves the device's votes alone. A Worker that does not know the kind yet says nothing about it, which is not "no votes".
+- Signing out clears the device's votes (`clearState`), and a pull that outlived its session writes nothing.
+- The counts of all voters are fetched only when a sheet opens (`GET /v1/items/{id}/votes`, kept for a minute), never with a list or a page.
 
-**On the page.** Mood, pace and setting stand as one row of chips above the tags. A tap on a chip or a tag opens a small sheet: "Fits", "Doesn't fit", and how many people said so. No thumbs beside every tag, because a title has up to 24.
+## Applying a correction: in one place
 
-**People, studios, franchises, dates and ratings are not votable.** They are facts with a source; a mistake there is a report, not a vote.
+**`mergeTagTiers` (`src/lib/merge.ts`) takes the corrections as input.** Everything reads its result: the title's page, the score, the tags' own pages, the rails, "More like this" and the website. APKs already installed get it too, without an update.
 
-## Proposed: how it is built
+- Every caller passes them: `deriveItem` for a write and `mergedForRegion` for a read. A path that forgets brings a removed tag back, so a test fails when `mergeLinks` is called in the Worker without them.
+- A removal covers every spelling bundled under the tag. Bundles resolve on the device, so the Worker looks up the title's aliases when it derives a title with corrections.
+- Mood, pace and setting live beside the tags, each value with its source. The mood picker reads the result.
 
-- **`user_item_votes`** (`user_id, media_item_id, kind, key`, vote, updated_at; that key, `WITHOUT ROWID`). `kind` is `tag`, `mood`, `pace` or `setting`. The `user_id` column makes erasure find it; the export and the account merge each need a block by hand (`worker/src/account.ts`).
-- **`item_vote_tally`** (`media_item_id, kind, key`, up, down), written in the same batch as the vote. A vote is then two row writes and no count over all votes. Erasing or merging an account takes its votes out of the tally.
-- **`item_corrections`** (`media_item_id, kind, key`, mode `add` or `remove`, source `hand` or `community`). The pattern is `item_ip_override`, which does this for franchises today.
-- **A correction is applied on the device, after the tag bundles.** Bundles resolve there (`resolveFacets`, `mobile/src/lib/fandexScore.ts`), and a tag removed before that would come back through a second spelling. The same goes for the page's own list (`itemTags.ts`), and the website build uses the same code.
-- **Votes are stored under the bundle's main tag.** When the sweep bundles two tags, the tallies have to move with it.
-- **Corrections travel with the title in the catalog delta, not in `/v1/taxonomy`.** The taxonomy is one file every device loads again after any change. `buildVector` therefore has to read the corrections, or the next refresh of a title wipes them.
-- **An added tag counts like Steam's voted tags** (tier `voted`). A removed one leaves the score. This does not break "the score never reads a crowd rating" (2026-10-23): it is what a title is, not how good it is. Run `scripts/score-backtest.mjs` before the first corrections reach the score.
-- **The budget.** 1,000 votes a day are 2,000 of the 100,000 daily row writes, plus a few per correction. It runs as a small save with its own cap in `worker/src/me.ts`.
-- **Admin:** a list of new corrections with undo, and a lock per title and value for a campaign.
-- **Legal:** the privacy policy names votes as stored data, and the terms say that a correction stays when the account goes. Both need Nils's OK.
+An earlier version of this plan applied corrections on the device. That needs every screen to know about them, so it is dropped.
+
+## The places that break if forgotten
+
+- **Erasure** finds the table through `user_id`, and then has to recount the tallies of those tags. The results that already happened stay until the rule undoes them.
+- **Export** needs a block of its own (`worker/src/account.ts`).
+- **Merging two accounts:** where both voted on the same tag, the side the person picked wins, then a recount. Without that rule the merge fails.
+- **The clean-up of old browsed titles** (`worker/src/cron.ts`) must spare a title with votes, or it deletes them.
+- **Folding two titles into one** (`fold-items.mjs`, `regroup-items.mjs`) moves the votes, one per person.
+- **The person's own vote on a removed tag** must stay reachable: the sheet lists "Removed by the community" so a wrong removal can be voted back.
+
+## Limits and abuse
+
+- **100 votes a day per account, 2,500 for everybody together**, in a budget of their own, so votes can never block ratings. A vote is about 6 row writes, so a full day is about 15,000 of the 100,000 that D1 allows. Raise the total with the plan, not before.
+- **Three accounts can change a little known title.** That is the price of a low limit at the start. Against it: an admin list of new results, newest first, showing how many of the voters are accounts younger than a week, with undo and a lock.
+
+## Legal and texts
+
+- The privacy policy names votes as stored data, and that only counts are shown to others, never who voted. The terms say a result stays when the account goes. Both need Nils's OK, in German and English.
+- The sheet's texts in all eight languages.
+- One usage count ("vote") in `APP_COUNT_KEYS`, with the policy, in the same change.
+
+## Checks before it goes live
+
+- **Worker tests:** voting twice counts once · up to down moves both counts · taking it back · the same request sent twice · two people at once · every row of the rule table and the undo at level · a bundled spelling · pace replaces the pick · signed out is a 401 · the daily limits · erasure, export and merge · clean-up spares voted titles · rows read and written per vote.
+- **Shared tests:** a confirmed twentieth keyword counts in full, a removed tag is gone in every spelling, a hand correction beats the community, a refresh changes nothing.
+- **App tests:** a failed pull keeps the votes, sign-out clears them, a second account never sees the first one's, a failed save goes back.
+- **By hand on the local stack with test accounts**, never on fandex.org: vote on one device, see it on a second, change it there, see it back on the first, restart, sign out and in. Then three accounts confirm and remove a tag, and page, tag page, score and Why sheet agree.
+- **The score backtest**, as above.
 
 ## Order
 
-1. **With the mood picker:** store mood, pace and setting with their source from the first day, and show them on a title's page. This is the only part that is urgent, because adding the source later means judging everything again.
-2. **Corrections by hand** through the admin. It proves the whole path with one voter.
-3. **Votes**, for whoever the open question says.
-4. **The premium part**, with the subscription.
+1. **With the mood picker:** mood, pace and setting stored with their source, and shown on a title's page. Adding the source later would mean judging every title again.
+2. **Corrections by hand:** `item_corrections`, `mergeTagTiers`, the cron step, the admin list, the backtest. It proves the path to the score without a voter.
+3. **Votes:** the migration, the route, the sync, account erasure, export and merge. Worker first, then the app, so no app asks for something the Worker does not know.
+4. **The sheet and "Add a tag"**, the texts, the legal changes, then the APK and the website.
 
-Not checked yet: how a subscription is sold inside the Android app (Google's billing rules and fees).
+My recommendation: step 1 with the mood picker, 2 to 4 after the launch on 16 February. Votes need people, and the launch plan is full.
