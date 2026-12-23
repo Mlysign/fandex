@@ -2,7 +2,7 @@
 // Statuses: todo, doing, done, blocked, waiting, skip. Dates are ISO days.
 // An item's `id` is what a comment or a status hangs on, so never rename one.
 window.PLAN = {
-  updated: '2026-12-20',
+  updated: '2026-12-23',
   launch: '2027-02-16',
   range: ['2026-11-23', '2027-05-02'],
 
@@ -77,6 +77,7 @@ window.PLAN = {
     { id: 'pr-aab', area: 'product', group: 'Before the Play check', title: 'Build the signed release bundle', note: 'Rebuilt on 6 Dec: version 0.3.79, all four phone types, 80 MB, signed with the upload key (checked against its fingerprint), no advertising ID permission in it. The file is android-package/fandex-0.3.79-play.aab. It waits for your upload to internal testing.', owner: 'Claude', due: '2027-01-11', status: 'done' },
     { id: 'pr-links', area: 'product', group: 'Before the Play check', title: 'App Links, the https Trakt redirect, Google sign-in on Android', note: 'Built on 7 Dec. fandex.org now carries the file that tells Android the Play app and the site belong together. The Trakt sign-in comes back to fandex.org/auth/trakt instead of a fandex:// address, which Trakt flagged as unsafe; the new address is on the Trakt app, the old one stays until every phone has the new app. Google sign-in on Android needed nothing new: it already runs through the site. Seen on your phone as a normal install: the Trakt sign-in worked on 0.3.83 (9 Dec). Left: the same from a Play install, where Android should open the app straight away.', owner: 'Claude', due: '2027-01-20', status: 'doing' },
     { id: 'pr-feedback', area: 'product', group: 'Before the Play check', title: 'A "Send feedback" row in the app', note: 'Built 29 Nov: a "Send feedback" row on the You page opens your mail app with a mail to hello@fandex.org and the app version in the subject. In the app from its next build.', owner: 'Claude', due: '2027-01-20', status: 'done' },
+    { id: 'pr-sitepublish', area: 'product', group: 'Before the Play check', title: 'Back at the PC: let GitHub publish fandex.org', note: 'About five minutes. 1. In Task Scheduler, disable "Fandex nightly site". 2. In Cloudflare (dash.cloudflare.com/profile/api-tokens), open the three dots at "fandex nightly site deploy", choose Roll and copy the new value. 3. In GitHub (repository Settings, Secrets and variables, Actions), add a secret named CLOUDFLARE_API_TOKEN with that value. Never paste it into a chat. 4. Tell Claude, who starts the first publish and checks it. Until then fandex.org is the version of 16 Dec, without the App language setting. Links and the other PC steps: STATUS.md.', owner: 'Nils', due: '2026-12-28', status: 'todo' },
     { id: 'pr-vitals', area: 'product', group: 'Before the Play check', title: 'Watch crashes in Play\'s Android vitals', note: 'Built into Play Console. No extra SDK, nothing for the privacy policy.', owner: 'Both', due: '2027-01-25', status: 'todo' },
 
     { id: 'pr-crosswhy', area: 'product', group: 'Before launch day', title: 'The Why sheet names the media behind a score', note: 'Dropped on 29 Nov: you decided the Why sheet does not name the media behind a score.', owner: 'Both', due: '2027-01-17', status: 'skip' },
