@@ -1,6 +1,6 @@
 # The mood picker on Discovery
 
-> **Built 2026-12-23, not live yet** (the steps are in STATUS.md, "Back at the PC"). Read before changing the picker, a mood, a pace rule or the mood sweep. People voting on both is [community-votes.md](community-votes.md).
+> **Built 2026-12-23, not live yet** (the steps are in STATUS.md, "Back at the PC"). Read before changing the picker, a mood, a pace rule or the mood sweep. Nobody votes on either (Nils, 2026-12-23); votes are for tags only → [community-votes.md](community-votes.md).
 
 Discovery opens with two questions. Either can be answered alone, or both.
 
