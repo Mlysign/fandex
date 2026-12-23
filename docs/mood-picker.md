@@ -41,4 +41,4 @@ A pick puts one title first ("Start with this"), then "More that fits", then the
 
 ## Coverage (live catalog, 2026-12-23)
 
-Pace: about 90% of the 11,628 pool titles by the rough count (games 77%). Moods: 3,130 titles judged, the best known first. `scripts/mood-sweep/prepare.mjs` lists the next ones.
+Pace: about 90% of the 11,628 pool titles by the rough count (games 77%). Moods: 10,310 titles judged. The rest are mostly DLC and packs, textbooks, and titles not known well enough: they get no mood rather than a guess. `scripts/mood-sweep/prepare.mjs` lists them, new arrivals included. One judge (Claude) made every call from title, year and tags; nobody has checked them against a person's.
