@@ -25,6 +25,10 @@ waste this file was created to stop.
 
 - **No Bluesky account** (Nils). The accounts are TikTok, YouTube, Instagram and Reddit, all on social@fandex.org with the handle fandexapp.
 
+## Decided 2026-12-23: premium includes community votes on a title's data
+
+- **Subscribers vote tags on a title up or down, add missing ones, and vote on its mood, pace and setting** (Nils); enough votes change it for everybody, and every title's page shows the three. After launch, with the subscription. Whether people without a subscription vote too is asked, not answered. → [community-votes.md](community-votes.md)
+
 ## Decided 2026-12-22: no launch blog post
 
 - **No "Why I built Fandex" post** (Nils, he does not want a personal story out). Launch posts and press link to fandex.org and the Play Store. Plan item `as-blog` is dropped; the draft `docs/release-plan/drafts/blog-post.md` was deleted and stays in git history.
@@ -364,7 +368,7 @@ The plan is [app-plan.md](app-plan.md). Nils took every recommendation as given.
 - **The ten-point rating scale stays.** A coarser scale inflated the hit rate exactly as much as guessing the most common step, and the score learned less (ρ 0.22 → 0.16 at three steps).
 - **~~The labels are Nils's matrix of 2026-10-25~~ Gone 2026-10-27** with the odds line; the matrix is in `docs/archive/history.md`.
 - **Every change to the score is measured first on two bars, per medium, wishlist held out** (`scripts/score-backtest.mjs`), and `public/score-how-it-works.svg` changes with the score.
-- **Not built, by Nils's call:** hand-curated tag bundles ("outsiders") and per-title tag overrides. Systemic data fixes only.
+- **Not built, by Nils's call:** hand-curated tag bundles ("outsiders") and per-title tag overrides. Systemic data fixes only. (Overrides by community vote are planned since 2026-12-23, below.)
 
 ### Added 2026-11-26, tags on a title's page (Nils)
 
