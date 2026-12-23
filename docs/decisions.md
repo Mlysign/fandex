@@ -33,7 +33,7 @@ waste this file was created to stop.
 
 - **Everybody signed in can vote a title's tags up or down and add a known tag** (Nils). Enough votes change it for everybody. **Mood and pace are shown on a title's page but not voted on** (his call, the same day: they need more interpretation than a tag), and a tap on them does nothing, so nobody leaves the page by accident. Setting is no category of its own (his call, the same day): the setting tags cover it. Not a premium feature: nothing extra is planned for subscribers for now (his call, the same day, over his first idea).
 - **Upvoted tags change which tags the Fandex Score uses** (Nils).
-- **A tap on a tag keeps opening its page; voting sits behind a plus beside "Tags"** (Nils). Struck through is your own no and leaves your own score; a tag the community removed is gone from the page.
+- **A tap on a tag keeps opening its page; voting sits behind a plus beside "Tags"** (Nils). Struck through is your own no and leaves your own score; a tag the community removed is gone from the page, except for somebody who said yes to it: your own vote always wins on your own page.
 - **One vote per person and tag, kept, changeable and synced** (Nils). How it all works is the plan, mine to propose → [community-votes.md](community-votes.md)
 
 ## Decided 2026-12-22: no launch blog post
