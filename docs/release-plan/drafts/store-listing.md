@@ -2,6 +2,8 @@
 
 _Draft for Nils to edit, 2026-11-22. Every count below was made with a script (`node`), counting characters as Play does, line breaks included. Limits: title 30, short description 80, full description 4,000._
 
+**The other six languages are in [store-listing-languages.md](store-listing-languages.md)** (2026-12-23). That day the line "the app is in English" below became the eight languages, in English and German. **Google Play still holds the old line in both**: swap it when the first translated bundle goes up, not before.
+
 Each text sits in its own block so it can be copied straight into Play Console.
 
 **Chosen by Nils, 2026-11-29** (his comment on the plan page: "use the proper logo, use the slogan in the title, list the media types in the description"; the slogan is "Know what's next."): **title A and short description A, in both languages.** Title A carries the slogan, short description A names films, shows, games and books. The icon is the real Fandex logo. The full description already opens with the four media types. Steam connect is live since 0.3.64, so the optional Steam line now belongs in "Also in Fandex". The TMDB notice was changed that day to the sentence TMDB's terms give word for word (it adds a few characters to the count; still far under 4,000).
@@ -52,7 +54,7 @@ Rate your shows. Find your next book. One library for all of it.
 
 ### Full description (max 4,000)
 
-(2,192 characters)
+(2,307 characters)
 <!-- count:en-full -->
 ```text
 Films, shows, games and books in one library. See what comes out next, and how much you'll probably like it before you start.
@@ -75,7 +77,7 @@ Also in Fandex
 - Download a copy of your data from Settings, or delete your account there.
 - The same account works in your browser at fandex.org.
 
-The app itself is in English. Titles show in your country's language where one is known.
+The app comes in English, German, Spanish, French, Portuguese, Italian, Simplified Chinese and Japanese. Titles show in the language you pick, where a translation is known.
 
 Fandex is made by one person. If something is wrong or missing, write to hello@fandex.org.
 
@@ -137,7 +139,7 @@ Bewerte deine Serien. Finde dein nächstes Buch. Alles in einer Bibliothek.
 
 ### Ausführliche Beschreibung (max. 4.000)
 
-(2.592 Zeichen)
+(2.741 Zeichen)
 <!-- count:de-full -->
 ```text
 Filme, Serien, Spiele und Bücher in einer Bibliothek. Sieh, was als Nächstes erscheint und wie gut es dir wahrscheinlich gefällt, bevor du anfängst.
@@ -155,12 +157,12 @@ Außerdem dabei
 - Sync mit Trakt. Wertungen, deine Watchlist und gesehene Folgen bleiben in beide Richtungen gleich.
 - Importiere deine Wertungen und deine Watchlist aus einer Export-Datei von Letterboxd oder IMDb.
 - Hak Folgen ab, während du schaust, mit oder ohne Trakt.
-- Das Widget „Up next“ zeigt deine nächste Folge auf dem Startbildschirm. Abhaken geht direkt dort, ohne die App zu öffnen.
+- Ein Widget zeigt deine nächste Folge auf dem Startbildschirm. Abhaken geht direkt dort, ohne die App zu öffnen.
 - Deine Bibliothek und der Katalog liegen auf deinem Handy. Suche und Listen funktionieren deshalb auch ohne Verbindung.
 - In den Einstellungen kannst du eine Kopie deiner Daten herunterladen oder dein Konto löschen.
 - Dasselbe Konto funktioniert auch im Browser auf fandex.org.
 
-Die App selbst ist auf Englisch. Titel zeigt sie, wo bekannt, in der Sprache deines Landes.
+Die App gibt es auf Deutsch, Englisch, Spanisch, Französisch, Portugiesisch, Italienisch, vereinfachtem Chinesisch und Japanisch. Titel zeigt sie, wo eine Übersetzung bekannt ist, in der Sprache, die du auswählst.
 
 Fandex macht eine einzelne Person. Wenn etwas falsch ist oder fehlt, schreib an hello@fandex.org.
 
@@ -219,11 +221,11 @@ Every claim in both descriptions and the short texts, checked against the code a
 | Library and catalog on the phone; search and lists work offline | `docs/app-parity.md` lines 132 and 133 | Confirmed by the docs; not tried |
 | Download your data and delete your account in Settings | `mobile/src/app/(tabs)/settings.tsx:753` (Download) and `:762` (Delete) | Confirmed |
 | Same account in the browser at fandex.org | `docs/app.md` lines 9 and 10; `STATUS.md` first row | Confirmed |
-| The app is in English; titles in your country's language | no i18n library in `mobile/src`; `docs/app.md` line 15 (0.3.60) | Confirmed. The line is now in the English text too |
+| The app is in English; titles in your country's language (replaced 2026-12-23: eight languages, `docs/app.md`, "App language") | no i18n library in `mobile/src`; `docs/app.md` line 15 (0.3.60) | Confirmed. The line is now in the English text too |
 | Made by one person | `docs/play-store.md` line 14 (Einzelunternehmen) | Confirmed |
 | "The Support row in the app reaches me" | `mobile/src/app/(tabs)/profile.tsx:94`: the row is "Support Fandex, Help cover the running costs", a donation link. Contact is `hello@fandex.org` (`src/lib/legal/content/en/support.ts:14`), linked as "Contact" on the You tab (`mobile/src/components/LegalLinks.tsx:17`) | **Wrong**, now "write to hello@fandex.org" |
 | Trakt and TMDB notices | `docs/release-plan/plan-data.js` item `ad-notices` | Confirmed as required wording |
 | Game data from IGDB, books from Open Library and Hardcover | `PLATFORMS.md` lines 23 and 39; `docs/app.md` lines 34 to 43 | Confirmed |
 | Steam (optional line only) | `docs/app.md` lines 108 and 109; `PLATFORMS.md` line 56 | Not live for new users; kept out of the main text |
-| Character counts: titles 22 to 29, short texts 64 to 79, full texts 2,192 and 2,592 | counted with `node` on 22 Nov 2026, line breaks included | Under every limit |
+| Character counts: titles 22 to 29, short texts 64 to 79, full texts 2,307 and 2,741 | counted by script on 23 Dec 2026, line breaks included | Under every limit |
 | No "best", "#1", "free" or price | the same script | Confirmed |
