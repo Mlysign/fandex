@@ -88,6 +88,8 @@ Parked, not started. Each needs a design talk with Nils before any code.
 
 ## H3: Monetization 🔵 ads-first, waiting on traffic
 
+**What premium holds so far:** no ads, and community votes on a title's tags, mood, pace and setting (Nils, 2026-12-23; planned, not built; open: who votes) → [docs/community-votes.md](docs/community-votes.md). Its first step belongs to the mood picker: store the three with their source.
+
 **Nothing to do until a gate is hit, and both gates are traffic.** Ads at **10,000 pageviews/mo**,
 freemium at **3,500 sustained weekly actives**; `/dev/analytics` measures both. Donations are
 live. The economics and the gates are in [docs/decisions.md](docs/decisions.md); the runbook is
