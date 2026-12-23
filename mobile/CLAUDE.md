@@ -64,3 +64,4 @@ Screens, data sources and the APK build are in `docs/app.md`; what the app still
 - **Raise `version` and `android.versionCode` in `app.json` for every APK and every Play upload** (`0.3.14` is `314`). Play refuses a number it has seen, and the APK's file name follows `version`.
 - **A sideloaded APK stays on the debug key; only `-PfandexPlay` signs with the upload key** (`plugins/withPlayUploadSigning.js`). Android refuses an update signed with another key, so moving the phone's build to the upload key would force an uninstall. The upload key's settings live in `~/.gradle/gradle.properties`: never read or print that file. → `docs/play-store.md`
 - **"Test on mobile" means the native app**, not Chrome on the phone. → [[mobile-means-native-app]]
+- **A list the Worker serves whole with an ETag goes through `lib/etagList.ts`** (the taxonomy, the baseline, moods and paces): one place for the kept copy, the 304 and a body that does not parse.

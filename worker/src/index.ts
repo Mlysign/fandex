@@ -6,6 +6,7 @@
 //     GET  /v1/health
 //     GET  /v1/catalog/delta?since&after&limit&count   the scoring pool, as a delta
 //     GET  /v1/catalog/baseline                        which pool titles are the score's baseline
+//     GET  /v1/catalog/mood-pace                       which moods and which pace each pool title has
 //     GET  /v1/taxonomy                              tag categories, aliases, scoring config
 //     GET  /v1/items/{id}?region                       one item's detail
 //     GET  /v1/items/{type}/{slug}?region
@@ -61,6 +62,7 @@ import { LOOKUP_FACETS_MAX, LOOKUP_MAX, lookupRefsJson, parseRefs, resolveItem, 
 import { DB_SIZE_KEY, runFastScheduled, runScheduled } from "./cron";
 import { noteItemViewed } from "./freshness";
 import { baselineJson, FAST_CRON } from "./baseline";
+import { moodPaceJson } from "./moodPace";
 import { shelves } from "./shelves";
 import { DEFAULT_DAILY_STEAM_CAP, steamLibrary } from "./steam";
 import { coverRoute } from "./covers";
@@ -212,6 +214,16 @@ async function route(c: Ctx): Promise<Response> {
     const answer = await baselineJson(c.env.DB, async () =>
       (await allow(c.env.RL_RESOLVE, `baseline:${clientIp(request)}`)) && (await spend(c.env.DB, "baseline_builds", 24)));
     if (!answer) return error(503, "budget-exhausted", "The baseline list is not built yet. Try again later.");
+    const asked = request.headers.get("If-None-Match");
+    if (asked && asked === answer.etag) return new Response(null, { status: 304, headers: { ETag: answer.etag, "Cache-Control": "no-cache" } });
+    return json(answer.body, 200, { ETag: answer.etag, "Cache-Control": "no-cache" });
+  }
+
+  if (a === "catalog" && b === "mood-pace" && method === "GET" && !d) {
+    // The same shape as the baseline list above: one kept row, a 304 most days.
+    const answer = await moodPaceJson(c.env.DB, async () =>
+      (await allow(c.env.RL_RESOLVE, `mood-pace:${clientIp(request)}`)) && (await spend(c.env.DB, "mood_pace_builds", 24)));
+    if (!answer) return error(503, "budget-exhausted", "The mood list is not built yet. Try again later.");
     const asked = request.headers.get("If-None-Match");
     if (asked && asked === answer.etag) return new Response(null, { status: 304, headers: { ETag: answer.etag, "Cache-Control": "no-cache" } });
     return json(answer.body, 200, { ETag: answer.etag, "Cache-Control": "no-cache" });
@@ -429,7 +441,7 @@ async function route(c: Ctx): Promise<Response> {
  */
 const PUBLIC_ROUTES: [RegExp, string][] = [
   [/^health$/, "GET, HEAD"],
-  [/^catalog\/(delta|platforms|baseline)$/, "GET"],
+  [/^catalog\/(delta|platforms|baseline|mood-pace)$/, "GET"],
   [/^catalog\/release-dates$/, "POST"],
   [/^taxonomy$/, "GET"],
   [/^items\/[^/]+(\/[^/]+)?$/, "GET"],

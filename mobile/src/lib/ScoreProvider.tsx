@@ -17,8 +17,8 @@ import { AppState } from 'react-native';
 import { api, type ScoreReport } from '~/lib/api';
 import { useAuth } from '~/lib/AuthProvider';
 import { useCatalogSync } from '~/lib/CatalogSyncProvider';
-import { API_URL } from '~/lib/config';
 import { getMeta, KEPT_CALIBRATION_KEY, OWN_GAINS_KEY, ownGainsAccountKey, PULL_FIT_KEY, setMeta } from '~/lib/db';
+import { etagKey, refreshEtagList, type EtagList } from '~/lib/etagList';
 import { pageImpacts, type ImpactKind, type PageImpact } from '~/lib/facetImpact';
 import {
   buildProfile, buildPullModelSteps, computeFandexScore, prepareTaxonomy, WISHLIST_WEIGHT,
@@ -30,18 +30,15 @@ import { keepHeldFacetsIn } from '~/lib/homeFeed';
 import { MIN_CALIBRATION, PULL_SHOWN } from '~/lib/scoreReasons';
 import { runSliced, SliceCancelled } from '~/lib/timeSlice';
 
-const TAXONOMY_KEY = 'taxonomy';
-const TAXONOMY_ETAG_KEY = 'taxonomy_etag';
-const TAXONOMY_AT_KEY = 'taxonomy_at';
 // The baseline (docs/fandex-score.md §3.7): which pool titles are the ordinary
 // titles drawn at random that the pull axis compares your picks with. The
 // Worker answers the list (GET /v1/catalog/baseline); it is kept here like the
 // taxonomy and asked for again daily, mostly as a 304. The titles themselves
 // are in the catalog copy like every other pool title.
-const BASELINE_KEY = 'baseline';
-const BASELINE_ETAG_KEY = 'baseline_etag';
-const BASELINE_AT_KEY = 'baseline_at';
-const BASELINE_CHECK_GAP_MS = 24 * 60 * 60 * 1000;
+const BASELINE: EtagList = {
+  name: 'baseline', path: '/v1/catalog/baseline', gapMs: 24 * 60 * 60 * 1000,
+  valid: (json) => Array.isArray((json as BaselineJson | null)?.items),
+};
 /**
  * Asked on a start or a return to the app, at most once in six hours. It was
  * once a minute: an unchanged taxonomy is a 304 off one kept row on the
@@ -52,7 +49,10 @@ const BASELINE_CHECK_GAP_MS = 24 * 60 * 60 * 1000;
  * (`reloadTaxonomy`, `adoptTaxonomy`). Twice a day left a sweep invisible for
  * up to twelve hours, which is why it is not longer than this.
  */
-const TAXONOMY_CHECK_GAP_MS = 6 * 60 * 60 * 1000;
+const TAXONOMY: EtagList = {
+  name: 'taxonomy', path: '/v1/taxonomy', gapMs: 6 * 60 * 60 * 1000,
+  valid: (json) => !!prepareTaxonomy(json as TaxonomyJson), // Throws on a body that is not a taxonomy.
+};
 /**
  * A stored pull fit is used for at most this long. Its key holds the picks,
  * the baseline and the taxonomy, but not the facets the catalog copy carries
@@ -193,29 +193,9 @@ function preparedTaxonomy(raw: string): Taxonomy {
 }
 
 async function storedTaxonomy(db: SQLiteDatabase): Promise<Taxonomy | null> {
-  const raw = await getMeta(db, TAXONOMY_KEY);
+  const raw = await getMeta(db, TAXONOMY.name);
   if (!raw) return null;
   try { return preparedTaxonomy(raw); } catch { return null; }
-}
-
-/** Ask for the taxonomy unless it was asked for under a minute ago. True when a new one was stored. Never throws: the stored one stands. */
-async function refreshTaxonomy(db: SQLiteDatabase, force: boolean): Promise<boolean> {
-  const at = Number(await getMeta(db, TAXONOMY_AT_KEY)) || 0;
-  if (!force && Date.now() - at < TAXONOMY_CHECK_GAP_MS) return false;
-  try {
-    const etag = await getMeta(db, TAXONOMY_ETAG_KEY);
-    const res = await fetch(`${API_URL}/v1/taxonomy`, { headers: etag ? { 'If-None-Match': etag } : {} });
-    if (res.status === 304) { await setMeta(db, TAXONOMY_AT_KEY, String(Date.now())); return false; }
-    if (!res.ok) return false;
-    const body = await res.text();
-    prepareTaxonomy(JSON.parse(body) as TaxonomyJson); // Throws on a body that is not a taxonomy, before anything is stored.
-    await setMeta(db, TAXONOMY_KEY, body);
-    await setMeta(db, TAXONOMY_ETAG_KEY, res.headers.get('etag') ?? '');
-    await setMeta(db, TAXONOMY_AT_KEY, String(Date.now()));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** The Worker's answer: which pool titles are the baseline. `added` is for the website build; the device reads the ids. */
@@ -223,7 +203,7 @@ interface BaselineJson { draw: number; items: [string, string, number][] }
 
 /** The stored baseline, as ids with whether the draw itself added each one; an empty list when the device has none (or it does not parse). */
 export async function storedBaseline(db: SQLiteDatabase): Promise<{ id: string; fresh: boolean }[]> {
-  const raw = await getMeta(db, BASELINE_KEY);
+  const raw = await getMeta(db, BASELINE.name);
   if (!raw) return [];
   try {
     const json = JSON.parse(raw) as BaselineJson;
@@ -233,37 +213,12 @@ export async function storedBaseline(db: SQLiteDatabase): Promise<{ id: string; 
 
 /** Which baseline list the device holds (its ETag), or null with none: part of what a pull fit is keyed by. */
 export async function baselineIdentity(db: SQLiteDatabase): Promise<string | null> {
-  return (await getMeta(db, BASELINE_ETAG_KEY)) || null;
+  return (await getMeta(db, etagKey(BASELINE))) || null;
 }
 
 /** The stored baseline ids. */
 export async function storedBaselineIds(db: SQLiteDatabase): Promise<string[]> {
   return (await storedBaseline(db)).map((b) => b.id);
-}
-
-/**
- * Ask the Worker for the baseline list unless it was asked for in the last day
- * (`force` asks anyway). True when a new one was stored. Never throws: the
- * stored one, or none, stands; with none there is no pull axis yet.
- */
-export async function refreshBaseline(db: SQLiteDatabase, force = false): Promise<boolean> {
-  const at = Number(await getMeta(db, BASELINE_AT_KEY)) || 0;
-  if (!force && Date.now() - at < BASELINE_CHECK_GAP_MS) return false;
-  try {
-    const etag = await getMeta(db, BASELINE_ETAG_KEY);
-    const res = await fetch(`${API_URL}/v1/catalog/baseline`, { headers: etag ? { 'If-None-Match': etag } : {} });
-    if (res.status === 304) { await setMeta(db, BASELINE_AT_KEY, String(Date.now())); return false; }
-    if (!res.ok) return false;
-    const body = await res.text();
-    const json = JSON.parse(body) as BaselineJson;
-    if (!Array.isArray(json?.items)) return false;
-    await setMeta(db, BASELINE_KEY, body);
-    await setMeta(db, BASELINE_ETAG_KEY, res.headers.get('etag') ?? '');
-    await setMeta(db, BASELINE_AT_KEY, String(Date.now()));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** The baseline titles the catalog copy holds, with their facets. A baseline title the copy has not received yet is left out until it has. */
@@ -495,10 +450,10 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let live = true;
     (async () => {
-      const stored = await getMeta(db, BASELINE_ETAG_KEY);
+      const stored = await getMeta(db, etagKey(BASELINE));
       if (live) setBaseline(stored || null);
-      if (await refreshBaseline(db)) {
-        const fresh = await getMeta(db, BASELINE_ETAG_KEY);
+      if (await refreshEtagList(db, BASELINE)) {
+        const fresh = await getMeta(db, etagKey(BASELINE));
         if (live) setBaseline(fresh ?? String(Date.now()));
       }
     })();
@@ -510,7 +465,7 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let live = true;
     const check = async () => {
-      if (await refreshTaxonomy(db, false)) {
+      if (await refreshEtagList(db, TAXONOMY)) {
         const fresh = await storedTaxonomy(db);
         if (live && fresh) setTaxonomy(fresh);
       }
@@ -519,7 +474,7 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
       const stored = await storedTaxonomy(db);
       if (!live) return;
       if (stored) setTaxonomy(stored);
-      if (!stored && (await refreshTaxonomy(db, true))) {
+      if (!stored && (await refreshEtagList(db, TAXONOMY, true))) {
         const fresh = await storedTaxonomy(db);
         if (live && fresh) setTaxonomy(fresh);
       } else if (stored) {
@@ -677,7 +632,7 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
     (profile && taxonomy ? pageImpacts(kind, key, profile, taxonomy) : []), [profile, taxonomy]);
 
   const reloadTaxonomy = useCallback(async () => {
-    await refreshTaxonomy(db, true);
+    await refreshEtagList(db, TAXONOMY, true);
     const fresh = await storedTaxonomy(db);
     if (fresh) setTaxonomy(fresh);
   }, [db]);
@@ -685,9 +640,9 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
   const adoptTaxonomy = useCallback(async (json: TaxonomyJson) => {
     const raw = JSON.stringify(json);
     const next = preparedTaxonomy(raw);
-    await setMeta(db, TAXONOMY_KEY, raw);
+    await setMeta(db, TAXONOMY.name, raw);
     // The stored ETag no longer describes what is stored. Dropping it makes the next check a full fetch.
-    await setMeta(db, TAXONOMY_ETAG_KEY, '');
+    await setMeta(db, etagKey(TAXONOMY), '');
     setTaxonomy(next);
   }, [db]);
 
