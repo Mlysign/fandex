@@ -47,6 +47,7 @@ class UpNextTickReceiver : BroadcastReceiver() {
     // The row says "marking" at once. The tap has an answer before the network does.
     UpNextStore.setBusy(app, id, true)
     UpNextWidgetProvider.refreshAll(app)
+    UpNextWidgetProvider.redrawAfterTick(app)
 
     val finish = Runnable {
       if (finished.compareAndSet(false, true)) pending.finish()

@@ -271,6 +271,42 @@ describe('Trakt answering before it has taken a tick', () => {
   });
 });
 
+// Nils's widget, 2026-12-25: the tick was saved and the row never moved on. An
+// answer that never came held the tick, and Up next's one run at a time, for good.
+describe('an answer that never comes', () => {
+  afterEach(() => { vi.useRealTimers(); trakt.tokens.mockImplementation(async () => ({ accessToken: 'token' })); });
+
+  it('lets go of a saved tick, drops a late answer, and asks again on the next run', async () => {
+    const { db, raw } = open();
+    await migrate(db);
+    addShow(raw, 'apothecary', null, 220542);
+    watch(raw, 'apothecary', 57);
+    raw.exec(`INSERT INTO up_next (media_item_id, season, episode, title, aired_at, watched_count, checked_at)
+              VALUES ('apothecary', 1, 57, 'Problems Accumulate', 1, 56, ${NOW})`);
+    trakt.tokens.mockResolvedValue(null);
+    trakt.writeState.mockResolvedValue({ skipped: 0 });
+    trakt.applyLocalWrite.mockReset();
+    const status = { seasons: [{ season: 1, episodeCount: 60 }], lastAired: { season: 1, episode: 60, airDate: '2024-01-01' }, nextToAir: null };
+    let answerLate: (v: unknown) => void = () => undefined;
+    trakt.showStatus.mockReset();
+    trakt.showStatus.mockImplementationOnce(() => new Promise((r) => { answerLate = r; })).mockResolvedValue(status);
+    trakt.seasonEpisodes.mockResolvedValue([{ season: 1, episode: 58, title: 'Next', airDate: '2024-01-01' }]);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const tick = setEpisodesWatched(db, 'apothecary', [{ season: 1, episode: 57 }], true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await tick;
+    expect(await upNextList(db)).toEqual([]);
+
+    answerLate(status);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await upNextList(db)).toEqual([]);
+
+    await refreshUpNext(db);
+    expect((await upNextList(db)).map((e) => e.episode)).toEqual([58]);
+  });
+});
+
 describe('a weekly show checked the day before its new episode', () => {
   afterEach(() => vi.useRealTimers());
 

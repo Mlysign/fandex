@@ -1,5 +1,6 @@
 package org.fandex.upnext
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -9,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.annotation.RequiresApi
@@ -138,6 +140,22 @@ class UpNextWidgetProvider : AppWidgetProvider() {
      */
     fun refreshAll(context: Context, done: (() -> Unit)? = null) {
       refresh(context.applicationContext, ids(context), done)
+    }
+
+    /**
+     * Redraw once more after a tick's flag has run out, even if this process is
+     * gone by then: Android starts it for the alarm. With the process alive the
+     * redraw changes nothing. Inexact, so it needs no permission.
+     */
+    fun redrawAfterTick(context: Context) {
+      val alarms = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+      val intent = Intent(context, UpNextWidgetProvider::class.java)
+        .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids(context))
+      val redraw = PendingIntent.getBroadcast(
+        context, 2, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+      alarms.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + UpNextStore.BUSY_MAX_MS + 1_000L, redraw)
     }
 
     /** How many are on the home screen. */

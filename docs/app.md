@@ -409,6 +409,11 @@ write nothing; that is how the sync was proven before it was allowed to delete.
     JavaScript did. The task used to be trusted to rewrite the rows, and when it died before
     it could, the row sat at "Marking S1 E8 watched…" with no tick and could never be tapped
     again. A flag set in Kotlin is cleared in Kotlin.
+  - ⚠️ **The flag also runs out by itself after 35 s** (`busySince`, `UpNextStore.BUSY_MAX_MS`), with an alarm
+    that redraws the widget then (`redrawAfterTick`). The receiver lives in the app's process, so a process
+    Android ended mid-tick left the row filled and dead (likely what happened on 2026-12-25: both ticks were saved,
+    the row stayed on the second). And what is next is waited for at most 10 s (`withDeadline`,
+    `lib/deadline.ts`): with no answer the show leaves the list until the app's next run asks again.
   ⚠️ The module needs `com.facebook.react:react-android` on its own classpath for the headless
   API; the Expo gradle plugin does not provide it. ⚠️ The build copies `mobile/modules/` and
   `mobile/index.js` to the short build path too.

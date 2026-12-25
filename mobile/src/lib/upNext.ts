@@ -22,6 +22,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { api } from '~/lib/api';
 import { traktIds } from '~/lib/itemActions';
 import { shiftMonth } from '~/lib/dates';
+import { withDeadline } from '~/lib/deadline';
 import { premiereRecheckAt, seasonPremieres } from '~/lib/seasonPremieres';
 import { applyLocalWrite } from '~/lib/stateSync';
 import { tmdbSeasonEpisodes, tmdbShowStatus, type ShowStatus } from '~/lib/tmdb';
@@ -293,20 +294,25 @@ async function traktTokenIfAny(): Promise<string | null> {
   return (await loadTraktTokens()) ? traktAccessToken() : null;
 }
 
+/** Longest wait for what is next, all of its requests together. Inside the widget tick's 25 seconds, with room for the write before it. */
+const ANSWER_WITHIN_MS = 10_000;
+
+/** Ask what is next for one show and store the answer. Throws when it does not come in time; a late answer is never stored. */
 async function checkShow(db: SQLiteDatabase, token: string | null, show: ShowWatch, now: number): Promise<void> {
+  const next = await withDeadline(askShow(db, token, show, now), ANSWER_WITHIN_MS);
+  if (next) await store(db, show, next, now);
+}
+
+/** What is next for one show. Undefined when the catalog copy does not hold it (yet): nothing is known, so nothing is stored. */
+async function askShow(db: SQLiteDatabase, token: string | null, show: ShowWatch, now: number): Promise<Progress | undefined> {
   const sources = await catalogSources(db, show.mediaItemId);
-  // Not in the catalog copy (yet): nothing is known, so nothing is stored.
-  if (sources === undefined) return;
-  if (token === null) {
-    await store(db, show, await localProgress(db, sources, show, now), now);
-    return;
-  }
+  if (sources === undefined) return undefined;
+  if (token === null) return localProgress(db, sources, show, now);
   const traktId = await traktShowId(db, token, sources, now);
   // Trakt does not know the show: there is nobody to ask. Stored as caught up
   // so it is not asked about on every run.
   if (traktId === null) {
-    await store(db, show, { season: null, episode: null, title: null, airedAt: null, lastWatchedAt: show.lastWatchedAt, upcomingAt: null }, now);
-    return;
+    return { season: null, episode: null, title: null, airedAt: null, lastWatchedAt: show.lastWatchedAt, upcomingAt: null };
   }
   const answer = await traktGet(`/shows/${traktId}/progress/watched?hidden=false&specials=false&count_specials=false&extended=full`, token);
   const progress = readProgress(answer, now);
@@ -318,8 +324,7 @@ async function checkShow(db: SQLiteDatabase, token: string | null, show: ShowWat
     // instead, as they do without Trakt, and Trakt is asked again shortly.
     const local = await localProgress(db, sources, show, now);
     const recheck = now + TRAKT_LAG_RECHECK;
-    await store(db, show, { ...local, upcomingAt: Math.min(local.upcomingAt ?? recheck, recheck) }, now);
-    return;
+    return { ...local, upcomingAt: Math.min(local.upcomingAt ?? recheck, recheck) };
   }
   // Trakt names an episode this device already holds as watched, or one before
   // the latest it holds: a gap Trakt fills first (Scavengers Reign offered E01
@@ -330,11 +335,8 @@ async function checkShow(db: SQLiteDatabase, token: string | null, show: ShowWat
   const watched = (await db.getAllAsync<{ season: number; episode: number; watched_at: number | null }>(
     'SELECT season, episode, watched_at FROM episode_state WHERE media_item_id = ?', [show.mediaItemId],
   )).filter((w) => resetAt == null || (w.watched_at ?? 0) > resetAt);
-  if (traktBehindDevice(progress, watched)) {
-    await store(db, show, await localProgress(db, sources, show, now, watched), now);
-    return;
-  }
-  await store(db, show, progress, now);
+  if (traktBehindDevice(progress, watched)) return localProgress(db, sources, show, now, watched);
+  return progress;
 }
 
 /**
