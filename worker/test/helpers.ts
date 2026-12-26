@@ -27,6 +27,15 @@ export async function wipe(): Promise<void> {
   // Children before parents is not needed: the deletes cascade, and a table
   // already emptied by a cascade deletes zero rows.
   await db.batch(tables.results.map((t) => db.prepare(`DELETE FROM "${t.name}"`)));
+  await env.RAW.prepare("DELETE FROM link_raw").run();
+}
+
+/** The provider's answer a link was stored with, as text: from the raw database, where every write puts it. */
+export async function rawText(source: string, sourceId: string, mediaType?: string): Promise<string> {
+  const row = await env.RAW.prepare("SELECT raw_data FROM link_raw WHERE source = ?1 AND source_id = ?2 AND (?3 IS NULL OR media_type = ?3)")
+    .bind(source, sourceId, mediaType ?? null).first<{ raw_data: string }>();
+  if (!row) throw new Error(`no raw text for ${source}:${sourceId}`);
+  return row.raw_data;
 }
 
 export async function count(table: string, where = "1 = 1", params: unknown[] = []): Promise<number> {

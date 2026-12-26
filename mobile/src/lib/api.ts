@@ -678,7 +678,7 @@ export interface LoadSnapshot {
   /** One row per day and caller that did anything, oldest day first. `who` is cron, build, user or other. */
   rows: { day: string; who: string; requests: number; rowsRead: number; rowsWritten: number; flushes: number }[];
   /** The database's size per day, oldest first. The parts are null for a day they were not measured on. */
-  size?: { limitBytes: number; rows: { day: string; totalBytes: number; rawBytes: number | null; docBytes: number | null }[] };
+  size?: { limitBytes: number; rows: { day: string; totalBytes: number; rawBytes: number | null; docBytes: number | null; /** The second database, which holds the providers' answers. Null before it existed. */ rawDbBytes?: number | null }[] };
 }
 
 /** /v1/admin/usage. The Worker's src/usage.ts is where each number is defined. */

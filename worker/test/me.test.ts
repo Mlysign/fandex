@@ -21,9 +21,9 @@ beforeEach(async () => {
     db.prepare("INSERT INTO users (id) VALUES (?)").bind(USER),
     db.prepare("INSERT INTO users (id) VALUES (?)").bind(OTHER),
   ]);
-  film = (await upsertMediaItem(db, movieItem())).id;
-  show = (await upsertMediaItem(db, showItem())).id;
-  game = (await upsertMediaItem(db, gameItem(), { browsed: 1 })).id;
+  film = (await upsertMediaItem(env, movieItem())).id;
+  show = (await upsertMediaItem(env, showItem())).id;
+  game = (await upsertMediaItem(env, gameItem(), { browsed: 1 })).id;
 });
 
 const write = (body: unknown, user = USER) => applyStateWrite(env, user, parseStateWrite(body));

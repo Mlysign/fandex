@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LoadSnapshot } from '~/lib/api';
-import { chartTop, limitDays, mb, pctText, sizeDays } from './loadReport';
+import { chartTop, limitDays, mb, pctText, rawDbSize, sizeDays } from './loadReport';
 
 const snap = (rows: LoadSnapshot['rows']): LoadSnapshot => ({
   days: 30, limits: { requests: 100_000, rowsRead: 5_000_000, rowsWritten: 100_000 }, maxFlushes: 2000, rows,
@@ -45,8 +45,15 @@ describe('sizeDays', () => {
     expect(mb(b.total)).toBe(268);
   });
 
+  it('reads the second database off its latest measured day', () => {
+    const day = (d: string, rawDbBytes?: number | null) => ({ day: d, totalBytes: 1, rawBytes: 0, docBytes: 0, rawDbBytes });
+    const s = { ...snap([]), size: { limitBytes: 500_000_000, rows: [day('2026-12-26', null), day('2026-12-27', 150), day('2026-12-28', 160), day('2026-12-29')] } };
+    expect(rawDbSize(s)).toBe(160);
+  });
+
   it('is empty for an answer from a Worker that sends no size', () => {
     expect(sizeDays(snap([]))).toEqual([]);
+    expect(rawDbSize(snap([]))).toBeNull();
   });
 });
 

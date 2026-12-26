@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { linkSourceToItem, upsertMediaItem } from "../src/catalog/ingest";
-import { count, db, gameItem, movieItem, showItem, wipe } from "./helpers";
+import { count, db, env, gameItem, movieItem, rawText, showItem, wipe } from "./helpers";
 
 // The catalog write path. Each test here is a rule from src/lib/matcher.ts that
 // has to survive the move to D1, where there is no transaction to lean on.
@@ -14,7 +14,7 @@ const docRow = (id: string) =>
 
 describe("creating an item", () => {
   it("writes the item, its link, its doc and its cross ids in one go", async () => {
-    const res = await upsertMediaItem(db, movieItem());
+    const res = await upsertMediaItem(env, movieItem());
     expect(res.created).toBe(true);
 
     const item = await itemRow(res.id);
@@ -32,7 +32,7 @@ describe("creating an item", () => {
   });
 
   it("stores what a client is served, already serialised", async () => {
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     const doc = await docRow(id);
 
     const vector = JSON.parse(doc!.vector);
@@ -60,12 +60,12 @@ describe("creating an item", () => {
   });
 
   it("marks an on-demand row as outside the pool, and only on create", async () => {
-    const browsed = await upsertMediaItem(db, movieItem(), { browsed: 1 });
+    const browsed = await upsertMediaItem(env, movieItem(), { browsed: 1 });
     expect((await itemRow(browsed.id))!.browsed).toBe(1);
 
     // A row already in the pool is never demoted by someone resolving it again.
-    const pooled = await upsertMediaItem(db, gameItem());
-    await upsertMediaItem(db, gameItem({ summary: "changed" }), { browsed: 1 });
+    const pooled = await upsertMediaItem(env, gameItem());
+    await upsertMediaItem(env, gameItem({ summary: "changed" }), { browsed: 1 });
     expect((await itemRow(pooled.id))!.browsed).toBe(0);
   });
 });
@@ -73,8 +73,8 @@ describe("creating an item", () => {
 describe("identity", () => {
   it("keeps a film and a show apart when they share a provider id", async () => {
     // TMDB numbers films and shows in separate sequences. 603 is both.
-    const film = await upsertMediaItem(db, movieItem());
-    const show = await upsertMediaItem(db, showItem());
+    const film = await upsertMediaItem(env, movieItem());
+    const show = await upsertMediaItem(env, showItem());
     expect(show.created).toBe(true);
     expect(show.id).not.toBe(film.id);
     expect((await itemRow(film.id))!.title).toBe("The Matrix");
@@ -83,16 +83,16 @@ describe("identity", () => {
   });
 
   it("finds the same link again instead of creating a second item", async () => {
-    const first = await upsertMediaItem(db, movieItem());
-    const again = await upsertMediaItem(db, movieItem({ vote_count: 26000 }));
+    const first = await upsertMediaItem(env, movieItem());
+    const again = await upsertMediaItem(env, movieItem({ vote_count: 26000 }));
     expect(again).toEqual({ id: first.id, created: false });
     expect(await count("media_items")).toBe(1);
     expect((await itemRow(first.id))!.vote_count).toBe(26000);
   });
 
   it("joins a second source to the item by cross id, whatever the titles say", async () => {
-    const tmdb = await upsertMediaItem(db, movieItem());
-    const trakt = await upsertMediaItem(db, {
+    const tmdb = await upsertMediaItem(env, movieItem());
+    const trakt = await upsertMediaItem(env, {
       source: "trakt", sourceId: "481", type: "movie", title: "Matrix, The", releaseDate: "1999-03-31",
       rawData: { title: "Matrix, The", year: 1999, ids: { trakt: 481, tmdb: 603 } },
     });
@@ -103,18 +103,18 @@ describe("identity", () => {
   });
 
   it("does not fold two different works that share a title and a year", async () => {
-    const one = await upsertMediaItem(db, movieItem({ id: 1, title: "Dracula", release_date: "1992-11-13" }));
-    const other = await upsertMediaItem(db, movieItem({ id: 2, title: "Dracula", release_date: "1992-06-01" }));
+    const one = await upsertMediaItem(env, movieItem({ id: 1, title: "Dracula", release_date: "1992-11-13" }));
+    const other = await upsertMediaItem(env, movieItem({ id: 2, title: "Dracula", release_date: "1992-06-01" }));
     // Same normalised title, same year, but a conflicting tmdb id: a different work.
     expect(other.created).toBe(true);
     expect(other.id).not.toBe(one.id);
   });
 
   it("matches on title and year when the ids cannot disagree", async () => {
-    const tmdb = await upsertMediaItem(db, movieItem({ belongs_to_collection: null }));
+    const tmdb = await upsertMediaItem(env, movieItem({ belongs_to_collection: null }));
     // A Letterboxd-shaped payload with no tmdb link: nothing conflicts, so the
     // title + year fallback is allowed to find the existing film.
-    const lb = await upsertMediaItem(db, {
+    const lb = await upsertMediaItem(env, {
       source: "letterboxd", sourceId: "abc", type: "movie", title: "The Matrix", releaseDate: "1999-01-01",
       rawData: { id: "abc", name: "The Matrix", releaseYear: 1999 },
     });
@@ -131,8 +131,8 @@ describe("identity", () => {
   });
 
   it("does not join an undated game to a dated one on the title alone", async () => {
-    const remake = await upsertMediaItem(db, rawgGame(259801, "Final Fantasy VII", "2020-04-10"));
-    const concept = await upsertMediaItem(db, {
+    const remake = await upsertMediaItem(env, rawgGame(259801, "Final Fantasy VII", "2020-04-10"));
+    const concept = await upsertMediaItem(env, {
       ...gameItem({ id: 381337, name: "Final Fantasy VII", first_release_date: undefined, status: 6 }),
       releaseDate: null,
     });
@@ -143,11 +143,11 @@ describe("identity", () => {
 
   it("joins a game to the same-title game of the nearest year, not the first one found", async () => {
     // Two RAWG-only titles a year either side would both pass the window.
-    const earlier = await upsertMediaItem(db, rawgGame(22508, "Overwatch", "2022-10-04"));
-    const same = await upsertMediaItem(db, rawgGame(22509, "Overwatch", "2023-08-10"));
-    const later = await upsertMediaItem(db, rawgGame(22510, "Overwatch", "2024-02-01"));
+    const earlier = await upsertMediaItem(env, rawgGame(22508, "Overwatch", "2022-10-04"));
+    const same = await upsertMediaItem(env, rawgGame(22509, "Overwatch", "2023-08-10"));
+    const later = await upsertMediaItem(env, rawgGame(22510, "Overwatch", "2024-02-01"));
     expect(new Set([earlier.id, same.id, later.id]).size).toBe(3);
-    const igdb = await upsertMediaItem(db, {
+    const igdb = await upsertMediaItem(env, {
       ...gameItem({ id: 125174, name: "Overwatch", first_release_date: 1691625600 }), // 2023-08-10
       releaseDate: "2023-08-10",
     });
@@ -155,16 +155,16 @@ describe("identity", () => {
   });
 
   it("still joins a game's second provider on the title and the year", async () => {
-    const rawg = await upsertMediaItem(db, rawgGame(3328, "The Witcher 3: Wild Hunt", "2015-05-18"));
-    const igdb = await upsertMediaItem(db, gameItem());
+    const rawg = await upsertMediaItem(env, rawgGame(3328, "The Witcher 3: Wild Hunt", "2015-05-18"));
+    const igdb = await upsertMediaItem(env, gameItem());
     expect(igdb).toEqual({ id: rawg.id, created: false });
   });
 
   it("creates ONE item when two requests resolve the same new title at once", async () => {
     const results = await Promise.all([
-      upsertMediaItem(db, movieItem()),
-      upsertMediaItem(db, movieItem()),
-      upsertMediaItem(db, movieItem()),
+      upsertMediaItem(env, movieItem()),
+      upsertMediaItem(env, movieItem()),
+      upsertMediaItem(env, movieItem()),
     ]);
     expect(new Set(results.map((r) => r.id)).size).toBe(1);
     // No orphan left behind by a batch that lost the race.
@@ -185,38 +185,38 @@ describe("identity", () => {
   });
 
   it("does not join an undated book to another of the same title by somebody else", async () => {
-    const stand = await upsertMediaItem(db, olBook("OL81633W", "The Stand", ["Stephen King"]));
-    const other = await upsertMediaItem(db, hcBook(9001, "The Stand", ["Somebody Else"]));
+    const stand = await upsertMediaItem(env, olBook("OL81633W", "The Stand", ["Stephen King"]));
+    const other = await upsertMediaItem(env, hcBook(9001, "The Stand", ["Somebody Else"]));
     expect(other.id).not.toBe(stand.id);
   });
 
   it("joins an undated book to the same title when an author matches, however it is written", async () => {
-    const stand = await upsertMediaItem(db, olBook("OL81633W", "The Stand", ["Stephen King"]));
-    const same = await upsertMediaItem(db, hcBook(9002, "The Stand", ["S. King"]));
+    const stand = await upsertMediaItem(env, olBook("OL81633W", "The Stand", ["Stephen King"]));
+    const same = await upsertMediaItem(env, hcBook(9002, "The Stand", ["S. King"]));
     expect(same.id).toBe(stand.id);
   });
 
   it("still joins two dated books of the same title a year apart, as before", async () => {
-    const a = await upsertMediaItem(db, olBook("OL1W", "Dune", ["Frank Herbert"], 1965));
-    const b = await upsertMediaItem(db, hcBook(9003, "Dune", [], "1966-01-01"));
+    const a = await upsertMediaItem(env, olBook("OL1W", "Dune", ["Frank Herbert"], 1965));
+    const b = await upsertMediaItem(env, hcBook(9003, "Dune", [], "1966-01-01"));
     expect(b.id).toBe(a.id);
   });
 });
 
 describe("the thin-write rule", () => {
   it("never degrades a stored link", async () => {
-    const full = await upsertMediaItem(db, movieItem());
-    const before = await db.prepare("SELECT raw_data, projection_version FROM media_links").first<Record<string, any>>();
+    const full = await upsertMediaItem(env, movieItem());
+    const link = () => db.prepare("SELECT raw_size, projection_version FROM media_links").first();
+    const before = [await link(), await rawText("tmdb", "603")];
 
-    const thin = await upsertMediaItem(db, { ...movieItem({ credits: undefined, keywords: undefined, overview: "" }), thin: true });
+    const thin = await upsertMediaItem(env, { ...movieItem({ credits: undefined, keywords: undefined, overview: "" }), thin: true });
     expect(thin).toEqual({ id: full.id, created: false });
 
-    const after = await db.prepare("SELECT raw_data, projection_version FROM media_links").first<Record<string, any>>();
-    expect(after).toEqual(before);
+    expect([await link(), await rawText("tmdb", "603")]).toEqual(before);
   });
 
   it("stamps a list payload as version 0 so the first detail read refetches it", async () => {
-    await upsertMediaItem(db, { ...movieItem(), thin: true });
+    await upsertMediaItem(env, { ...movieItem(), thin: true });
     const link = await db.prepare("SELECT projection_version FROM media_links").first<{ projection_version: number }>();
     expect(link!.projection_version).toBe(0);
   });
@@ -224,22 +224,22 @@ describe("the thin-write rule", () => {
 
 describe("slugs", () => {
   it("gives the newcomer the year when a title is taken", async () => {
-    const old = await upsertMediaItem(db, movieItem({ id: 10, title: "Nosferatu", release_date: "1922-03-04", belongs_to_collection: null }));
-    const remake = await upsertMediaItem(db, movieItem({ id: 11, title: "Nosferatu", release_date: "2024-12-25", belongs_to_collection: null }));
+    const old = await upsertMediaItem(env, movieItem({ id: 10, title: "Nosferatu", release_date: "1922-03-04", belongs_to_collection: null }));
+    const remake = await upsertMediaItem(env, movieItem({ id: 11, title: "Nosferatu", release_date: "2024-12-25", belongs_to_collection: null }));
     expect((await itemRow(old.id))!.slug).toBe("nosferatu");
     expect((await itemRow(remake.id))!.slug).toBe("nosferatu-2024");
   });
 
   it("lets a film and a show share a slug, because the type is in the url", async () => {
-    const film = await upsertMediaItem(db, movieItem({ id: 20, title: "Fargo", release_date: "1996-03-08" }));
-    const show = await upsertMediaItem(db, showItem({ id: 21, name: "Fargo", first_air_date: "2014-04-15" }));
+    const film = await upsertMediaItem(env, movieItem({ id: 20, title: "Fargo", release_date: "1996-03-08" }));
+    const show = await upsertMediaItem(env, showItem({ id: 21, name: "Fargo", first_air_date: "2014-04-15" }));
     expect((await itemRow(film.id))!.slug).toBe("fargo");
     expect((await itemRow(show.id))!.slug).toBe("fargo");
   });
 
   it("never changes once assigned, even when the provider retitles the work", async () => {
-    const { id } = await upsertMediaItem(db, movieItem());
-    await upsertMediaItem(db, movieItem({ title: "The Matrix (Remastered)" }));
+    const { id } = await upsertMediaItem(env, movieItem());
+    await upsertMediaItem(env, movieItem({ title: "The Matrix (Remastered)" }));
     const item = await itemRow(id);
     expect(item!.title).toBe("The Matrix (Remastered)");
     expect(item!.slug).toBe("the-matrix");
@@ -249,28 +249,28 @@ describe("slugs", () => {
 
 describe("re-deriving", () => {
   it("bumps updated_at so the delta sync carries the change", async () => {
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     await db.prepare("UPDATE media_items SET updated_at = 1000 WHERE id = ?").bind(id).run();
-    await upsertMediaItem(db, movieItem({ vote_count: 30000 }));
+    await upsertMediaItem(env, movieItem({ vote_count: 30000 }));
     expect((await itemRow(id))!.updated_at).toBeGreaterThan(1000);
     expect(JSON.parse((await docRow(id))!.vector).communityVotes).toBe(30000);
   });
 
   it("keeps detail-only fields when a sparser payload re-syncs over a richer one", async () => {
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     // A later payload without credits must not erase the director. The key has
     // to be ABSENT, as it is in a list payload: a key present and undefined is
     // a payload saying "there are none".
     const sparse = movieItem();
     delete sparse.rawData.credits;
-    await upsertMediaItem(db, sparse);
+    await upsertMediaItem(env, sparse);
     const facets = JSON.parse((await docRow(id))!.facets) as { kind: string; role?: string; key: string }[];
     expect(facets.some((f) => f.kind === "person" && f.role === "director")).toBe(true);
   });
 
   it("drops a cross id its links no longer carry, and adds a new one", async () => {
-    const { id } = await upsertMediaItem(db, movieItem());
-    await linkSourceToItem(db, id, {
+    const { id } = await upsertMediaItem(env, movieItem());
+    await linkSourceToItem(env, id, {
       source: "trakt", sourceId: "481", type: "movie", title: "The Matrix", releaseDate: "1999-03-31",
       rawData: { title: "The Matrix", ids: { trakt: 481, tmdb: 603 } },
     });
@@ -279,9 +279,9 @@ describe("re-deriving", () => {
   });
 
   it("attaches a link by the TARGET's type, not the payload's", async () => {
-    const { id } = await upsertMediaItem(db, showItem());
+    const { id } = await upsertMediaItem(env, showItem());
     // A mistyped enrich: the payload claims to be a movie, the target is a show.
-    await linkSourceToItem(db, id, {
+    await linkSourceToItem(env, id, {
       source: "trakt", sourceId: "9", type: "movie", title: "Deadwood", releaseDate: null,
       rawData: { title: "Deadwood", ids: { trakt: 9 } },
     });

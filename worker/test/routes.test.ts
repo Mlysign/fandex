@@ -68,7 +68,7 @@ describe("routing", () => {
   });
 
   it("serves an item by id and by slug, and rejects a malformed address", async () => {
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     expect(((await (await call(`/v1/items/${id}`)).json()) as any).vector.title).toBe("The Matrix");
     expect(((await (await call("/v1/items/movie/the-matrix?region=DE")).json()) as any).id).toBe(id);
     expect((await call("/v1/items/movie/nope")).status).toBe(404);
@@ -77,7 +77,7 @@ describe("routing", () => {
   });
 
   it("answers which films open on another day in a country, and rejects anything but item ids", async () => {
-    const { id } = await upsertMediaItem(db, movieItem({
+    const { id } = await upsertMediaItem(env, movieItem({
       release_dates: { results: [{ iso_3166_1: "DE", release_dates: [{ release_date: "1999-06-17T00:00:00.000Z", type: 3 }] }] },
     }));
     const ok = await call("/v1/catalog/release-dates", { method: "POST", ...jsonBody({ region: "DE", ids: [id] }) });
@@ -118,7 +118,7 @@ describe("CORS and CSRF", () => {
 
   it("never acts for a cookie session: the cookie tells the beacon somebody is signed in, and nothing more", async () => {
     const token = await session();
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     const body = jsonBody({ hidden: { add: [id] } });
     const cookie = { Cookie: `fx_session=${token}`, ...body.headers };
 
@@ -152,7 +152,7 @@ describe("your rows", () => {
 
   it("writes and reads state through the API", async () => {
     const token = await session();
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     const put = jsonBody({ items: { upsert: [{ mediaItemId: id, source: "trakt", relation: "library", rating: 9 }] } });
     const res = await call("/v1/me/state", { method: "PUT", body: put.body, headers: auth(token, put.headers) });
     expect(await res.json()).toMatchObject({ ok: true, applied: { itemsUpserted: 1 } });
@@ -191,7 +191,7 @@ describe("your rows", () => {
 
   it("erases the account, after which the token is nobody's", async () => {
     const token = await session();
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     await db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation) VALUES (?, ?, 'local', 'wishlist')").bind(USER, id).run();
 
     const res = await call("/v1/me", { method: "DELETE", headers: auth(token) });
@@ -264,7 +264,7 @@ describe("signing in over HTTP", () => {
 
 describe("resolving a provider title", () => {
   it("answers from the catalog without calling the provider when the title is held", async () => {
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     const calls = providers({});
     const res = await call("/v1/resolve/tmdb/movie/603");
     expect(await res.json()).toEqual({ id, created: false });
@@ -382,7 +382,7 @@ describe("rate limits", () => {
     expect(calls).toEqual([]);
 
     const token = await session();
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     const put = jsonBody({ hidden: { add: [id] } });
     const res = await call("/v1/me/state", { method: "PUT", body: put.body, headers: auth(token, put.headers) }, { ...env, RL_WRITE: closed });
     expect(res.status).toBe(429);
@@ -392,7 +392,7 @@ describe("rate limits", () => {
   it("does not limit a title the catalog already holds", async () => {
     // One indexed read, no provider call, no write. A client syncing a library
     // resolves hundreds of these in a row and must not be throttled for it.
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     const res = await call("/v1/resolve/tmdb/movie/603", {}, { ...env, RL_RESOLVE: closed });
     expect(await res.json()).toEqual({ id, created: false });
   });
@@ -408,8 +408,8 @@ describe("looking up many provider ids at once", () => {
   const slugOf = async (id: string) => (await db.prepare("SELECT slug FROM media_items WHERE id = ?").bind(id).first<{ slug: string }>())?.slug;
 
   it("says which are held and which are not, without fetching anything", async () => {
-    const film = await upsertMediaItem(db, movieItem());
-    const show = await upsertMediaItem(db, showItem());
+    const film = await upsertMediaItem(env, movieItem());
+    const show = await upsertMediaItem(env, showItem());
     const calls = providers({});
     const res = (await (await lookup([
       { source: "tmdb", type: "movie", id: "603" },
@@ -432,13 +432,13 @@ describe("looking up many provider ids at once", () => {
   });
 
   it("answers empty lists, not nulls, when everything or nothing is held", async () => {
-    await upsertMediaItem(db, movieItem());
+    await upsertMediaItem(env, movieItem());
     expect(await (await lookup([{ source: "tmdb", type: "movie", id: "603" }])).json()).toMatchObject({ missing: [] });
     expect(await (await lookup([{ source: "tmdb", type: "movie", id: "1" }])).json()).toMatchObject({ found: [] });
   });
 
   it("answers each held title's facets when asked, for one more read a title (2026-11-07)", async () => {
-    const film = await upsertMediaItem(db, movieItem());
+    const film = await upsertMediaItem(env, movieItem());
     const refs = [{ source: "tmdb", type: "movie", id: "603" }, { source: "tmdb", type: "movie", id: "999" }];
     const plain = (await (await lookup(refs)).json()) as any;
     expect(plain.found[0]).not.toHaveProperty("facets");
@@ -665,8 +665,8 @@ describe("the small print of the API", () => {
   });
 
   it("has episodes for a show only: a film's id is not a show with none", async () => {
-    const film = await upsertMediaItem(db, movieItem());
-    const show = await upsertMediaItem(db, showItem());
+    const film = await upsertMediaItem(env, movieItem());
+    const show = await upsertMediaItem(env, showItem());
     expect((await call(`/v1/shows/${film.id}/episodes`)).status).toBe(404);
     expect((await call(`/v1/shows/${show.id}/episodes`)).status).toBe(200);
   });
@@ -727,7 +727,7 @@ describe("the test accounts", () => {
       new Request("http://localhost:8787/v1/dev/login", { method: "POST", headers: { ...auth(token), "Content-Type": "application/json" }, body: JSON.stringify({ account, connect: true }) }),
       local, createExecutionContext(),
     );
-    const film = await upsertMediaItem(db, movieItem());
+    const film = await upsertMediaItem(env, movieItem());
     const rate = (token: string, rating: number) => call("/v1/me/state", {
       method: "PUT", headers: { ...auth(token), "Content-Type": "application/json" },
       body: JSON.stringify({ items: { upsert: [{ mediaItemId: film.id, source: "local", relation: "library", status: "watched", rating }] } }),
@@ -772,7 +772,7 @@ describe("the test accounts", () => {
 
   it("comes back empty after its account is deleted", async () => {
     const { token } = (await (await post("localhost:8787")).json()) as any;
-    const item = await upsertMediaItem(db, movieItem());
+    const item = await upsertMediaItem(env, movieItem());
     await call("/v1/me/state", { method: "PUT", headers: { ...auth(token), "Content-Type": "application/json" }, body: JSON.stringify({ hidden: { add: [item.id] } }) });
     expect(await count("user_hidden_items")).toBe(1);
     expect((await call("/v1/me", { method: "DELETE", headers: auth(token) })).status).toBe(200);

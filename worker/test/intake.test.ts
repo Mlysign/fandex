@@ -38,7 +38,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("the queue", () => {
   it("takes only what the catalog does not hold, once, in the order given", async () => {
-    await upsertMediaItem(db, movieItem({ id: 603 }), { browsed: 1 });
+    await upsertMediaItem(env, movieItem({ id: 603 }), { browsed: 1 });
     expect(await enqueue(db, LANE.calendar, [ref(603), ref(11), ref(12), ref(11), { source: "nope", id: "1", type: "movie" }])).toBe(2);
     expect((await queued()).map((r) => [r.source_id, r.lane, r.rank])).toEqual([["11", 2, 1], ["12", 2, 2]]);
   });
@@ -123,7 +123,7 @@ describe("the intake step", () => {
 
   it("a title somebody opened meanwhile is not fetched again, and a list now keeps it", async () => {
     await enqueue(db, LANE.screen, [ref(603)]);
-    const held = await upsertMediaItem(db, movieItem({ id: 603 }), { browsed: 1 });
+    const held = await upsertMediaItem(env, movieItem({ id: 603 }), { browsed: 1 });
     const calls = providers({});
     expect(await runIntakeStep(env)).toEqual({ stored: 0, held: 1, missing: 0, failed: 0 });
     expect(calls).toHaveLength(0);
@@ -132,7 +132,7 @@ describe("the intake step", () => {
 
   it("never marks a pool title: the pool keeps its own", async () => {
     await enqueue(db, LANE.screen, [ref(603)]);
-    const pool = await upsertMediaItem(db, movieItem({ id: 603 }));
+    const pool = await upsertMediaItem(env, movieItem({ id: 603 }));
     providers({});
     await runIntakeStep(env);
     expect((await db.prepare("SELECT browsed, intake_lane FROM media_items WHERE id = ?").bind(pool.id).first())).toEqual({ browsed: 0, intake_lane: null });
@@ -214,10 +214,10 @@ describe("what the housekeeping drops", () => {
 
   it("an opened title after 90 days, a listed one later, a series part or a classic never", async () => {
     const now = Date.UTC(2026, 11, 13);
-    const opened = await upsertMediaItem(db, movieItem({ id: 1, title: "Opened" }), { browsed: 1 });
-    const listed = await upsertMediaItem(db, movieItem({ id: 2, title: "Listed" }), { browsed: 1 });
-    const listedOld = await upsertMediaItem(db, movieItem({ id: 3, title: "Listed long ago" }), { browsed: 1 });
-    const classic = await upsertMediaItem(db, movieItem({ id: 4, title: "Classic" }), { browsed: 1 });
+    const opened = await upsertMediaItem(env, movieItem({ id: 1, title: "Opened" }), { browsed: 1 });
+    const listed = await upsertMediaItem(env, movieItem({ id: 2, title: "Listed" }), { browsed: 1 });
+    const listedOld = await upsertMediaItem(env, movieItem({ id: 3, title: "Listed long ago" }), { browsed: 1 });
+    const classic = await upsertMediaItem(env, movieItem({ id: 4, title: "Classic" }), { browsed: 1 });
     await lane(listed.id, LANE.calendar);
     await lane(listedOld.id, LANE.popular);
     await lane(classic.id, LANE.deep);
@@ -261,7 +261,7 @@ describe("seen by people (lane 4)", () => {
 
   it("leaves out what the catalog holds, what a list already queued and an id no provider could have", async () => {
     const { noteSeen } = await import("../src/intake");
-    await upsertMediaItem(db, movieItem({ id: 901 }));
+    await upsertMediaItem(env, movieItem({ id: 901 }));
     await enqueue(db, LANE.popular, [refs[1]]);
     const wrote = await noteSeen(env, [...refs, { source: "trakt", type: "movie", id: "5" }, { source: "tmdb", type: "movie", id: "x y" }], day1);
     expect([wrote, await rows()]).toEqual([0, [{ source_id: "902", lane: LANE.popular, rank: 0 }]]);
@@ -281,7 +281,7 @@ describe("seen by people (lane 4)", () => {
     const { noteSeen, wantTitles, WANT_PER_CALL } = await import("../src/intake");
     await kvSet(db, DB_SIZE_KEY, "1000");
     // 901 is held, 902 waits in a more urgent lane, 903 was sighted once, 904 waits in a later lane, 905 is new.
-    await upsertMediaItem(db, movieItem({ id: 901 }));
+    await upsertMediaItem(env, movieItem({ id: 901 }));
     await enqueue(db, LANE.popular, [refs[1]]);
     await noteSeen(env, [{ source: "tmdb", type: "movie", id: "903" }], day1);
     await enqueue(db, LANE.deep, [{ source: "tmdb", type: "movie", id: "904" }]);

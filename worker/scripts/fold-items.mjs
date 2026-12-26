@@ -29,10 +29,10 @@
 // which is gitignored. Undoing is re-inserting those rows and dropping the
 // kept counts again.
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { registerHooks } from "node:module";
+import { d1Client, MAIN_DB, withRawTexts } from "./d1.mjs";
 import { resolve as aliasResolve } from "../../scripts/alias-hooks.mjs";
 
 registerHooks({ resolve: aliasResolve });
@@ -54,18 +54,9 @@ if (!pairs.length || pairs.some((p) => !UUID.test(p.port) || !UUID.test(p.target
 const ports = new Set(pairs.map((p) => p.port));
 if (pairs.some((p) => ports.has(p.target))) throw new Error("a target is itself being folded");
 
-// Wrangler's own script under node, with no shell: through `npx.cmd` Windows
-// splits a SQL argument at its spaces.
-const WRANGLER = path.join(WORKER, "node_modules", "wrangler", "bin", "wrangler.js");
-function d1(args) {
-  const out = execFileSync(process.execPath, [WRANGLER, "d1", "execute", "fandex", where, "--json", ...args], { cwd: WORKER, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return JSON.parse(out.slice(out.indexOf("[")));
-}
+const client = d1Client(where);
 /** One SELECT, with the id list inlined (ids are checked against UUID above). */
-function query(sql) {
-  const [r] = d1(["--command", sql.replace(/\s+/g, " ")]);
-  return r.results;
-}
+const query = (sql) => client.query(MAIN_DB, sql);
 const list = (ids) => ids.map((id) => `'${id}'`).join(",");
 const portList = list([...ports]);
 
@@ -122,6 +113,9 @@ const backup = {};
 for (const table of ["media_items", "media_links", "item_doc", "media_external_ids", "item_ip_override"]) {
   backup[table] = query(`SELECT * FROM ${table} WHERE ${table === "media_items" ? "id" : "media_item_id"} IN (${portList})`);
 }
+// The links' texts are in the second database, and a backup without them is not one.
+// What is left there afterwards the Worker's sweep drops (runRawSweepStep).
+backup.media_links = withRawTexts(client, backup.media_links);
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const backupFile = path.join(ROOT, "data", "backups", `fold-items-${where.slice(2)}-${stamp}.json`);
 fs.mkdirSync(path.dirname(backupFile), { recursive: true });
@@ -154,7 +148,7 @@ if (!apply) {
   console.log("Dry run. Add --apply to run them.");
   process.exit(0);
 }
-d1(["--file", sqlFile, "--yes"]);
+client.file(MAIN_DB, sqlFile);
 
 // ── 4. Check ─────────────────────────────────────────────────────────────────
 const [{ n: left }] = query(`SELECT COUNT(*) n FROM media_items WHERE id IN (${portList})`);

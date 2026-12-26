@@ -3,15 +3,15 @@ import {
   accountFootprint, buildAccountExportJson, declaresUserId, deleteAccount, disconnectIdentity, userScopedTables,
 } from "../src/account";
 import { upsertMediaItem } from "../src/catalog/ingest";
-import { count, db, gameItem, movieItem, showItem, wipe } from "./helpers";
+import { count, db, env, gameItem, movieItem, showItem, wipe } from "./helpers";
 
 beforeEach(wipe);
 
 /** A user with one row in every personal table, and the ids of what they point at. */
 async function seedUser(id: string, googleSub: string) {
-  const film = await upsertMediaItem(db, movieItem());
-  const show = await upsertMediaItem(db, showItem());
-  const game = await upsertMediaItem(db, gameItem());
+  const film = await upsertMediaItem(env, movieItem());
+  const show = await upsertMediaItem(env, showItem());
+  const game = await upsertMediaItem(env, gameItem());
   await db.batch([
     db.prepare("INSERT INTO users (id, country, platforms, media_types) VALUES (?, 'DE', ?, ?)")
       .bind(id, JSON.stringify(["s:netflix", "p:pc"]), JSON.stringify(["movie", "show"])),

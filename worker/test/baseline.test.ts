@@ -52,9 +52,9 @@ describe("the baseline walk", () => {
 
   it("puts each drawn title in the pool and remembers whether the draw is what put it there", async () => {
     // Already in the pool (somebody's library): no fetch, keeps its page.
-    const held = await upsertMediaItem(db, showItem());
+    const held = await upsertMediaItem(env, showItem());
     // In the catalog, but only looked at: promoted, and the draw put it in the pool.
-    const looked = await upsertMediaItem(db, movieItem({ id: 604, title: "The Matrix Reloaded", belongs_to_collection: null, external_ids: {} }), { browsed: 1 });
+    const looked = await upsertMediaItem(env, movieItem({ id: 604, title: "The Matrix Reloaded", belongs_to_collection: null, external_ids: {} }), { browsed: 1 });
     await draw([["tmdb", "603", "show"], ["tmdb", "604", "movie"], ["tmdb", "605", "movie"], ["tmdb", "999", "movie"]]);
     await kvSet(db, BASELINE_GO_KEY, "1");
     await kvSet(db, "steam_tags_cursor", "done");
@@ -114,7 +114,7 @@ describe("the baseline walk", () => {
 
   it("runs only in the minutes the ten-minute trigger does not", async () => {
     await draw([["tmdb", "603", "show"]]);
-    await upsertMediaItem(db, showItem());
+    await upsertMediaItem(env, showItem());
     await kvSet(db, BASELINE_GO_KEY, "1");
     await runFastScheduled(env, Date.UTC(2026, 9, 26, 12, 10));
     expect((await rowOf("603"))!.state).toBe("pending");
@@ -128,8 +128,8 @@ describe("GET /v1/catalog/baseline", () => {
     expect(await (await call("/v1/catalog/baseline")).json()).toEqual({ draw: 0, items: [] });
     await db.prepare("DELETE FROM kv WHERE key = ?").bind(BASELINE_JSON_KEY).run();
 
-    const held = await upsertMediaItem(db, showItem());
-    const added = await upsertMediaItem(db, movieItem());
+    const held = await upsertMediaItem(env, showItem());
+    const added = await upsertMediaItem(env, movieItem());
     await draw([["tmdb", "603", "show"], ["tmdb", "603", "movie"], ["tmdb", "1", "movie"]]);
     await db.batch([
       db.prepare("UPDATE baseline_items SET state = 'in', media_item_id = ?, added = 0 WHERE media_type = 'show'").bind(held.id),

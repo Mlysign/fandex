@@ -77,7 +77,7 @@ describe("one account's share of the day's writes", () => {
   it("refuses an account past its own share while others can still write", async () => {
     const other = "bbbbbbbb-0000-4000-8000-000000000002";
     await db.batch([db.prepare("INSERT INTO users (id) VALUES (?)").bind(USER), db.prepare("INSERT INTO users (id) VALUES (?)").bind(other)]);
-    const film = (await upsertMediaItem(db, movieItem())).id;
+    const film = (await upsertMediaItem(env, movieItem())).id;
     // One row is a small save, with a share of its own per account.
     const tight = { ...env, DAILY_SMALL_SAVES_PER_USER: "1" };
     const one = (relation: string) => parseStateWrite({ items: { upsert: [{ mediaItemId: film, source: "local", relation }] } });
@@ -145,7 +145,7 @@ describe("a provider id that answered as another", () => {
 
 describe("two writers deriving one item", () => {
   it("fails the later write batch when the links moved under it", async () => {
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     const token = (await db.prepare(LINKS_TOKEN_SQL).bind(id).first<{ token: string }>())!.token;
     expect(await db.prepare(LINKS_GUARD_SQL).bind(token, id).first()).not.toBeNull();
     // Another writer stores a link in between.

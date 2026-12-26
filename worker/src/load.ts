@@ -14,6 +14,7 @@
 // it, so a day can read a little under Cloudflare's figure and never over.
 
 import { all, utcDay } from "./d1";
+import type { Env } from "./env";
 
 /**
  * Who a run is charged to: the requestors of docs/data-fetch, as far as the
@@ -224,23 +225,27 @@ export async function flushLoad(given: D1Database): Promise<number> {
 export const DB_SIZE_LIMIT_BYTES = 500_000_000;
 
 /**
- * One row for `day`: the size D1 reports, and the bytes in the two columns that
- * hold most of it. The two sums read every row of `media_links` and `item_doc`
- * once: 28,375 rows and under half a second on the live database (measured
- * 2026-12-13), which is why this runs once a day and nowhere else.
+ * One row for `day`: the size D1 reports for the main database and for the raw
+ * one, and the bytes in the main one's two columns that held most of it. The
+ * provider answers read near 0 once they have moved out (catalog/rawStore.ts).
+ * The two sums read every row of `media_links` and `item_doc` once: 28,375 rows
+ * and under half a second on the live database (measured 2026-12-13), which is
+ * why this runs once a day and nowhere else.
  */
-export async function recordDbSize(db: D1Database, day: string, totalBytes: number): Promise<void> {
+export async function recordDbSize({ DB: db, RAW: rawDb }: Pick<Env, "DB" | "RAW">, day: string, totalBytes: number): Promise<void> {
   if (!(totalBytes > 0)) return;
-  const [raw, doc] = await Promise.all([
+  const [raw, doc, second] = await Promise.all([
     db.prepare("SELECT SUM(LENGTH(CAST(raw_data AS BLOB))) AS b FROM media_links").first<{ b: number | null }>(),
     db.prepare(
       "SELECT SUM(LENGTH(CAST(vector AS BLOB)) + LENGTH(CAST(facets AS BLOB)) + LENGTH(CAST(merged AS BLOB))) AS b FROM item_doc",
     ).first<{ b: number | null }>(),
+    // Any query's answer carries its database's size.
+    rawDb.prepare("SELECT 1").all(),
   ]);
   await db.prepare(
-    `INSERT INTO db_size_daily (day, total_bytes, raw_bytes, doc_bytes) VALUES (?, ?, ?, ?)
-     ON CONFLICT(day) DO UPDATE SET total_bytes = excluded.total_bytes, raw_bytes = excluded.raw_bytes, doc_bytes = excluded.doc_bytes`,
-  ).bind(day, Math.floor(totalBytes), raw?.b ?? 0, doc?.b ?? 0).run();
+    `INSERT INTO db_size_daily (day, total_bytes, raw_bytes, doc_bytes, raw_db_bytes) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(day) DO UPDATE SET total_bytes = excluded.total_bytes, raw_bytes = excluded.raw_bytes, doc_bytes = excluded.doc_bytes, raw_db_bytes = excluded.raw_db_bytes`,
+  ).bind(day, Math.floor(totalBytes), raw?.b ?? 0, doc?.b ?? 0, second.meta.size_after ?? null).run();
 }
 
 // ── The admin page ───────────────────────────────────────────────────────────
@@ -253,7 +258,7 @@ export type LoadSnapshot = {
   /** One row per day and caller that did anything, oldest day first. */
   rows: { day: string; who: string; requests: number; rowsRead: number; rowsWritten: number; flushes: number }[];
   /** The database's size per day, oldest first. The parts are null for a day they were not measured on. */
-  size: { limitBytes: number; rows: { day: string; totalBytes: number; rawBytes: number | null; docBytes: number | null }[] };
+  size: { limitBytes: number; rows: { day: string; totalBytes: number; rawBytes: number | null; docBytes: number | null; /** The raw database, null before it existed. */ rawDbBytes: number | null }[] };
 };
 
 export async function loadSnapshot(db: D1Database, days: number, now = Date.now()): Promise<LoadSnapshot> {
@@ -268,7 +273,7 @@ export async function loadSnapshot(db: D1Database, days: number, now = Date.now(
   );
   const size = await all<LoadSnapshot["size"]["rows"][number]>(
     db,
-    "SELECT day, total_bytes AS totalBytes, raw_bytes AS rawBytes, doc_bytes AS docBytes FROM db_size_daily WHERE day >= ? ORDER BY day",
+    "SELECT day, total_bytes AS totalBytes, raw_bytes AS rawBytes, doc_bytes AS docBytes, raw_db_bytes AS rawDbBytes FROM db_size_daily WHERE day >= ? ORDER BY day",
     [since],
   );
   return { days: range, limits: DAILY_LIMITS, maxFlushes: MAX_FLUSHES_PER_DAY, rows, size: { limitBytes: DB_SIZE_LIMIT_BYTES, rows: size } };

@@ -13,6 +13,7 @@ import { all, first, nowSeconds, run } from "../d1";
 import { poolSize } from "../keptCounts";
 import { CORRECTIONS_SQL, parseCorrections, type CorrectionRow } from "./corrections";
 import { DERIVE_VERSION } from "./derive";
+import { pickRaw, withRaw, type LinkKey, type Stores } from "./rawStore";
 
 // ── One item ─────────────────────────────────────────────────────────────────
 
@@ -41,7 +42,7 @@ const ITEM_DOC_SELECT = `
  * `region` only changes two things in the merge (the regional release date and
  * the streaming providers), so the stored doc IS the answer for the default
  * region and for any item with no TMDB link. Another region re-merges from the
- * item's stored blobs: one more query and a few hundred microseconds, on the
+ * item's stored blobs: two more queries and a few hundred microseconds, on the
  * one read path where that is affordable because it is one item.
  *
  * A doc written under an older merge rule takes the same path whatever the
@@ -49,10 +50,11 @@ const ITEM_DOC_SELECT = `
  * when the refresh next writes the row.
  */
 export async function itemDetailJson(
-  db: D1Database,
+  stores: Stores,
   where: { id: string } | { type: string; slug: string },
   regionRaw?: string | null,
 ): Promise<string | null> {
+  const db = stores.DB;
   const row = "id" in where
     ? await first<ItemDocRow>(db, `${ITEM_DOC_SELECT} WHERE mi.id = ?`, [where.id])
     : await first<ItemDocRow>(db, `${ITEM_DOC_SELECT} WHERE mi.type = ? AND mi.slug = ?`, [where.type, where.slug]);
@@ -62,7 +64,7 @@ export async function itemDetailJson(
   let merged = row.merged;
   const stale = (row.derive_version ?? 0) < DERIVE_VERSION;
   if (region !== DEFAULT_COUNTRY || stale) {
-    const regional = await mergedForRegion(db, row.id, row.type as MediaType, region, stale);
+    const regional = await mergedForRegion(stores, row.id, row.type as MediaType, region, stale);
     if (regional) merged = regional;
   }
 
@@ -79,15 +81,26 @@ export async function itemDetailJson(
  * `stale`: the stored doc predates the current merge rule, so it is merged
  * again whatever the sources. Without it a game, book or board game (no TMDB
  * link) kept its old doc until something rewrote the row.
+ *
+ * Null, the stored doc, also when a link's text cannot be had: that doc is the
+ * right title in the default country, and a merge without the text is not.
  */
-async function mergedForRegion(db: D1Database, id: string, type: MediaType, region: string, stale = false): Promise<string | null> {
+async function mergedForRegion({ DB: db, RAW: raw }: Stores, id: string, type: MediaType, region: string, stale = false): Promise<string | null> {
   const [linkRes, corrRes] = await db.batch([
-    db.prepare("SELECT source, source_id, release_date, last_synced, raw_data FROM media_links WHERE media_item_id = ?").bind(id),
+    db.prepare("SELECT source, source_id, media_type, release_date, last_synced, raw_data FROM media_links WHERE media_item_id = ?").bind(id),
     db.prepare(CORRECTIONS_SQL).bind(id),
   ]);
-  const rows = linkRes.results as { source: string; source_id: string; release_date: string | null; last_synced: number; raw_data: string }[];
+  const held = linkRes.results as (LinkKey & { release_date: string | null; last_synced: number; raw_data: string })[];
   // Only TMDB carries per-region data. Without it the default doc is already right.
-  if (!stale && !rows.some((r) => r.source === "tmdb")) return null;
+  if (!stale && !held.some((r) => r.source === "tmdb")) return null;
+  let rows: typeof held;
+  try {
+    rows = await withRaw(raw, held);
+  } catch (e) {
+    console.warn("region_text_failed", { id, error: e instanceof Error ? e.message : String(e) });
+    return null;
+  }
+  if (rows.some((r) => !r.raw_data)) return null;
   const links: MediaLink[] = rows.map((r) => {
     let data: any = {};
     try { data = parseStored(r.raw_data); } catch { /* derives as empty */ }
@@ -103,7 +116,7 @@ async function mergedForRegion(db: D1Database, id: string, type: MediaType, regi
 
 // ── Release dates for a country, for a handful of films ──────────────────────
 
-/** Films per request. Each costs four rows read (measured), so a full request is about 800. */
+/** Films per request. Each costs five rows read (measured), so a full request is about 1,000. */
 export const RELEASE_DATES_MAX = 200;
 
 const ITEM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -118,19 +131,20 @@ const ITEM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * film. A test holds both the plan and the row count.
  */
 export const RELEASE_DATES_SQL = `
-  SELECT mi.id, mi.release_date primary_date,
-         -- A record's dates are stored in TMDB's shape or packed (sources/compact.ts): one of the two finds the country.
-         COALESCE(
-           (SELECT e.value ->> 'release_dates'
-              FROM json_each(l.raw_data, '$.release_dates.results') e
-             WHERE e.value ->> 'iso_3166_1' = ?2 LIMIT 1),
-           (SELECT e.value ->> 1
-              FROM json_each(l.raw_data, '${RELEASE_DATES_PACKED_PATH}') e
-             WHERE e.value ->> 0 = ?2 LIMIT 1)) dates
+  SELECT mi.id, mi.release_date primary_date, l.source_id
     FROM json_each(?1) j
    CROSS JOIN media_items mi ON mi.id = j.value
    CROSS JOIN media_links l INDEXED BY idx_links_item ON l.media_item_id = mi.id
    WHERE +mi.type = 'movie' AND l.source = 'tmdb' AND l.media_type = 'movie'`;
+
+/** One country's (?3) dates out of a record, stored in TMDB's shape or packed (sources/compact.ts): one of the two finds it. */
+const COUNTRY_DATES_SQL = `COALESCE(
+  (SELECT e.value ->> 'release_dates'
+     FROM json_each(r.raw_data, '$.release_dates.results') e
+    WHERE e.value ->> 'iso_3166_1' = ?3 LIMIT 1),
+  (SELECT e.value ->> 1
+     FROM json_each(r.raw_data, '${RELEASE_DATES_PACKED_PATH}') e
+    WHERE e.value ->> 0 = ?3 LIMIT 1)) dates`;
 
 /** `{ids: [uuid, …]}` as a list of ids, or null if it is not that. */
 export function parseItemIds(body: unknown): string[] | null {
@@ -159,16 +173,18 @@ export function parseItemIds(body: unknown): string[] | null {
  * functions. Doing the pick in SQL would be a second copy of the rule, and the
  * two drifting apart is how a film ends up on two days.
  */
-export async function regionalReleaseDatesJson(db: D1Database, ids: string[], regionRaw?: string | null): Promise<string> {
+export async function regionalReleaseDatesJson({ DB: db, RAW: raw }: Stores, ids: string[], regionRaw?: string | null): Promise<string> {
   const region = normalizeCountry(regionRaw) ?? DEFAULT_COUNTRY;
-  const rows = await all<{ id: string; primary_date: string | null; dates: string | null }>(
-    db, RELEASE_DATES_SQL, [JSON.stringify(ids), region],
-  );
+  const films = await all<{ id: string; primary_date: string | null; source_id: string }>(db, RELEASE_DATES_SQL, [JSON.stringify(ids)]);
+  const listedFor = new Map((await pickRaw<{ dates: string | null }>(
+    raw, { source: "tmdb", media_type: "movie" }, films.map((f) => f.source_id), { select: COUNTRY_DATES_SQL }, films.length, [region],
+  )).map((r) => [r.source_id, r.dates]));
   const dates: Record<string, string> = {};
-  for (const r of rows) {
-    if (!r.dates) continue;
+  for (const r of films) {
+    const stored = listedFor.get(r.source_id);
+    if (!stored) continue;
     let listed: { release_date?: string | null; type?: number }[] = [];
-    try { listed = unpackDateList(JSON.parse(r.dates)); } catch { continue; }
+    try { listed = unpackDateList(JSON.parse(stored)); } catch { continue; }
     if (!Array.isArray(listed)) continue;
     const date = regionalReleaseDate(r.primary_date, pickRegionalReleaseDate(listed));
     if (date && date !== r.primary_date) dates[r.id] = date;
@@ -295,7 +311,7 @@ const PLATFORMS_TTL_SECONDS = 86_400;
  * anything.
  */
 export async function catalogPlatformsJson(
-  db: D1Database,
+  { DB: db, RAW: raw }: Stores,
   regionRaw: string | null | undefined,
   mayBuild: () => Promise<boolean> = async () => true,
 ): Promise<string | null> {
@@ -317,29 +333,39 @@ export async function catalogPlatformsJson(
       // The region is one of the thirty-one codes normalizeCountry lets through,
       // so it is safe inside a JSON path. A path cannot be a bound parameter's
       // value AND keep the query plan simple, so it is spelled in.
-      const at = (code: string) => `json_extract(l.raw_data, '$."watch/providers".results.${code}')`;
+      const at = (code: string) => `json_extract(r.raw_data, '$."watch/providers".results.${code}')`;
       // The same from a packed record (sources/compact.ts): a country is [bucket, [service ids]], and the names are in `p`.
-      const packedAt = (code: string) => `json_extract(l.raw_data, '${WATCH_PACKED_REGIONS_PATH}.${code}')`;
-      streaming = (await first<{ j: string | null }>(
+      const packedAt = (code: string) => `json_extract(r.raw_data, '${WATCH_PACKED_REGIONS_PATH}.${code}')`;
+      // Which links are the pool's is the main database's to say, what they hold the raw one's. The
+      // list goes across as the string SQLite made of it, never parsed here: 60 bytes a title.
+      const pool = (await first<{ j: string | null }>(
         db,
+        `SELECT json_group_array(json_array(l.source_id, l.media_type, l.media_item_id)) j
+           FROM media_links l JOIN media_items m ON m.id = l.media_item_id
+          WHERE l.source = 'tmdb' AND m.browsed = 0`,
+      ))?.j ?? "[]";
+      const poolTexts = `json_each(?1) p CROSS JOIN link_raw r
+                       ON r.source = 'tmdb' AND r.source_id = p.value ->> 0 AND r.media_type = p.value ->> 1
+                    WHERE json_valid(r.raw_data)`;
+      streaming = (await first<{ j: string | null }>(
+        raw,
         `SELECT json_group_object(id, json(names)) j FROM (
            SELECT t.id, json_group_array(json_extract(t.p, '$."' || o.value || '"[0]')) names
-             FROM (SELECT l.media_item_id id, json_extract(l.raw_data, '${WATCH_PACKED_PROVIDERS_PATH}') p,
+             FROM (SELECT p.value ->> 2 id, json_extract(r.raw_data, '${WATCH_PACKED_PROVIDERS_PATH}') p,
                           COALESCE(${packedAt(region)}, ${packedAt("US")}, ${packedAt("GB")}) entry
-                     FROM media_links l JOIN media_items m ON m.id = l.media_item_id
-                    WHERE l.source = 'tmdb' AND m.browsed = 0 AND json_valid(l.raw_data)) t,
+                     FROM ${poolTexts}) t,
                   json_each(t.entry, '$[1]') o
             WHERE t.entry IS NOT NULL
             GROUP BY t.id
            UNION ALL
            SELECT t.id, json_group_array(json_extract(o.value, '$.provider_name')) names
-             FROM (SELECT l.media_item_id id, COALESCE(${at(region)}, ${at("US")}, ${at("GB")}) blob
-                     FROM media_links l JOIN media_items m ON m.id = l.media_item_id
-                    WHERE l.source = 'tmdb' AND m.browsed = 0 AND json_valid(l.raw_data)) t,
+             FROM (SELECT p.value ->> 2 id, COALESCE(${at(region)}, ${at("US")}, ${at("GB")}) blob
+                     FROM ${poolTexts}) t,
                   json_each(t.blob, '$.' || json_extract(t.blob, '$.offerType')) o
             WHERE json_extract(t.blob, '$.offerType') IS NOT NULL
               AND json_extract(o.value, '$.provider_name') IS NOT NULL
             GROUP BY t.id)`,
+        [pool],
       ))?.j ?? "{}";
       await kvSet(db, `platforms:streaming:${region}`, streaming, PLATFORMS_TTL_SECONDS);
     }

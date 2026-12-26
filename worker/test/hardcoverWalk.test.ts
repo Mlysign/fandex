@@ -3,9 +3,9 @@ import { __resetBreakers } from "@/lib/http";
 import { upsertMediaItem } from "../src/catalog/ingest";
 import type { Env } from "../src/env";
 import {
-  HARDCOVER_RECHECK_DAYS, HARDCOVER_TITLES_DUE_SQL, HARDCOVER_WALK_DUE_SQL, runHardcoverWalkStep,
+  HARDCOVER_RECHECK_DAYS, HARDCOVER_TITLES_DUE_SQL, HARDCOVER_WALK_PAGE_SQL, runHardcoverWalkStep,
 } from "../src/hardcoverWalk";
-import { count, db, env, wipe } from "./helpers";
+import { count, db, env, rawText, wipe } from "./helpers";
 
 // Hardcover onto the books held from Open Library (2026-11-02): Dune Messiah's
 // page showed none of Hardcover's moods, because nothing ever asked Hardcover
@@ -50,7 +50,7 @@ const itemOf = async (source: string, id: string) =>
 const merged = async (itemId: string) =>
   JSON.parse((await db.prepare("SELECT merged FROM item_doc WHERE media_item_id = ?").bind(itemId).first<{ merged: string }>())!.merged);
 const rawOf = async (source: string, id: string) =>
-  JSON.parse((await db.prepare("SELECT raw_data FROM media_links WHERE source = ? AND source_id = ?").bind(source, id).first<{ raw_data: string }>())!.raw_data);
+  JSON.parse(await rawText(source, id));
 
 beforeEach(async () => {
   await wipe();
@@ -60,7 +60,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("the Hardcover walk", () => {
   it("attaches the Hardcover book to an Open Library book, and the page gains its moods", async () => {
-    await upsertMediaItem(db, OL("OL893415W", "Dune Messiah"));
+    await upsertMediaItem(env, OL("OL893415W", "Dune Messiah"));
     const queries = hardcover({ editions: [{ book: MESSIAH }] });
 
     const r = await runHardcoverWalkStep(env);
@@ -83,8 +83,8 @@ describe("the Hardcover walk", () => {
   });
 
   it("falls back to a search by title and author, and stamps a book Hardcover does not have", async () => {
-    await upsertMediaItem(db, OL("OL1W", "Children of Dune", { isbn: [] }));
-    await upsertMediaItem(db, OL("OL2W", "God Emperor of Dune"));
+    await upsertMediaItem(env, OL("OL1W", "Children of Dune", { isbn: [] }));
+    await upsertMediaItem(env, OL("OL2W", "God Emperor of Dune"));
     hardcover({
       editions: [],
       search: [
@@ -99,19 +99,22 @@ describe("the Hardcover walk", () => {
     expect(await count("media_links", "source = 'hardcover'")).toBe(1);
     // Not the same book (another author): stamped, and left out until the recheck window passes.
     expect((await rawOf("openlibrary", "OL2W")).hardcoverChecked).toBe(now);
-    const due = (at: number) => db.prepare(HARDCOVER_WALK_DUE_SQL).bind("", at - HARDCOVER_RECHECK_DAYS * 86_400, 10).all();
-    expect((await due(now + 86_400)).results).toHaveLength(0);
-    expect((await due(now + (HARDCOVER_RECHECK_DAYS + 1) * 86_400)).results).toHaveLength(1);
+    const again = async (at: number) => {
+      await db.prepare("DELETE FROM kv WHERE key IN ('hardcover_walk_cursor', 'hardcover_walk_idle')").run();
+      return (await runHardcoverWalkStep(env, 3, at)).absent;
+    };
+    expect(await again(now + 86_400)).toBe(0);
+    expect(await again(now + (HARDCOVER_RECHECK_DAYS + 1) * 86_400)).toBe(1);
   });
 
   it("parks for a day at the end of a pass, then starts over for the books stored since", async () => {
-    await upsertMediaItem(db, OL("OL1W", "Dune Messiah"));
+    await upsertMediaItem(env, OL("OL1W", "Dune Messiah"));
     hardcover({ editions: [{ book: MESSIAH }] });
     expect((await runHardcoverWalkStep(env)).linked).toBe(1);
     expect((await runHardcoverWalkStep(env)).linked).toBe(0); // the pass is through: parked
     expect(await db.prepare("SELECT value FROM kv WHERE key = 'hardcover_walk_cursor'").first("value")).toBe("");
     // A book stored while parked waits for the park to lapse.
-    await upsertMediaItem(db, { ...OL("OL0W", "Dune Messiah", { first_publish_year: 1990 }), releaseDate: "1990" });
+    await upsertMediaItem(env, { ...OL("OL0W", "Dune Messiah", { first_publish_year: 1990 }), releaseDate: "1990" });
     expect((await runHardcoverWalkStep(env)).absent + (await runHardcoverWalkStep(env)).linked).toBe(0);
     await db.prepare("DELETE FROM kv WHERE key = 'hardcover_walk_idle'").run();
     // The same Hardcover book is already on another item: stamped, never moved.
@@ -121,7 +124,7 @@ describe("the Hardcover walk", () => {
   });
 
   it("stops at the walk's own cap, before Hardcover's shared one, and files nothing it did not ask", async () => {
-    await upsertMediaItem(db, OL("OL1W", "Dune Messiah"));
+    await upsertMediaItem(env, OL("OL1W", "Dune Messiah"));
     const queries = hardcover({ editions: [{ book: MESSIAH }] });
     const r = await runHardcoverWalkStep({ ...env, HARDCOVER_WALK_DAILY_CAP: "0" } as Env);
     expect(r.budget).toBe(true);
@@ -131,7 +134,7 @@ describe("the Hardcover walk", () => {
   });
 
   it("does nothing while Hardcover is off, and leaves a failing book unstamped for the next pass", async () => {
-    await upsertMediaItem(db, OL("OL1W", "Dune Messiah"));
+    await upsertMediaItem(env, OL("OL1W", "Dune Messiah"));
     hardcover({});
     expect(await runHardcoverWalkStep(OFF)).toMatchObject({ linked: 0, absent: 0, failed: 0 });
     expect(await count("daily_budget")).toBe(0);
@@ -145,8 +148,8 @@ describe("the Hardcover walk", () => {
 
   it("gives a Hardcover link stored before titles its titles per language and its moods, and nothing else of the record changes", async () => {
     const old = { id: 11, title: "Dune Messiah", tags: ["Science Fiction"], authors: ["Frank Herbert"], isbns: [], cover: null, slug: "dune-messiah" };
-    await upsertMediaItem(db, { source: "hardcover", sourceId: "11", type: "book", title: "Dune Messiah", releaseDate: "1969-10-15", rawData: old });
-    expect((await db.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(1);
+    await upsertMediaItem(env, { source: "hardcover", sourceId: "11", type: "book", title: "Dune Messiah", releaseDate: "1969-10-15", rawData: old });
+    expect((await env.RAW.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(1);
     const withEditions = {
       ...MESSIAH,
       title_editions: [
@@ -167,15 +170,15 @@ describe("the Hardcover walk", () => {
     const doc = await merged((await itemOf("hardcover", "11"))!);
     expect(doc.tags).toEqual(expect.arrayContaining(["Dark", "Reflective"]));
     expect(doc.titles).toEqual({ en: "", de: "Der Herr des Wüstenplaneten", it: "Il messia di Dune" });
-    expect((await db.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(0);
+    expect((await env.RAW.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(0);
   });
 
   it("asks a link stored with titles once more for its print ISBNs, and a failure never empties the titles (2026-11-29)", async () => {
     const held = { id: 11, title: "Dune Messiah", tags: [], authors: ["Frank Herbert"], isbns: [], cover: null, slug: "dune-messiah", titles: { de: "Der Herr des Wüstenplaneten" } };
-    const put = (id: string) => upsertMediaItem(db, { source: "hardcover", sourceId: id, type: "book", title: `Dune Messiah ${id}`, releaseDate: "1969-10-15", rawData: { ...held, id: Number(id) } });
+    const put = (id: string) => upsertMediaItem(env, { source: "hardcover", sourceId: id, type: "book", title: `Dune Messiah ${id}`, releaseDate: "1969-10-15", rawData: { ...held, id: Number(id) } });
     await put("11");
     await put("12");
-    expect((await db.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(2);
+    expect((await env.RAW.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(2);
     const fresh = {
       ...MESSIAH,
       title_editions: [{ title: "Der Herr des Wüstenplaneten", isbn_13: "9783453317185", language: { language: "German" } }],
@@ -192,17 +195,17 @@ describe("the Hardcover walk", () => {
     expect(await rawOf("hardcover", "12")).toMatchObject({ titles: { de: "Der Herr des Wüstenplaneten" }, printIsbns: {} });
     const doc = await merged((await itemOf("hardcover", "11"))!);
     expect(doc.editionIsbns).toEqual({ de: "3453317181", en: "0441172695" });
-    expect((await db.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(0);
+    expect((await env.RAW.prepare(HARDCOVER_TITLES_DUE_SQL).bind(5).all()).results).toHaveLength(0);
   });
 
   it("reads the Open Library links from its cursor by the primary key, and probes for a Hardcover link by the item index", async () => {
-    const plan = (await db.prepare(`EXPLAIN QUERY PLAN ${HARDCOVER_WALK_DUE_SQL}`).bind("", 1, 3).all<{ detail: string }>()).results.map((r) => r.detail);
+    const plan = (await db.prepare(`EXPLAIN QUERY PLAN ${HARDCOVER_WALK_PAGE_SQL}`).bind("", 3).all<{ detail: string }>()).results.map((r) => r.detail);
     expect(plan.some((d) => /SEARCH l USING (PRIMARY KEY|INDEX sqlite_autoindex_media_links)/.test(d)), plan.join(" | ")).toBe(true);
     expect(plan.some((d) => /SEARCH h USING (COVERING )?INDEX idx_links_item/.test(d)), plan.join(" | ")).toBe(true);
     expect(plan.some((d) => /SCAN (l|h)\b/.test(d)), plan.join(" | ")).toBe(false);
 
-    for (let i = 0; i < 20; i++) await upsertMediaItem(db, OL(`OL${100 + i}W`, `Book ${i}`));
-    const res = await db.prepare(HARDCOVER_WALK_DUE_SQL).bind("", 1, 3).all();
+    for (let i = 0; i < 20; i++) await upsertMediaItem(env, OL(`OL${100 + i}W`, `Book ${i}`));
+    const res = await db.prepare(HARDCOVER_WALK_PAGE_SQL).bind("", 3).all();
     expect(res.results).toHaveLength(3);
     expect(res.meta.rows_read).toBeLessThanOrEqual(20);
   });

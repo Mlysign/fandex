@@ -37,15 +37,15 @@ import { getSteamStoreTags, getSteamTagMap } from "@/lib/sources/steam";
 import type { MediaType } from "@/types";
 import { capFrom, kvGet, kvSet, spend } from "./budget";
 import { upsertMediaItem } from "./catalog/ingest";
+import { linkKeyOf, pickRaw, type LinkKey } from "./catalog/rawStore";
 import { fetchFromProvider, REFETCH_SOURCES, useSharedIgdbToken, type ResolveSource } from "./catalog/resolve";
 import { all, first, nowSeconds } from "./d1";
 import type { Env } from "./env";
 
-export interface LinkKey { source: string; source_id: string; media_type: string }
 type Key = [source: string, sourceId: string, mediaType: string];
 
 const DAY = 86_400;
-const keyOf = (l: LinkKey) => `${l.source}:${l.media_type}:${l.source_id}`;
+const keyOf = linkKeyOf;
 const asKey = (l: LinkKey): Key => [l.source, l.source_id, l.media_type];
 /** The sources as SQL literals. They are this file's own constants, never input. */
 const SOURCES_SQL = REFETCH_SOURCES.map((s) => `'${s}'`).join(", ");
@@ -77,7 +77,7 @@ export async function refreshLink(env: Env, link: LinkKey, now = nowSeconds()): 
     const steam = await freshSteamTags(env, link.source_id, item.rawData);
     if (steam) item.rawData = { ...item.rawData, ...steam };
   }
-  await upsertMediaItem(env.DB, item, REFRESH_UPSERT);
+  await upsertMediaItem(env, item, REFRESH_UPSERT);
   // A merged work or a duplicate answers under another id, and the upsert stored that one.
   // The asked link must still count as fetched, or it is due again on every run.
   if (item.sourceId !== link.source_id) {
@@ -116,14 +116,19 @@ async function freshSteamTags(env: Env, igdbId: string, fresh: any): Promise<{ s
     const fromFresh = Number(STEAM_APP.exec(JSON.stringify(fresh?.websites ?? []))?.[1]);
     let appid = fromFresh > 0 ? fromFresh : 0;
     if (!appid) {
-      const stored = await first<{ appid: number | null; steam_id: string | null }>(
+      const [stored] = await pickRaw<{ appid: number | null }>(
+        env.RAW, { source: "igdb", media_type: "game" }, [igdbId], { select: "json_extract(r.raw_data, '$.steamAppId') AS appid" },
+      );
+      appid = Number(stored?.appid) > 0 ? Number(stored!.appid) : 0;
+    }
+    if (!appid) {
+      const link = await first<{ steam_id: string }>(
         env.DB,
-        `SELECT json_extract(g.raw_data, '$.steamAppId') AS appid,
-                (SELECT s.source_id FROM media_links s WHERE s.media_item_id = g.media_item_id AND s.source = 'steam' LIMIT 1) AS steam_id
-           FROM media_links g WHERE g.source = 'igdb' AND g.source_id = ? AND g.media_type = 'game'`,
+        `SELECT s.source_id AS steam_id FROM media_links g CROSS JOIN media_links s ON s.media_item_id = g.media_item_id AND s.source = 'steam'
+          WHERE g.source = 'igdb' AND g.source_id = ? AND g.media_type = 'game' LIMIT 1`,
         [igdbId],
       );
-      appid = Number(stored?.appid) > 0 ? Number(stored!.appid) : Number(stored?.steam_id) > 0 ? Number(stored!.steam_id) : 0;
+      appid = Number(link?.steam_id) > 0 ? Number(link!.steam_id) : 0;
     }
     if (!appid) return null;
     const found = await getSteamStoreTags(env.STEAM_API_KEY, [appid], await steamTagMap(env, env.STEAM_API_KEY));

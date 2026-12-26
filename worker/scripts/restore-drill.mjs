@@ -5,6 +5,12 @@
 //   node worker/scripts/restore-drill.mjs 2026-10-05
 //   node worker/scripts/restore-drill.mjs --no-base      # the export alone
 //   node worker/scripts/restore-drill.mjs --no-live      # skip the comparison with live D1
+//   node worker/scripts/restore-drill.mjs --raw-intact   # fandex-raw is still there
+//
+// Since 2026-12-26 the providers' texts live in a second database, fandex-raw,
+// which no export covers. When only the main one is lost, restore with
+// --raw-intact: every link then points at the text still held there. Without it
+// the drill assumes both are gone, and the base fills in what it can.
 //
 // Why this exists (2026-10-05): Railway is gone, so D1 is the only live copy
 // of the library, and an export nobody has read back is a hope, not a backup.
@@ -58,6 +64,7 @@ const BUCKET = "fandex-backups";
 const args = process.argv.slice(2);
 const useBase = !args.includes("--no-base");
 const useLive = !args.includes("--no-live");
+const rawIntact = args.includes("--raw-intact");
 const dayArg = args.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
 const seedDir = path.join(root, "data", "d1-seed");
 
@@ -261,7 +268,11 @@ const REFETCH_SOURCES_SQL = ["tmdb", "igdb", "openlibrary", "hardcover", "bgg"].
 const SWEEP_AFTER_DAYS = 90;
 const SWEEP_PER_DAY = 1440;
 const linkKeyMatch ="b.source = media_links.source AND b.source_id = media_links.source_id AND b.media_type = media_links.media_type";
-const aged = {
+// With fandex-raw intact its texts are the live ones: a base text in the main
+// row would win over them (src/catalog/rawStore.ts), so it goes, and every
+// link keeps its true age.
+if (rawIntact) db.exec("UPDATE media_links SET raw_data = ''");
+const aged = rawIntact ? { noBlob: 0, baseBlob: 0 } : {
   noBlob: db.prepare("UPDATE media_links SET last_synced = 0 WHERE raw_data = '' AND last_synced <> 0").run().changes,
   baseBlob: db.prepare(
     `UPDATE media_links SET last_synced = (SELECT b.last_synced FROM base_links b WHERE ${linkKeyMatch})
