@@ -2,10 +2,10 @@
 
 _Written 2026-12-23 at Nils's word, from the English and German texts in [store-listing.md](store-listing.md) (title A, short description A, the full description with the Steam line). Machine translated in the informal form, like the app: no native speaker has read them. App terms match `mobile/src/lib/i18n` as of that day; if a term changes there, change it here._
 
-**State: not in Play Console yet.** Entering them as drafts needs Nils's PC (his Chrome). In Play: Grow users > Store presence > Store listings, "Manage translations", add the languages below, paste. Menu names are from memory, so follow what Play shows. Nothing is sent for review by this.
+**State: drafts in Play Console since 2026-12-26**, entered in Nils's Chrome and read back after saving. Nothing was sent for review. To change one: Grow users > Store presence > Store listings > the default listing, pick the language at the top, "Save as draft".
 
 - **Do not send these for review with a bundle older than the translated app.** The descriptions say the app comes in eight languages; the 0.3.79 bundle in Internal testing is English only.
-- **Images.** The six languages have no captions of their own. A listing without its own images should show the default language's; check that in Play when entering them.
+- **Images.** The six languages have no captions of their own. Play says it uses the default language's graphics for a translation without its own, and the drafts show them.
 - **Spanish** goes into es-ES and es-419 with the same text. It avoids words only one side uses.
 - **The widget is not named** in these texts: its name in Android's widget picker is still the English "Up next" in every language (`mobile/modules/up-next-widget/android/src/main/res/values/strings.xml`).
 - Limits: title 30, short description 80, full description 4,000, release notes 500. Every count is at the bottom.

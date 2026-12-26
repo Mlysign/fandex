@@ -31,6 +31,12 @@
 //   --strip     facets the baseline cannot carry, taken off both sides: tags of
 //               these tiers and people on these media, e.g. "voted,game:person"
 //               for a baseline fetched without Steam's tags and Wikidata's people
+//   --corrections  what votes would make of tags (docs/community-votes.md), a JSON
+//               object {"<title id>": [{"key": "chosen one", "state": "confirmed"}]}.
+//               A confirmed keyword counts as a voted tag, a confirmed genre stays
+//               one, a removed tag goes; one the title lacks is added with its
+//               "label" and "category". The keyword that would move up into a
+//               freed place is not in the catalog's facets, so it is missing here.
 //   --set k=v,… override scoring config values (numbers), e.g. priorStrength=2
 //   --fit-gains also print the two gains (`mappingConstantUp`, `Down`) the
 //               current weights imply: the least-squares fit of rating − medium
@@ -80,6 +86,28 @@ const tax = withConfig();
 const strips = String(args.strip === true ? '' : args.strip ?? '').split(',').filter(Boolean);
 const stripped = (facets, type) => facets.filter((f) => !strips.some((s) => (s.includes(':') ? s === `${type}:${f.kind}` : f.kind === 'tag' && f.tier === s)));
 for (const c of catalog.values()) c.facets = stripped(c.facets, c.type);
+// --corrections: the community's result per title, as mergeTagTiers (src/lib/merge.ts) would file it.
+if (args.corrections) {
+  const corrections = JSON.parse(readFileSync(args.corrections, 'utf8'));
+  let confirmed = 0, removed = 0, added = 0, titles = 0;
+  for (const [id, list] of Object.entries(corrections)) {
+    const c = catalog.get(id);
+    if (!c) continue;
+    titles++;
+    const by = new Map(list.map((x) => [x.key, x]));
+    const met = new Set();
+    c.facets = c.facets.flatMap((f) => {
+      const x = f.kind === 'tag' ? by.get(f.key) : undefined;
+      if (!x) return [f];
+      met.add(f.key);
+      if (x.state === 'removed') { removed++; return []; }
+      confirmed++;
+      return [f.tier === 'genre' ? f : { ...f, tier: 'voted' }];
+    });
+    for (const x of list) if (x.state === 'confirmed' && !met.has(x.key) && x.label) { added++; c.facets.push({ kind: 'tag', key: x.key, label: x.label, category: x.category ?? 'other', tier: 'voted' }); }
+  }
+  console.log(`corrections on ${titles} titles: ${confirmed} confirmed, ${removed} removed, ${added} added`);
+}
 const stateJson = JSON.parse(readFileSync(args.state, 'utf8'));
 const state = Array.isArray(stateJson) && stateJson[0]?.results ? stateJson[0].results : stateJson;
 

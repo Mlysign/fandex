@@ -1,6 +1,6 @@
 # Community votes on tags
 
-> **Status: built 2026-12-23, not live.** The Worker, the app and the admin page are in `main`; voting is switched off (`TAG_VOTES` unset) until the score backtest has run on the PC (Nils approved the privacy wording on 2026-12-23, and it is in the legal pages). The steps on the PC are in STATUS.md, "Back at the PC". Mood and pace on a title's page need no switch. What Nils decided is in the first section; everything after it is mine and his to overrule. The mockup to tap through: [Arrival, votes on tags](https://claude.ai/artifact/75JcorLhDGC54yqf8yFn5S).
+> **Status: live since 2026-12-26** (`TAG_VOTES` is `"1"` in `worker/wrangler.jsonc`; the app has it from 0.3.92). The score backtest passed and the privacy wording Nils approved on 2026-12-23 is on fandex.org. Mood and pace on a title's page need no switch. What Nils decided is in the first section; everything after it is mine and his to overrule. The mockup to tap through: [Arrival, votes on tags](https://claude.ai/artifact/75JcorLhDGC54yqf8yFn5S).
 
 ## What Nils decided (2026-12-23)
 
@@ -69,7 +69,20 @@ At launch few titles will reach three voters. Corrections by hand through the ad
 - **Your own votes are applied on the device**, in `resolveFacets` (`mobile/src/lib/fandexScore.ts`), which the score, your taste profile and the recommendations all read. Only the community's result goes through the Worker.
 - **The score stays taste only.** Votes say what a title is, never how good it is, so "never reads a crowd rating" (2026-10-23) holds.
 
-**What to expect:** small shifts. In the test of 2026-11-26, no other choice of keywords moved the rating error by more than 0.004 of a point. That test never raised a tag to full weight, so confirmed tags could move it more. **Not measured yet:** `scripts/score-backtest.mjs` needs a real library, which the build did not have. Run it on the PC with corrections made by hand before switching votes on. If it gets worse, confirmed tags keep half weight.
+**What to expect:** small shifts. In the test of 2026-11-26, no other choice of keywords moved the rating error by more than 0.004 of a point. That test never raised a tag to full weight, so it was measured on Nils's library before the switch.
+
+**Measured 2026-12-26 (`scripts/score-backtest.mjs --corrections`, 1,825 rated titles): confirmed tags keep full weight.** The average miss over all media, in rating points:
+
+| Corrections | Off by |
+|---|---|
+| none | 1.50 |
+| 70 well-known titles judged tag by tag (178 confirmed, 36 removed) | 1.50 |
+| tags that say nothing removed, on 1,650 titles | 1.50 |
+| the first three keywords confirmed, on 10,127 titles | 1.49 |
+| three keywords at random confirmed (three draws) | 1.49 |
+| every keyword confirmed | 1.49 |
+
+No medium got worse by more than 0.01. One small cost: with ten thousand film and show titles confirmed, wishlisted films rank above untouched ones 60 to 62% of the time, against 63%. The judgments were Claude's, not Nils's, and the keyword that would move up into a freed place is not in the test.
 
 ## Storage (migration 0015)
 
@@ -148,6 +161,6 @@ An earlier version of this plan applied the community's corrections on the devic
 
 **Done on 2026-12-23:** the tests (`worker/test/votes.test.ts`, `merge.test.ts`, `stateSync.test.ts`, `fandexScore.test.ts`, `tagVoting.test.ts`), and by hand on a local stack with the three test accounts and made-up titles: two votes shown as a suggestion, the third confirmed one tag and removed another, the cron changed the title, a second device got the same votes and the same score, a vote without a connection went back and said so.
 
-**Open:** the score backtest above, a look on the phone, and native speakers for the texts.
+**Open:** a vote tried on the phone, and native speakers for the texts.
 
-**Switching votes on:** the score backtest is fine and the website is published with the new wording, then `TAG_VOTES` to `"1"` in `worker/wrangler.jsonc` and a deploy. An app without the feature notices nothing; one with it shows "Vote or add" on its next start.
+**Switching votes off again:** remove `TAG_VOTES` in `worker/wrangler.jsonc` and deploy. An app without the feature notices nothing; one with it shows "Vote or add" from its next start while the switch is on.

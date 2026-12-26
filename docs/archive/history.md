@@ -21,6 +21,15 @@ full history.
 
 ---
 
+## Back at the PC after the OneDrive move (2026-12-26)
+
+- **The checkout:** OneDrive applied the move of 21 Dec on this PC only when it was switched on, while the weekly sweep was pushing, so `.git` and five root files stayed in the old folder. Nothing was unpushed; `.git` was copied over, the five files restored and the worktree `C:\fx\site` repaired. The gradle upload key path and the Claude memory folder follow the new path.
+- **Live:** migrations 0014 and 0015, the Worker, 10,307 mood rows, fandex.org published by hand, and voting on tags.
+- **Built:** 0.3.92. **Drafts in Play:** the listing in seven more language codes.
+- **Measured:** votes do not worsen the score (docs/community-votes.md, "The Fandex Score").
+
+---
+
 ## Checked on the phone by Nils (2026-11-13)
 
 - **On 0.3.55 and 0.3.56:** the in-app trailer's picture and fullscreen (the blank panel was the player at zero width, `Trailer.tsx`); a tick on a show's page, in Up next and from the page to the widget all reach the other places at once (0.3.55 for Trakt's stale "next", 0.3.56 for Up next's tick reaching the page, 05fc563).
