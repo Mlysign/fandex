@@ -60,7 +60,7 @@ let film: string;
 beforeEach(async () => {
   await wipe();
   forgetExhausted();
-  film = (await upsertMediaItem(db, movieItem())).id; // Action, Science Fiction; keywords dystopia, hacker
+  film = (await upsertMediaItem(env, movieItem())).id; // Action, Science Fiction; keywords dystopia, hacker
 });
 
 describe("a vote", () => {
@@ -101,7 +101,7 @@ describe("a vote", () => {
   });
 
   it("takes the new tag's name from the title that carries it, never from the request", async () => {
-    const other = (await upsertMediaItem(db, movieItem({ id: 9, title: "Heat", keywords: { keywords: [{ id: 5, name: "Heist" }] }, ...alone }))).id;
+    const other = (await upsertMediaItem(env, movieItem({ id: 9, title: "Heat", keywords: { keywords: [{ id: 5, name: "Heist" }] }, ...alone }))).id;
     expect((await put(user(1), { set: [{ mediaItemId: film, tag: "heist", vote: 1 }] })).status).toBe(400);
     const res: any = await (await put(user(1), { set: [{ mediaItemId: film, tag: "heist", vote: 1, seenOn: other, label: "Buy now" }] })).json();
     expect(res.votes[0]).toMatchObject({ tag: "heist", label: "Heist", up: 1 });
@@ -167,12 +167,12 @@ describe("a result on the title", () => {
     await votes(film, "dystopia", 0, 3);
     expect(await runCorrectionsStep(env)).toEqual({ applied: 1, retried: 0 });
     const gone = async (region: string) => {
-      const doc = JSON.parse((await itemDetailJson(db, { id: film }, region))!);
+      const doc = JSON.parse((await itemDetailJson(env, { id: film }, region))!);
       return !JSON.stringify([doc.facets, doc.merged]).toLowerCase().includes("dystopia");
     };
     expect(await gone("US")).toBe(true);
     expect(await gone("DE")).toBe(true);
-    await upsertMediaItem(db, movieItem({ overview: "New words." }));
+    await upsertMediaItem(env, movieItem({ overview: "New words." }));
     expect(await gone("US")).toBe(true);
     expect(await runCorrectionsStep(env)).toEqual({ applied: 0, retried: 0 });
 
@@ -191,7 +191,7 @@ describe("a result on the title", () => {
   });
 
   it("puts a confirmed keyword and a suggested tag at the head of the voted tier", async () => {
-    const other = (await upsertMediaItem(db, movieItem({ id: 9, title: "Heat", keywords: { keywords: [{ id: 5, name: "Heist" }] }, ...alone }))).id;
+    const other = (await upsertMediaItem(env, movieItem({ id: 9, title: "Heat", keywords: { keywords: [{ id: 5, name: "Heist" }] }, ...alone }))).id;
     await votes(film, "hacker", 3, 0);
     await db.prepare("INSERT INTO users (id) VALUES (?)").bind(user(50)).run();
     await applyVotes(env, user(50), [{ mediaItemId: film, tag: "heist", vote: 1, seenOn: other }]);
@@ -206,7 +206,7 @@ describe("a result on the title", () => {
     await runCorrectionsStep(env);
     expect((await facetTags(film)).some((t) => t.key === "hacker")).toBe(false);
 
-    const anime = (await upsertMediaItem(db, movieItem({ id: 12, title: "Akira", original_language: "ja", genres: [{ id: 16, name: "Animation" }], ...alone }))).id;
+    const anime = (await upsertMediaItem(env, movieItem({ id: 12, title: "Akira", original_language: "ja", genres: [{ id: 16, name: "Animation" }], ...alone }))).id;
     expect((await facetTags(anime)).some((t) => t.key === "anime")).toBe(true);
     await votes(anime, "anime", 0, 3);
     await runCorrectionsStep(env);
@@ -219,7 +219,7 @@ describe("a result on the title", () => {
     await runCorrectionsStep(env);
     expect(await count("item_corrections", "pending > 0")).toBe(0);
     const row = await db.prepare("SELECT id, type, slug, created_at FROM media_items WHERE id = ?").bind(film).first<any>();
-    expect(await rederiveItem(db, row)).toBe(true);
+    expect(await rederiveItem(env, row)).toBe(true);
   });
 });
 
@@ -268,7 +268,7 @@ describe("accounts", () => {
 
 describe("upkeep", () => {
   it("never drops a title somebody voted on", async () => {
-    const other = (await upsertMediaItem(db, gameItem())).id;
+    const other = (await upsertMediaItem(env, gameItem())).id;
     await votes(film, "dystopia", 1, 0);
     const old = Math.floor(Date.now() / 1000) - (DROP_BROWSED_AFTER_DAYS + 5) * 86_400;
     await db.batch([db.prepare("UPDATE media_items SET browsed = 1, updated_at = ?").bind(old), db.prepare("UPDATE media_links SET last_synced = ?").bind(old)]);
@@ -280,7 +280,7 @@ describe("upkeep", () => {
   it("moves votes into a bundle made later: the newer vote of a person stays", async () => {
     await votes(film, "hacker", 3, 0);
     await runCorrectionsStep(env);
-    const other = (await upsertMediaItem(db, movieItem({ id: 9, title: "Heat", keywords: { keywords: [{ id: 5, name: "Hacking" }] }, ...alone }))).id;
+    const other = (await upsertMediaItem(env, movieItem({ id: 9, title: "Heat", keywords: { keywords: [{ id: 5, name: "Hacking" }] }, ...alone }))).id;
     await applyVotes(env, user(1), [{ mediaItemId: film, tag: "hacking", vote: -1, seenOn: other }]);
     await db.prepare("UPDATE user_item_votes SET updated_at = updated_at + 10 WHERE tag_key = 'hacking'").run();
     await db.prepare("INSERT INTO tag_alias (alias_key, canonical_key) VALUES ('hacker', 'hacking')").run();
@@ -294,7 +294,7 @@ describe("upkeep", () => {
   });
 
   it("moves a duplicate title's votes to the title it is folded into", async () => {
-    const twin = (await upsertMediaItem(db, movieItem({ id: 9, title: "Matrix", ...alone }))).id;
+    const twin = (await upsertMediaItem(env, movieItem({ id: 9, title: "Matrix", ...alone }))).id;
     await votes(twin, "dystopia", 0, 2);
     await votes(film, "dystopia", 0, 2, 2); // person 2 voted on both
     await db.batch(moveTitleVotesSql(twin, film).map((s) => db.prepare(s)));

@@ -21,8 +21,6 @@
 //      whatever the refresh above leaves of a run.
 
 import { ProviderUnavailableError } from "@/lib/http";
-import { getIgdbCollections, igdbConfigured } from "@/lib/sources/igdb";
-import { bookDate, getOpenLibraryWork } from "@/lib/sources/openlibrary";
 import { PROJECTION_VERSION } from "@/lib/sources/project";
 import { getSteamStoreTags, getSteamTagMap } from "@/lib/sources/steam";
 import { getTmdbMovie, getTmdbShow, getTmdbShowSeasons } from "@/lib/sources/tmdb";
@@ -35,16 +33,14 @@ import type { Env } from "./env";
 import { DERIVE_VERSION } from "./catalog/derive";
 import { rederiveItem, upsertMediaItem } from "./catalog/ingest";
 import { seasonRowsFromTmdb, storeShowSeasons } from "./catalog/seasons";
-import { useSharedIgdbToken } from "./catalog/resolve";
+import { pickRaw, RAW_PAGE, runRawSweepStep } from "./catalog/rawStore";
 import { runBaselineStep } from "./baseline";
 import { runSweepStep, runUpcomingRefreshStep, runViewRefreshStep } from "./freshness";
 import { runHardcoverWalkStep } from "./hardcoverWalk";
 import { DB_SIZE_KEY, INTAKE_GAMES_KEY, intakeHousekeeping, LANE, runIntakeStep, seenHousekeeping } from "./intake";
 import { runDeepFeedStep, runPopularFeedStep, runSeriesFeedStep, runSeriesNamesFeedStep } from "./intakeFeeds";
-import { runCompactStep } from "./compactWalk";
 import { runPaceStep } from "./moodPace";
 import { foldVoteAliases, runCorrectionsStep } from "./votes";
-import { runOpenLibraryTitlesStep } from "./openLibraryTitles";
 
 // ── 1. The export ───────────────────────────────────────────────────────────
 
@@ -248,7 +244,7 @@ async function refetchTmdbLink(env: Env, link: DueLink): Promise<void> {
     : await getTmdbShow(Number(link.source_id));
   const title = link.media_type === "movie" ? d?.title : d?.name;
   if (!d?.id || !title) throw new Error("empty payload");
-  await upsertMediaItem(env.DB, {
+  await upsertMediaItem(env, {
     source: "tmdb", sourceId: String(d.id), type: link.media_type as "movie" | "show", title,
     releaseDate: (link.media_type === "movie" ? d.release_date : d.first_air_date) || null, rawData: d,
   }, CRON_UPSERT);
@@ -319,124 +315,6 @@ export async function runTmdbRefreshStep(env: Env, now = nowSeconds()): Promise<
 // Every source since 2026-11-29, with the sweep and the refresh on view:
 // src/freshness.ts. Until then this was TMDB's alone.
 
-// ── 2b. Books stored before their series was read ───────────────────────────
-//
-// A book's series is read off its Open Library editions since 2026-10-17
-// (src/lib/sources/openlibrary.ts), and only when the book is fetched. The 181
-// books fetched before that carry no series, so their pages show none and the
-// score has no franchise for them (Nils, same day: "i still dont see the
-// franchise on the books pages"). Every Open Library link last synced before
-// the fix is fetched again once, a couple per run, sharing the run's fetch
-// slots. Self-terminating: a refetch moves the link past the cutoff.
-
-/** The moment the series fix was deployed. A link synced after it already carries what this gives. */
-export const OPENLIBRARY_REFETCH_BEFORE = 1792241100;
-const OL_REFETCH_IDLE_KEY = "ol_refetch_idle";
-
-/** Fetch one book again and store it. Throws when Open Library has nothing usable, with the stored row untouched. */
-async function refetchOpenLibraryLink(db: Env["DB"], sourceId: string, now: number): Promise<void> {
-  const w = await getOpenLibraryWork(sourceId);
-  if (!w?.title) throw new Error("empty payload");
-  await upsertMediaItem(db, { source: "openlibrary", sourceId: w.id, type: "book", title: w.title, releaseDate: bookDate(w), rawData: w }, CRON_UPSERT);
-  // A work Open Library merged into another answers under the new id, and the
-  // upsert stored that one. The old link must still move past the cutoff, or
-  // it is due again every run.
-  if (w.id !== sourceId) {
-    await db.prepare("UPDATE media_links SET last_synced = ? WHERE source = 'openlibrary' AND source_id = ?").bind(now, sourceId).run();
-  }
-}
-
-export async function runOpenLibraryRefetchStep(env: Env, slots: number, now = nowSeconds()): Promise<{ refreshed: number; failed: number }> {
-  if (slots <= 0) return { refreshed: 0, failed: 0 };
-  if (await kvGet(env.DB, OL_REFETCH_IDLE_KEY)) return { refreshed: 0, failed: 0 };
-
-  // A book whose search row already named its series (54 of 235 on 2026-10-17) has nothing to gain.
-  const due = await all<{ source_id: string }>(
-    env.DB,
-    `SELECT source_id FROM media_links
-      WHERE source = 'openlibrary' AND last_synced < ? AND raw_data NOT LIKE '%"series_name":[%'
-      ORDER BY last_synced LIMIT ?`,
-    [OPENLIBRARY_REFETCH_BEFORE, slots],
-  );
-  if (!due.length) {
-    await kvSet(env.DB, OL_REFETCH_IDLE_KEY, "1", REFRESH_IDLE_SECONDS);
-    return { refreshed: 0, failed: 0 };
-  }
-
-  let refreshed = 0;
-  let failed = 0;
-  for (const link of due) {
-    try {
-      await refetchOpenLibraryLink(env.DB, link.source_id, now);
-      refreshed++;
-    } catch (e) {
-      // The stored row keeps its data (the TMDB step's rule), and the link is
-      // moved past the cutoff so a book Open Library deleted cannot block the
-      // ones behind it. Its series stays unknown, as it was.
-      failed++;
-      await env.DB.prepare("UPDATE media_links SET last_synced = ? WHERE source = 'openlibrary' AND source_id = ?")
-        .bind(OPENLIBRARY_REFETCH_BEFORE, link.source_id).run();
-      console.warn("ol_refetch_failed", { id: link.source_id, error: e instanceof Error ? e.message : String(e) });
-    }
-  }
-  return { refreshed, failed };
-}
-
-// ── 2c. Games stored before their IGDB collections were asked for ────────────
-//
-// A game's IGDB franchise is broad: the 2001 film tie-ins and Hogwarts Legacy
-// are both "Harry Potter". Its collections are the series inside it, asked for
-// since 2026-10-18 (src/lib/sources/igdb.ts) and carried on the franchise
-// facet as `series` (src/lib/facets.ts). The 2,788 games stored before that
-// carry none. This walks them once in source-id order, a batch per run: one
-// IGDB call for the batch, then each game stored again with its collections
-// merged in, which re-derives its facets and moves it in the delta sync.
-// Self-terminating: past the last id it parks for good.
-
-/** Games a run stores again. A re-derive is the CPU; one IGDB call answers them all. */
-export const IGDB_COLLECTIONS_PER_RUN = 8;
-const IGDB_COLLECTIONS_CURSOR_KEY = "igdb_collections_cursor";
-const IGDB_COLLECTIONS_DONE = "done";
-
-export async function runIgdbCollectionsStep(env: Env, batch = IGDB_COLLECTIONS_PER_RUN): Promise<{ refreshed: number; missing: number }> {
-  const cursor = await kvGet(env.DB, IGDB_COLLECTIONS_CURSOR_KEY);
-  if (cursor === IGDB_COLLECTIONS_DONE) return { refreshed: 0, missing: 0 };
-  // Switched off or without credentials, nothing moves: the walk waits for IGDB.
-  if (!igdbConfigured()) return { refreshed: 0, missing: 0 };
-
-  // The primary key is (source, source_id, media_type), so this reads from the cursor on.
-  const due = await all<{ source_id: string; title: string; release_date: string | null }>(
-    env.DB,
-    `SELECT source_id, title, release_date FROM media_links
-      WHERE source = 'igdb' AND source_id > ? AND media_type = 'game' AND raw_data NOT LIKE '%"collections":%'
-      ORDER BY source_id LIMIT ?`,
-    [cursor ?? "", batch],
-  );
-  if (!due.length) {
-    await kvSet(env.DB, IGDB_COLLECTIONS_CURSOR_KEY, IGDB_COLLECTIONS_DONE);
-    return { refreshed: 0, missing: 0 };
-  }
-
-  useSharedIgdbToken(env);
-  // A throw here leaves the cursor where it was: the batch is asked again next run.
-  const found = new Map((await getIgdbCollections(due.map((d) => Number(d.source_id)))).map((g) => [String(g.id), g.collections]));
-  let refreshed = 0;
-  let missing = 0;
-  for (const link of due) {
-    const collections = found.get(link.source_id);
-    // A game IGDB no longer has keeps what it had; its series stays unknown.
-    if (!collections) { missing++; continue; }
-    await upsertMediaItem(env.DB, {
-      source: "igdb", sourceId: link.source_id, type: "game", title: link.title, releaseDate: link.release_date,
-      // Merged over the stored payload (mergeRawData): only `collections` is new.
-      rawData: { id: Number(link.source_id), collections },
-    }, CRON_UPSERT);
-    refreshed++;
-  }
-  await kvSet(env.DB, IGDB_COLLECTIONS_CURSOR_KEY, due[due.length - 1].source_id);
-  return { refreshed, missing };
-}
-
 // ── 2e. Steam's voted tags onto the pool's games ────────────────────────────
 //
 // The score's data fixes (2026-10-25, docs/fandex-score.md §3.9): a game's
@@ -444,14 +322,14 @@ export async function runIgdbCollectionsStep(env: Env, batch = IGDB_COLLECTIONS_
 // This walks the pool's IGDB games that point at a Steam page (1,313 of 2,675
 // on 2026-10-25) once, a few per run: one GetItems call for the batch, then
 // each game stored again with `steamTags` and `steamAppId` merged onto its
-// IGDB payload (mergeRawData, as `collections` were), which re-derives its
+// IGDB payload (mergeRawData), which re-derives its
 // facets and moves it in the delta sync. A game Steam does not answer for is
 // stored with `steamTags: []`, so the walk moves past it. Self-terminating.
 // Not a new link row: a Steam link would also bring Steam's header image in as
 // the backdrop (BACKDROP_PRIORITY), a visual change a tag fix has no business making.
 
-/** Games a run stores again. A re-derive each is the CPU; one Steam call answers them all. */
-export const STEAM_TAGS_PER_RUN = 6;
+/** Games a run stores again, five queries each since the texts have their own database, of a run's 50. One Steam call answers them all. */
+export const STEAM_TAGS_PER_RUN = 3;
 const STEAM_TAGS_CURSOR_KEY = "steam_tags_cursor";
 const STEAM_TAGS_DONE = "done";
 /** Steam's tag id → name list, about 450 rows, kept a week. */
@@ -459,29 +337,50 @@ const STEAM_TAG_MAP_KEY = "steam_tag_map";
 const STEAM_TAG_MAP_SECONDS = 7 * 86_400;
 const STEAM_APP_PATH = "store.steampowered.com/app/";
 
+interface PoolGame { source_id: string; title: string; release_date: string | null; steam_id: string | null }
+
+/** The pool's IGDB games after a source id, a page in key order: what the two walks below choose from. */
+async function poolGames(env: Env, after: string, withSteamLink = false): Promise<PoolGame[]> {
+  return all<PoolGame>(
+    env.DB,
+    `SELECT g.source_id, g.title, g.release_date,
+            ${withSteamLink ? "(SELECT s.source_id FROM media_links s WHERE s.media_item_id = g.media_item_id AND s.source = 'steam' LIMIT 1)" : "NULL"} AS steam_id
+       FROM media_links g CROSS JOIN media_items mi ON mi.id = g.media_item_id
+      WHERE g.source = 'igdb' AND g.media_type = 'game' AND g.source_id > ?1 AND (mi.browsed = 0 OR mi.intake_lane IS NOT NULL)
+      ORDER BY g.source_id LIMIT ?2`,
+    [after, RAW_PAGE],
+  );
+}
+
 export async function runSteamTagsStep(env: Env, batch = STEAM_TAGS_PER_RUN): Promise<{ tagged: number; empty: number; missing: number }> {
   const none = { tagged: 0, empty: 0, missing: 0 };
   if (!env.STEAM_API_KEY) return none;
   const cursor = await kvGet(env.DB, STEAM_TAGS_CURSOR_KEY);
   if (cursor === STEAM_TAGS_DONE) return none;
 
-  // The pool's IGDB games from the cursor on that name a Steam page (in their
-  // websites, or through a Steam link of the old stack) and carry no answer yet.
-  // The app id is cut out of the blob in SQL, so no blob leaves the database.
-  const due = await all<{ source_id: string; media_item_id: string; title: string; release_date: string | null; url_tail: string | null; steam_id: string | null }>(
-    env.DB,
-    `SELECT g.source_id, g.media_item_id, g.title, g.release_date,
-            CASE WHEN instr(g.raw_data, ?3) > 0 THEN substr(g.raw_data, instr(g.raw_data, ?3) + ?4, 12) END AS url_tail,
-            (SELECT s.source_id FROM media_links s WHERE s.media_item_id = g.media_item_id AND s.source = 'steam' LIMIT 1) AS steam_id
-       FROM media_links g JOIN media_items mi ON mi.id = g.media_item_id
-      WHERE g.source = 'igdb' AND g.media_type = 'game' AND g.source_id > ?1 AND (mi.browsed = 0 OR mi.intake_lane IS NOT NULL)
-        AND g.raw_data NOT LIKE '%"steamTags"%'
-        AND (instr(g.raw_data, ?3) > 0 OR EXISTS (SELECT 1 FROM media_links s WHERE s.media_item_id = g.media_item_id AND s.source = 'steam'))
-      ORDER BY g.source_id LIMIT ?2`,
-    [cursor ?? "", batch, STEAM_APP_PATH, STEAM_APP_PATH.length],
-  );
-  if (!due.length) {
+  // A page of the pool's IGDB games from the cursor on, and of those the first
+  // few that name a Steam page (in their websites, or through a Steam link of
+  // the old stack) and carry no answer yet. The app id is cut out of the text in
+  // SQL, so no text leaves the database.
+  const page = await poolGames(env, cursor ?? "", true);
+  if (!page.length) {
     await kvSet(env.DB, STEAM_TAGS_CURSOR_KEY, STEAM_TAGS_DONE);
+    return none;
+  }
+  const byId = new Map(page.map((g) => [g.source_id, g]));
+  const due = (await pickRaw<{ url_tail: string | null }>(
+    env.RAW, { source: "igdb", media_type: "game" }, page.map((g) => g.source_id),
+    {
+      select: "CASE WHEN instr(r.raw_data, ?3) > 0 THEN substr(r.raw_data, instr(r.raw_data, ?3) + ?4, 12) END AS url_tail",
+      where: `r.raw_data NOT LIKE '%"steamTags"%'
+        AND (instr(r.raw_data, ?3) > 0 OR r.source_id IN (SELECT value FROM json_each(?5)))`,
+    },
+    batch, [STEAM_APP_PATH, STEAM_APP_PATH.length, JSON.stringify(page.filter((g) => g.steam_id).map((g) => g.source_id))],
+  )).map((d) => ({ ...byId.get(d.source_id)!, url_tail: d.url_tail }));
+  // Fewer due than asked for: the page is through, and the next run starts behind it.
+  const next = due.length < batch ? page[page.length - 1].source_id : due[due.length - 1].source_id;
+  if (!due.length) {
+    await kvSet(env.DB, STEAM_TAGS_CURSOR_KEY, next);
     return none;
   }
   const games = due.map((d) => {
@@ -503,14 +402,14 @@ export async function runSteamTagsStep(env: Env, batch = STEAM_TAGS_PER_RUN): Pr
   for (const g of games) {
     const hit = g.appid !== null ? found.get(g.appid) : undefined;
     const steamTags = hit?.tags ?? [];
-    await upsertMediaItem(env.DB, {
+    await upsertMediaItem(env, {
       source: "igdb", sourceId: g.source_id, type: "game", title: g.title, releaseDate: g.release_date,
       // Merged over the stored payload (mergeRawData): only these two keys are new.
       rawData: { id: Number(g.source_id), steamAppId: g.appid, steamTags },
     }, CRON_UPSERT);
     if (!hit) out.missing++; else if (steamTags.length) out.tagged++; else out.empty++;
   }
-  await kvSet(env.DB, STEAM_TAGS_CURSOR_KEY, due[due.length - 1].source_id);
+  await kvSet(env.DB, STEAM_TAGS_CURSOR_KEY, next);
   return out;
 }
 
@@ -527,7 +426,7 @@ export async function runSteamTagsStep(env: Env, batch = STEAM_TAGS_PER_RUN): Pr
 // After the Steam walk in a run, so a game asked here already carries its app id.
 
 /** Games a run stores again. One SPARQL request answers them all; a re-derive each is the CPU. */
-export const WIKIDATA_PEOPLE_PER_RUN = 6;
+export const WIKIDATA_PEOPLE_PER_RUN = 3;
 const WIKIDATA_PEOPLE_CURSOR_KEY = "wikidata_people_cursor";
 const WIKIDATA_PEOPLE_DONE = "done";
 
@@ -536,21 +435,26 @@ export async function runWikidataPeopleStep(env: Env, batch = WIKIDATA_PEOPLE_PE
   const cursor = await kvGet(env.DB, WIKIDATA_PEOPLE_CURSOR_KEY);
   if (cursor === WIKIDATA_PEOPLE_DONE) return none;
 
-  // The app id and the slug are cut out of the blob in SQL, so no blob leaves the database.
-  const due = await all<{ source_id: string; title: string; release_date: string | null; slug_tail: string | null; app_tail: string | null; url_tail: string | null }>(
-    env.DB,
-    `SELECT g.source_id, g.title, g.release_date,
-            CASE WHEN instr(g.raw_data, '"slug":"') > 0 THEN substr(g.raw_data, instr(g.raw_data, '"slug":"') + 8, 120) END AS slug_tail,
-            CASE WHEN instr(g.raw_data, '"steamAppId":') > 0 THEN substr(g.raw_data, instr(g.raw_data, '"steamAppId":') + 13, 12) END AS app_tail,
-            CASE WHEN instr(g.raw_data, ?3) > 0 THEN substr(g.raw_data, instr(g.raw_data, ?3) + ?4, 12) END AS url_tail
-       FROM media_links g JOIN media_items mi ON mi.id = g.media_item_id
-      WHERE g.source = 'igdb' AND g.media_type = 'game' AND g.source_id > ?1 AND (mi.browsed = 0 OR mi.intake_lane IS NOT NULL)
-        AND g.raw_data NOT LIKE '%"wikidata":%'
-      ORDER BY g.source_id LIMIT ?2`,
-    [cursor ?? "", batch, STEAM_APP_PATH, STEAM_APP_PATH.length],
-  );
-  if (!due.length) {
+  // As the Steam walk reads: a page of the pool's games, then the few not asked about yet.
+  const page = await poolGames(env, cursor ?? "");
+  if (!page.length) {
     await kvSet(env.DB, WIKIDATA_PEOPLE_CURSOR_KEY, WIKIDATA_PEOPLE_DONE);
+    return none;
+  }
+  const byId = new Map(page.map((g) => [g.source_id, g]));
+  const due = (await pickRaw<{ slug_tail: string | null; app_tail: string | null; url_tail: string | null }>(
+    env.RAW, { source: "igdb", media_type: "game" }, page.map((g) => g.source_id),
+    {
+      select: `CASE WHEN instr(r.raw_data, '"slug":"') > 0 THEN substr(r.raw_data, instr(r.raw_data, '"slug":"') + 8, 120) END AS slug_tail,
+            CASE WHEN instr(r.raw_data, '"steamAppId":') > 0 THEN substr(r.raw_data, instr(r.raw_data, '"steamAppId":') + 13, 12) END AS app_tail,
+            CASE WHEN instr(r.raw_data, ?3) > 0 THEN substr(r.raw_data, instr(r.raw_data, ?3) + ?4, 12) END AS url_tail`,
+      where: `r.raw_data NOT LIKE '%"wikidata":%'`,
+    },
+    batch, [STEAM_APP_PATH, STEAM_APP_PATH.length],
+  )).map((d) => ({ ...byId.get(d.source_id)!, ...d }));
+  const next = due.length < batch ? page[page.length - 1].source_id : due[due.length - 1].source_id;
+  if (!due.length) {
+    await kvSet(env.DB, WIKIDATA_PEOPLE_CURSOR_KEY, next);
     return none;
   }
   const games = due.map((d) => {
@@ -569,14 +473,14 @@ export async function runWikidataPeopleStep(env: Env, batch = WIKIDATA_PEOPLE_PE
   for (const g of games) {
     const hit = (g.appId ? found.get(`steam:${g.appId}`) : undefined) ?? (g.slug ? found.get(`igdb:${g.slug}`) : undefined);
     const wikidata: WikidataGamePeople = hit ?? { qid: null, directors: [], designers: [], writers: [] };
-    await upsertMediaItem(env.DB, {
+    await upsertMediaItem(env, {
       source: "igdb", sourceId: g.source_id, type: "game", title: g.title, releaseDate: g.release_date,
       // Merged over the stored payload (mergeRawData): only `wikidata` is new.
       rawData: { id: Number(g.source_id), wikidata },
     }, CRON_UPSERT);
     if (hit) { out.known++; out.people += hit.directors.length + hit.designers.length + hit.writers.length; } else out.unknown++;
   }
-  await kvSet(env.DB, WIKIDATA_PEOPLE_CURSOR_KEY, due[due.length - 1].source_id);
+  await kvSet(env.DB, WIKIDATA_PEOPLE_CURSOR_KEY, next);
   return out;
 }
 
@@ -592,8 +496,8 @@ export async function runWikidataPeopleStep(env: Env, batch = WIKIDATA_PEOPLE_PE
 // 2026-10-25, over about three days of runs. So it waits for a word: the kv
 // key `rederive_go` set to the version to walk for. Self-terminating per version.
 
-/** Items a run derives again. One read batch, one write batch and a derive each. */
-export const REDERIVE_PER_RUN = 10;
+/** Items a run derives again. One read batch, one read of their texts, one write batch and a derive each. */
+export const REDERIVE_PER_RUN = 7;
 export const REDERIVE_GO_KEY = "rederive_go";
 const REDERIVE_CURSOR_KEY = "rederive_cursor";
 const rederiveDone = () => `done:${DERIVE_VERSION}`;
@@ -625,7 +529,7 @@ export async function runRederiveStep(env: Env, batch = REDERIVE_PER_RUN): Promi
   let rederived = 0;
   let skipped = 0;
   for (const row of due) {
-    if (await rederiveItem(env.DB, row)) rederived++; else skipped++;
+    if (await rederiveItem(env, row)) rederived++; else skipped++;
   }
   await kvSet(env.DB, REDERIVE_CURSOR_KEY, JSON.stringify([due[due.length - 1].id, DERIVE_VERSION]));
   return { rederived, skipped };
@@ -641,7 +545,7 @@ export async function runRederiveStep(env: Env, batch = REDERIVE_PER_RUN): Promi
 // v4 changed nothing for any other source.
 
 /** Links a run fetches again. One TMDB call and one re-derive each. */
-export const PROJECTION_REFRESH_PER_RUN = 4;
+export const PROJECTION_REFRESH_PER_RUN = 3;
 const PROJECTION_CURSOR_KEY = "tmdb_projection_cursor";
 /** The cursor's "finished", per version: a later bump finds a different value and walks again by itself. */
 const projectionDone = () => `done:${PROJECTION_VERSION}`;
@@ -846,7 +750,7 @@ export async function runHousekeepingStep(env: Env, now = Date.now()): Promise<{
   await kvSet(env.DB, DB_SIZE_KEY, String(dbBytes), 2 * 86_400);
   // The day's point on the size chart. Its own try: a chart must never stop the housekeeping.
   try {
-    await recordDbSize(env.DB, day, dbBytes);
+    await recordDbSize(env, day, dbBytes);
   } catch (e) {
     console.warn("db_size_record_failed", { error: e instanceof Error ? e.message : String(e) });
   }
@@ -904,15 +808,6 @@ export async function runScheduled(env: Env): Promise<void> {
     slots = 0;
     console.error("tmdb_refresh_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
-  // The books stored before their series was read, until none are left; then
-  // this costs one kv read a run.
-  try {
-    const ol = await runOpenLibraryRefetchStep(env, slots);
-    slots -= ol.refreshed + ol.failed;
-    if (ol.refreshed || ol.failed) console.log("ol_refetch_step", ol);
-  } catch (e) {
-    console.error("ol_refetch_step_failed", { error: e instanceof Error ? e.message : String(e) });
-  }
   try {
     const up = await runUpcomingRefreshStep(env, slots);
     if (up.refreshed || up.failed) console.log("upcoming_step", up);
@@ -962,13 +857,9 @@ export async function runScheduled(env: Env): Promise<void> {
   } catch (e) {
     console.error("calendar_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
-  // The games stored before their collections were asked for, until none are
-  // left. After everything else: a run of it measured 59 and 113 ms of CPU on
-  // 2026-10-18, past the free plan's 10, so if a run is ever cut short it is
-  // this one. A cut batch is safe to repeat: a stored game leaves the query.
   // ⚠️ An invocation may run 50 D1 queries. The export's chunks take about
-  // twenty and a batch of games three each, so the walk sits out the runs the
-  // export is working in rather than finding the ceiling half way.
+  // twenty and a stored title five, so the walks sit out the runs the export is
+  // working in rather than finding the ceiling half way.
   if (exporting) return;
   // The TMDB links stored under an older projection, until none are left.
   try {
@@ -983,12 +874,6 @@ export async function runScheduled(env: Env): Promise<void> {
     if (ss.stored || ss.empty || ss.failed) console.log("show_seasons_step", ss);
   } catch (e) {
     console.error("show_seasons_step_failed", { error: e instanceof Error ? e.message : String(e) });
-  }
-  try {
-    const ic = await runIgdbCollectionsStep(env);
-    if (ic.refreshed || ic.missing) console.log("igdb_collections_step", ic);
-  } catch (e) {
-    console.error("igdb_collections_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
   // The pool's games without Steam's voted tags yet, until none are left; then one kv read a run.
   try {
@@ -1104,13 +989,6 @@ export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Pr
   } catch (e) {
     console.error("hardcover_walk_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
-  // The Open Library books stored before their titles per language, once each (openLibraryTitles.ts).
-  try {
-    const ot = await runOpenLibraryTitlesStep(env);
-    if (ot && (ot.titled || ot.failed)) console.log("ol_titles_step", ot);
-  } catch (e) {
-    console.error("ol_titles_step_failed", { error: e instanceof Error ? e.message : String(e) });
-  }
   // The TMDB refetch and the re-derive ride here too while they have work (2026-11-21):
   // on the ten-minute trigger alone a version bump took nine days to reach the pool.
   // Smaller batches than there: this run already makes a few dozen queries. The
@@ -1134,13 +1012,6 @@ export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Pr
   } catch (e) {
     console.error("pace_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
-  // The TMDB records stored before they were packed (compactWalk.ts), once asked for; otherwise one kv read a run.
-  try {
-    const cp = await runCompactStep(env);
-    if (cp && (cp.packed || cp.mismatch)) console.log("compact_step", cp);
-  } catch (e) {
-    console.error("compact_step_failed", { error: e instanceof Error ? e.message : String(e) });
-  }
   // Every pool title once its copy is 90 days old, whatever the source (freshness.ts). One fetch a run.
   try {
     const sw = await runSweepStep(env, 1);
@@ -1148,8 +1019,15 @@ export async function runFastScheduled(env: Env, scheduledTime = Date.now()): Pr
   } catch (e) {
     console.error("sweep_step_failed", { error: e instanceof Error ? e.message : String(e) });
   }
+  // Raw answers whose link is gone (catalog/rawStore.ts): a page a run, a week's rest after each lap.
+  try {
+    const rs = await runRawSweepStep(env);
+    if (rs?.dropped) console.log("raw_sweep_step", rs);
+  } catch (e) {
+    console.error("raw_sweep_step_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
 }
 
-/** The fast trigger's share of the two walks: about 4,300 TMDB links and 7,200 titles a day. */
-const FAST_PROJECTION_REFRESH_PER_RUN = 3;
-const FAST_REDERIVE_PER_RUN = 5;
+/** The fast trigger's share of the two walks: about 2,900 TMDB links and 4,300 titles a day. */
+const FAST_PROJECTION_REFRESH_PER_RUN = 2;
+const FAST_REDERIVE_PER_RUN = 3;

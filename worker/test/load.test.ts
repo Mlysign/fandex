@@ -121,13 +121,13 @@ describe("writing it down", () => {
 
   it("records the day's size once, with the two big columns measured, and the snapshot carries it", async () => {
     const today = new Date().toISOString().slice(0, 10);
-    await recordDbSize(db, today, 1_000_000);
-    await recordDbSize(db, today, 2_000_000);
+    await recordDbSize(env, today, 1_000_000);
+    await recordDbSize(env, today, 2_000_000);
     await db.prepare("INSERT INTO db_size_daily (day, total_bytes) VALUES ('2020-01-01', 5)").run();
     const snap = await loadSnapshot(db, 30);
     expect(snap.size.limitBytes).toBe(500_000_000);
-    expect(snap.size.rows).toEqual([{ day: today, totalBytes: 2_000_000, rawBytes: 0, docBytes: 0 }]);
-    await recordDbSize(db, "2020-01-02", 0);
+    expect(snap.size.rows).toEqual([{ day: today, totalBytes: 2_000_000, rawBytes: 0, docBytes: 0, rawDbBytes: expect.any(Number) }]);
+    await recordDbSize(env, "2020-01-02", 0);
     expect((await db.prepare("SELECT COUNT(*) n FROM db_size_daily").first<{ n: number }>())?.n).toBe(2);
   });
 });

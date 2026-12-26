@@ -20,6 +20,7 @@ import { discoverTmdbByVotes, getTmdbCollection } from "@/lib/sources/tmdb";
 import { mostReadOpenLibrary, trendingOpenLibrary } from "@/lib/sources/openlibrary";
 import { spendHardcover, useHardcover } from "./hardcover";
 import { kvGet, kvSet } from "./budget";
+import { pickRaw } from "./catalog/rawStore";
 import { useSharedIgdbToken } from "./catalog/resolve";
 import { all, first, utcDay } from "./d1";
 import type { Env } from "./env";
@@ -209,19 +210,23 @@ export async function runSeriesFeedStep(env: Env): Promise<{ read: number; asked
 
   // The pool's films from the cursor on, with the collection each names. The
   // id is read out of the record in SQL, so no record leaves the database.
-  const rows = await all<{ source_id: string; cid: number | null }>(
+  const films = (await all<{ source_id: string }>(
     env.DB,
-    `SELECT l.source_id, json_extract(l.raw_data, '$.belongs_to_collection.id') cid
+    `SELECT l.source_id
        FROM media_links l CROSS JOIN media_items mi ON mi.id = l.media_item_id
       WHERE l.source = 'tmdb' AND l.source_id > ?1 AND l.media_type = 'movie' AND mi.browsed = 0
       ORDER BY l.source_id LIMIT ?2`,
     [place.after, SERIES_PAGE],
-  );
-  if (!rows.length) {
+  )).map((f) => f.source_id);
+  if (!films.length) {
     await kvSet(env.DB, SERIES_IDLE_KEY, "1", SERIES_REST_SECONDS);
     await env.DB.prepare("DELETE FROM kv WHERE key = ?").bind(SERIES_KEY).run();
     return { read: 0, asked: 0, queued: 0, done: true };
   }
+  const named = new Map((await pickRaw<{ cid: number | null }>(
+    env.RAW, { source: "tmdb", media_type: "movie" }, films, { select: "json_extract(r.raw_data, '$.belongs_to_collection.id') cid" },
+  )).map((r) => [r.source_id, r.cid]));
+  const rows = films.map((source_id) => ({ source_id, cid: named.get(source_id) ?? null }));
   const seen = new Set(place.seen);
   let asked = 0;
   let queued = 0;

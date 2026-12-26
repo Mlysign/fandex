@@ -41,10 +41,10 @@
 // (worker/src/keptCounts.ts): a device holding more titles than the pool
 // downloads its catalog again, which is how a phone forgets the folded rows.
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { registerHooks } from "node:module";
+import { d1Client, linkKey, MAIN_DB, q, withRawTexts } from "./d1.mjs";
 import { resolve as aliasResolve } from "../../scripts/alias-hooks.mjs";
 
 registerHooks({ resolve: aliasResolve });
@@ -52,6 +52,7 @@ const { deriveItem, buildVector, DERIVE_VERSION } = await import("../src/catalog
 const { moveTitleVotesSql, markCorrectionsSql } = await import("../src/votes.ts");
 const { normalizeName } = await import("../../src/lib/normalize.ts");
 const { extractCrossIds } = await import("../../src/lib/matcherPure.ts");
+const { parseStored } = await import("../../src/lib/sources/compact.ts");
 
 const args = process.argv.slice(2);
 const planFile = args[0];
@@ -65,18 +66,11 @@ if (!planFile || !where) {
 const persist = opt("--persist-to");
 const WORKER = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1")), "..");
 const ROOT = path.resolve(WORKER, "..");
-const WRANGLER = path.join(WORKER, "node_modules", "wrangler", "bin", "wrangler.js");
 
-// Wrangler's own script under node, with no shell: through `npx.cmd` Windows
-// splits a SQL argument at its spaces (fold-items.mjs).
-function d1(extra) {
-  const base = ["d1", "execute", "fandex", where, "--json", ...(persist ? ["--persist-to", persist] : [])];
-  const out = execFileSync(process.execPath, [WRANGLER, ...base, ...extra], { cwd: WORKER, encoding: "utf8", maxBuffer: 512 * 1024 * 1024 });
-  return JSON.parse(out.slice(out.indexOf("[")));
-}
+const client = d1Client(where, persist);
 let rowsRead = 0;
 function query(sql) {
-  const [r] = d1(["--command", sql.replace(/\s+/g, " ")]);
+  const r = client.run(MAIN_DB, sql);
   rowsRead += r.meta?.rows_read ?? 0;
   return r.results;
 }
@@ -86,14 +80,7 @@ const list = (ids) => {
   for (const id of ids) if (!UUID.test(id)) throw new Error(`not an item id: ${id}`);
   return ids.map((id) => `'${id}'`).join(",");
 };
-/** A SQL literal. Strings double their quotes; everything else is a number or NULL. */
-function q(v) {
-  if (v === null || v === undefined) return "NULL";
-  if (typeof v === "number") { if (!Number.isFinite(v)) throw new Error(`not a number: ${v}`); return String(v); }
-  return `'${String(v).replace(/'/g, "''")}'`;
-}
 const insert = (table, row) => `INSERT INTO ${table} (${Object.keys(row).join(", ")}) VALUES (${Object.values(row).map(q).join(", ")});`;
-const linkKey = (l) => `${l.source}:${l.source_id}:${l.media_type}`;
 
 // ── 1. The plan, slugs made ids ─────────────────────────────────────────────
 const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
@@ -133,6 +120,9 @@ const before = {
   item_ip_override: query(`SELECT * FROM item_ip_override WHERE media_item_id IN (${L})`),
   user_item_state: query(`SELECT * FROM user_item_state WHERE media_item_id IN (${L})`),
 };
+// With the texts out of the second database: the derives below read them, and
+// the undo puts them back into the main row, where they win (src/catalog/rawStore.ts).
+before.media_links = withRawTexts(client, before.media_links);
 const R = list([...removed]);
 for (const [table, cond] of [
   ["user_episode_state", `media_item_id IN (${R})`],
@@ -244,7 +234,7 @@ for (const id of removed) {
 
 // ── 4. Re-derive every kept title that changed ──────────────────────────────
 const report = [];
-const parsed = (l) => { let data = {}; try { data = JSON.parse(l.raw_data); } catch { /* derives as empty, like ingest.ts */ } return { source: l.source, sourceId: l.source_id, releaseDate: l.release_date, lastSynced: l.last_synced, data }; };
+const parsed = (l) => { let data = {}; try { data = parseStored(l.raw_data); } catch { /* derives as empty, like ingest.ts */ } return { source: l.source, sourceId: l.source_id, releaseDate: l.release_date, lastSynced: l.last_synced, data }; };
 const docBefore = new Map(before.item_doc.map((d) => [d.media_item_id, d]));
 for (const id of touched) {
   if (removed.has(id)) continue;
@@ -324,7 +314,7 @@ console.log(`${ids.length} titles read (${rowsRead} rows read); ${removed.size} 
 console.log(`files: ${path.relative(ROOT, base)}.{json,sql,undo.sql,report.md,redirects.json}`);
 if (!flag("--apply")) { console.log("Dry run. Add --apply to run it."); process.exit(0); }
 
-d1(["--file", `${base}.sql`, "--yes"]);
+client.file(MAIN_DB, `${base}.sql`);
 
 // ── 7. Check ────────────────────────────────────────────────────────────────
 const left = query(`SELECT COUNT(*) n FROM media_items WHERE id IN (${R})`)[0].n;

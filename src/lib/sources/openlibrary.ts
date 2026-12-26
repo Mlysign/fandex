@@ -107,13 +107,6 @@ export function openLibraryTitles(workTitle: string, editions: any[]): Record<st
   return out;
 }
 
-/** A work's titles per language alone, for a book stored before they were taken (worker/src/openLibraryTitles.ts). */
-export async function getOpenLibraryTitles(workId: string, workTitle: string): Promise<Record<string, string> | null> {
-  if (!OL_WORK_ID.test(workId)) return null;
-  const editions = await workEditions(workId);
-  return editions ? openLibraryTitles(workTitle, editions) : null;
-}
-
 export type { BookCard };
 
 /** A search or list row as a card. Null for a row with no work key or no title. */

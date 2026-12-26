@@ -36,9 +36,9 @@ beforeEach(async () => {
     db.prepare("INSERT INTO users (id) VALUES (?)").bind(USER),
     db.prepare("INSERT INTO users (id) VALUES (?)").bind(OTHER),
   ]);
-  film = (await upsertMediaItem(db, movieItem())).id;
-  show = (await upsertMediaItem(db, showItem())).id;
-  game = (await upsertMediaItem(db, gameItem(), { browsed: 1 })).id;
+  film = (await upsertMediaItem(env, movieItem())).id;
+  show = (await upsertMediaItem(env, showItem())).id;
+  game = (await upsertMediaItem(env, gameItem(), { browsed: 1 })).id;
 });
 
 const write = (body: unknown, user = USER) => applyStateWrite(env, user, parseStateWrite(body));
@@ -290,7 +290,7 @@ describe("the pool count", () => {
     expect(await kvGet(db, POOL_COUNT_KEY)).toBe("2");
 
     // A title created straight into the pool.
-    await upsertMediaItem(db, another(1));
+    await upsertMediaItem(env, another(1));
     expect(await kvGet(db, POOL_COUNT_KEY)).toBe("3");
     expect(await sync()).toBe(3);
     // Somebody acts on a title that was only looked at.
@@ -302,7 +302,7 @@ describe("the pool count", () => {
 
   it("is added to by exactly the titles a write promotes, however many it names", async () => {
     const looked: string[] = [];
-    for (let i = 0; i < 3; i++) looked.push((await upsertMediaItem(db, another(10 + i), { browsed: 1 })).id);
+    for (let i = 0; i < 3; i++) looked.push((await upsertMediaItem(env, another(10 + i), { browsed: 1 })).id);
     expect(await sync()).toBe(2);
     // Two looked-at titles, one of them named twice, and one already in the pool.
     await write({ items: { upsert: [
@@ -329,8 +329,8 @@ describe("the pool count", () => {
     // None of these changes how many titles the pool holds, so none of them counts again:
     // a title nobody acted on, a pool title refreshed from its provider, state written on a
     // pool title, and a title hidden (hiding is not acting on it).
-    await upsertMediaItem(db, gameItem({ id: 77, name: "Looked At" }), { browsed: 1 });
-    await upsertMediaItem(db, movieItem({ vote_count: 30000 }));
+    await upsertMediaItem(env, gameItem({ id: 77, name: "Looked At" }), { browsed: 1 });
+    await upsertMediaItem(env, movieItem({ vote_count: 30000 }));
     await write({ items: { upsert: [{ mediaItemId: film, source: "local", relation: "wishlist" }] }, hidden: { add: [game] } });
     expect(await sync()).toBe(999);
 
@@ -351,7 +351,7 @@ describe("the pool count", () => {
     };
     expect(await catchUp()).toBe(held.size);
     for (let i = 0; i < 4; i++) {
-      await upsertMediaItem(db, another(i));
+      await upsertMediaItem(env, another(i));
       expect(await catchUp()).toBe(held.size);
     }
     await write({ items: { upsert: [{ mediaItemId: game, source: "local", relation: "wishlist" }] } });
@@ -388,7 +388,7 @@ describe("the pool count", () => {
     // The 2026-10-10 lesson: a query left to the planner read every row of a
     // table on each call. This one runs on every item write, so it is measured.
     const ids: string[] = [];
-    for (let i = 0; i < 40; i++) ids.push((await upsertMediaItem(db, another(i), { browsed: i < 30 ? 1 : 0 })).id);
+    for (let i = 0; i < 40; i++) ids.push((await upsertMediaItem(env, another(i), { browsed: i < 30 ? 1 : 0 })).id);
     await sync();
     const pooled = JSON.stringify(ids.slice(30, 33).map((id) => ({ mediaItemId: id })));
     const notYet = "browsed = 1 AND id IN (SELECT j.value ->> 'mediaItemId' FROM json_each(?1) j)";

@@ -271,7 +271,7 @@ export async function runCorrectionsStep(env: Env, batch = CORRECTIONS_PER_RUN):
   const out = { applied: 0, retried: 0 };
   for (const row of due) {
     // False: another writer moved the title's links in between. The next run tries again.
-    if (!(await rederiveItem(env.DB, row))) { out.retried++; continue; }
+    if (!(await rederiveItem(env, row))) { out.retried++; continue; }
     await env.DB.batch([
       stmt(env.DB,
         `UPDATE item_corrections SET pending = 0 WHERE media_item_id = ?1

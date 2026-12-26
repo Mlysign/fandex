@@ -12,7 +12,7 @@
 //      makes the first of them an admin, generates a session secret of its own,
 //      and copies the provider keys from the repo's .env so search and the
 //      calendar work. Values are never printed, only names and lengths.
-//   2. Applies the migrations to the LOCAL D1 (worker/.wrangler/state).
+//   2. Applies the migrations to the two LOCAL D1s (worker/.wrangler/state).
 //   3. Loads the catalog from data/d1-seed, the files the live database was
 //      seeded from. The catalog only: nobody's library is loaded, so the test
 //      accounts start empty and the real account does not exist here.
@@ -29,6 +29,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { MAIN_DB, RAW_DB } from "./d1.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const workerDir = path.join(here, "..");
@@ -110,8 +111,8 @@ if (reseed) {
   fs.rmSync(path.join(workerDir, ".wrangler", "state"), { recursive: true, force: true });
   console.log("\nlocal database removed");
 }
-wrangler(["d1", "migrations", "apply", "fandex", "--local"]);
-console.log("\nmigrations applied to the local database");
+for (const name of [MAIN_DB, RAW_DB]) wrangler(["d1", "migrations", "apply", name, "--local"]);
+console.log("\nmigrations applied to the two local databases");
 
 // ── 3. The catalog ───────────────────────────────────────────────────────────
 
@@ -135,6 +136,10 @@ if (count("media_items") > 0) {
     wrangler(["d1", "execute", "fandex", "--local", "--file", path.join(seedDir, file), "--yes"]);
     console.log("done");
   }
+  // The seed carries each link's text in the main row, where the Worker reads it too. Moved, so this stack is as the live one is.
+  process.stdout.write("moving the texts to the second database … ");
+  execFileSync(process.execPath, [path.join(here, "move-raw.mjs"), "--local", "--empty"], { cwd: workerDir, stdio: ["ignore", "ignore", "inherit"] });
+  console.log("done");
   console.log(`the local catalog holds ${count("media_items")} titles, ${count("users")} users`);
 }
 

@@ -30,7 +30,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("what is popular right now", () => {
   it("asks one list a run, queues what the catalog lacks, and is through for the day after the last", async () => {
-    await upsertMediaItem(db, movieItem({ id: 603 }));
+    await upsertMediaItem(env, movieItem({ id: 603 }));
     providers({ "/3/trending/movie/week": trending([603, 11, 12]) });
     const now = Date.UTC(2026, 11, 13, 10);
     expect(await runPopularFeedStep(env, now)).toEqual({ list: "tmdb_movies_1", queued: 2 });
@@ -91,11 +91,11 @@ describe("the rest of a film series", () => {
   const inCollection = (id: number, cid: number | null) => movieItem({ id, title: `Film ${id}`, belongs_to_collection: cid ? { id: cid, name: `Series ${cid}` } : null, external_ids: {} });
 
   it("asks TMDB once for each collection a pool film names and queues its parts", async () => {
-    await upsertMediaItem(db, inCollection(1, 10));
-    await upsertMediaItem(db, inCollection(2, 10));
-    await upsertMediaItem(db, inCollection(3, null));
+    await upsertMediaItem(env, inCollection(1, 10));
+    await upsertMediaItem(env, inCollection(2, 10));
+    await upsertMediaItem(env, inCollection(3, null));
     // Only looked at: not the pool's, so its series is not asked for.
-    await upsertMediaItem(db, inCollection(4, 20), { browsed: 1 });
+    await upsertMediaItem(env, inCollection(4, 20), { browsed: 1 });
     const calls = providers({ "/3/collection/10": () => Response.json({ name: "Series 10", parts: [{ id: 1 }, { id: 2 }, { id: 7 }, { id: 8 }] }) });
     expect(await runSeriesFeedStep(env)).toEqual({ read: 3, asked: 1, queued: 2 });
     expect(calls).toHaveLength(1);
@@ -106,7 +106,7 @@ describe("the rest of a film series", () => {
   });
 
   it("stops before a collection TMDB failed on, and asks again from there", async () => {
-    await upsertMediaItem(db, inCollection(1, 10));
+    await upsertMediaItem(env, inCollection(1, 10));
     providers({ "/3/collection/10": () => new Response("down", { status: 500 }) });
     expect(await runSeriesFeedStep(env)).toEqual({ read: 1, asked: 1, queued: 0 });
     expect(JSON.parse((await kvGet(db, "series_feed"))!)).toEqual({ after: "", seen: [] });
@@ -133,7 +133,7 @@ describe("most read books, and the series of games and books", () => {
 
   it("asks IGDB once for each series a pool game names and queues its most rated games", async () => {
     const { runSeriesNamesFeedStep } = await import("../src/intakeFeeds");
-    const game = (id: number, series: string | null) => upsertMediaItem(db, {
+    const game = (id: number, series: string | null) => upsertMediaItem(env, {
       source: "igdb" as const, sourceId: String(id), type: "game" as const, title: `Game ${id}`, releaseDate: "2015-05-19",
       rawData: { id, name: `Game ${id}`, first_release_date: 1432000000, collections: [], franchises: series ? [{ name: series }] : [] },
     });
@@ -154,7 +154,7 @@ describe("most read books, and the series of games and books", () => {
 
   it("stops before a series the provider failed on", async () => {
     const { runSeriesNamesFeedStep } = await import("../src/intakeFeeds");
-    await upsertMediaItem(db, { source: "igdb" as const, sourceId: "1", type: "game" as const, title: "Game 1", releaseDate: "2015-05-19", rawData: { id: 1, name: "Game 1", collections: [], franchises: [{ name: "The Witcher" }] } });
+    await upsertMediaItem(env, { source: "igdb" as const, sourceId: "1", type: "game" as const, title: "Game 1", releaseDate: "2015-05-19", rawData: { id: 1, name: "Game 1", collections: [], franchises: [{ name: "The Witcher" }] } });
     providers({ "id.twitch.tv": () => Response.json({ access_token: "t", expires_in: 5000 }), "/v4/games": () => new Response("down", { status: 500 }) });
     expect(await runSeriesNamesFeedStep(env)).toMatchObject({ read: 1, queued: 0 });
     expect(JSON.parse((await kvGet(db, "series_names_feed"))!)).toEqual({ after: "", seen: [] });

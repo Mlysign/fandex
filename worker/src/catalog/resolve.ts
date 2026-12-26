@@ -193,7 +193,7 @@ async function resolveFetched(
     if (olId) {
       const work = await resolveItem(env, "openlibrary", "book", olId);
       if (work.ok) {
-        await linkSourceToItem(env.DB, work.id, item);
+        await linkSourceToItem(env, work.id, item);
         return { ...work, via: item.sourceId };
       }
     }
@@ -217,7 +217,7 @@ async function resolveFetched(
 
   // browsed = 1: a title somebody opened is not yet a title somebody acted on,
   // and only acted-on rows belong in the scoring pool every device shares.
-  const res = await upsertMediaItem(env.DB, item, { browsed: 1 });
+  const res = await upsertMediaItem(env, item, { browsed: 1 });
   return { ok: true, id: res.id, created: res.created, via: item.sourceId };
 }
 

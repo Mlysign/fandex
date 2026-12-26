@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { accountDetail, isAdmin, parseDays, usersSnapshot } from "../src/admin";
 import { upsertMediaItem } from "../src/catalog/ingest";
 import type { Env } from "../src/env";
-import { db, gameItem, movieItem, wipe } from "./helpers";
+import { db, env, gameItem, movieItem, wipe } from "./helpers";
 
 beforeEach(wipe);
 
@@ -36,8 +36,8 @@ describe("the range", () => {
 
 describe("the users snapshot", () => {
   it("counts an item once however many sources brought it", async () => {
-    const film = await upsertMediaItem(db, movieItem());
-    const game = await upsertMediaItem(db, gameItem());
+    const film = await upsertMediaItem(env, movieItem());
+    const game = await upsertMediaItem(env, gameItem());
     await db.batch([
       db.prepare("INSERT INTO users (id, country, created_at, last_seen_at) VALUES ('u1', 'DE', ?, ?)").bind(nowSec - 3600, nowSec - 60),
       db.prepare("INSERT INTO users (id, created_at, last_seen_at) VALUES ('u2', ?, ?)").bind(nowSec - 100 * 86_400, nowSec - 50 * 86_400),
@@ -99,8 +99,8 @@ describe("one account's detail", () => {
   });
 
   it("counts one account's titles once per source, its ratings by point, and its weeks", async () => {
-    const film = await upsertMediaItem(db, movieItem());
-    const game = await upsertMediaItem(db, gameItem());
+    const film = await upsertMediaItem(env, movieItem());
+    const game = await upsertMediaItem(env, gameItem());
     await db.batch([
       db.prepare("INSERT INTO users (id, country, media_types, created_at, last_seen_at) VALUES ('u1', 'DE', '[\"movie\",\"game\"]', ?, ?)").bind(nowSec - 3600, nowSec - 60),
       db.prepare("INSERT INTO users (id, created_at, last_seen_at) VALUES ('u2', ?, ?)").bind(nowSec, nowSec),
@@ -130,8 +130,8 @@ describe("one account's detail", () => {
 
 describe("one account's taste", () => {
   it("groups the rated titles' facets by the facet, never by its place in the list", async () => {
-    const one = await upsertMediaItem(db, movieItem());
-    const two = await upsertMediaItem(db, movieItem({ id: 604, title: "The Matrix Reloaded", release_date: "2003-05-15", credits: { cast: [{ name: "Keanu Reeves", character: "Neo" }], crew: [{ job: "Director", name: "Lana Wachowski" }, { job: "Screenplay", name: "Lana Wachowski" }] } }));
+    const one = await upsertMediaItem(env, movieItem());
+    const two = await upsertMediaItem(env, movieItem({ id: 604, title: "The Matrix Reloaded", release_date: "2003-05-15", credits: { cast: [{ name: "Keanu Reeves", character: "Neo" }], crew: [{ job: "Director", name: "Lana Wachowski" }, { job: "Screenplay", name: "Lana Wachowski" }] } }));
     await db.batch([
       db.prepare("INSERT INTO users (id, created_at, last_seen_at) VALUES ('u1', ?, ?)").bind(nowSec, nowSec),
       db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, rating, added_at) VALUES ('u1', ?, 'local', 'library', 9, ?)").bind(one.id, nowSec),

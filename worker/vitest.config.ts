@@ -11,6 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // prove those work somewhere else.
 export default defineConfig(async () => {
   const migrations = await readD1Migrations(path.join(here, "migrations"));
+  const rawMigrations = await readD1Migrations(path.join(here, "migrations-raw"));
   return {
     plugins: [
       cloudflareTest({
@@ -18,6 +19,7 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
+            TEST_RAW_MIGRATIONS: rawMigrations,
             // Test-only values. None of these is a real credential.
             JWT_SECRET: "test-secret-that-is-long-enough-to-pass",
             TMDB_API_KEY: "test-tmdb-key",

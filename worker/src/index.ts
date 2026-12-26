@@ -127,6 +127,7 @@ export default {
     c.env = {
       ...env,
       DB: meteredDb(env.DB, who),
+      RAW: meteredDb(env.RAW, who),
       anonymousCaller: () => (anonymous ??= request.headers.has("Authorization")
         ? actingSession(c).then((s) => !s, () => true)
         : Promise.resolve(true)),
@@ -152,7 +153,7 @@ export default {
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     countInvocation("cron");
-    const counted: Env = { ...env, DB: meteredDb(env.DB, "cron") };
+    const counted: Env = { ...env, DB: meteredDb(env.DB, "cron"), RAW: meteredDb(env.RAW, "cron") };
     ctx.waitUntil(
       (controller.cron === FAST_CRON ? runFastScheduled(counted, controller.scheduledTime) : runScheduled(counted))
         .finally(() => (loadFlushDue() ? flushLoad(env.DB) : 0)),
@@ -203,7 +204,7 @@ async function route(c: Ctx): Promise<Response> {
   if (a === "catalog" && b === "platforms" && method === "GET") {
     // A build is the only costly path, so only a build meets the limiter and
     // the day's cap. Thirty-one countries exist; a normal day builds a handful.
-    const body = await catalogPlatformsJson(c.env.DB, url.searchParams.get("region"), async () =>
+    const body = await catalogPlatformsJson(c.env, url.searchParams.get("region"), async () =>
       (await allow(c.env.RL_RESOLVE, `platforms:${clientIp(request)}`)) && (await spend(c.env.DB, "platform_builds", 40)));
     if (!body) return error(503, "budget-exhausted", "This country's line-up is not built yet. Try again later.");
     return json(body, 200, { "Cache-Control": "public, max-age=3600" });
@@ -250,7 +251,7 @@ async function route(c: Ctx): Promise<Response> {
       return error(503, "budget-exhausted", "Fandex cannot answer more release dates until tomorrow (UTC).");
     }
     const region = typeof body?.region === "string" ? body.region : null;
-    return json(await regionalReleaseDatesJson(c.env.DB, ids, region), 200, { "Cache-Control": "no-store" });
+    return json(await regionalReleaseDatesJson(c.env, ids, region), 200, { "Cache-Control": "no-store" });
   }
 
   if (a === "taxonomy" && method === "GET") {
@@ -280,8 +281,8 @@ async function route(c: Ctx): Promise<Response> {
     }
     const region = url.searchParams.get("region");
     let body: string | null = null;
-    if (b && !d && UUID.test(b)) body = await itemDetailJson(c.env.DB, { id: b.toLowerCase() }, region);
-    else if (b && d && !e && TYPES.has(b) && SLUG.test(d)) body = await itemDetailJson(c.env.DB, { type: b, slug: d }, region);
+    if (b && !d && UUID.test(b)) body = await itemDetailJson(c.env, { id: b.toLowerCase() }, region);
+    else if (b && d && !e && TYPES.has(b) && SLUG.test(d)) body = await itemDetailJson(c.env, { type: b, slug: d }, region);
     else return error(400, "bad-request");
     // After the answer: a copy a month old is queued for a refresh (freshness.ts), so the next visit sees it fresh.
     const viewed = body ? /^\{"id":"([0-9a-f-]{36})"/.exec(body)?.[1] : null;

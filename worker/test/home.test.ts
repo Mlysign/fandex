@@ -14,7 +14,7 @@ beforeEach(wipe);
 
 describe("which cards of a stored list are held", () => {
   it("names the held ones with id and slug, by type, and reads only what it must", async () => {
-    const film = await upsertMediaItem(db, movieItem({ id: 11, title: "Held Film" }));
+    const film = await upsertMediaItem(env, movieItem({ id: 11, title: "Held Film" }));
     await storeMonth("US", "2026-12", [11, 12, 13]);
     await storeMonth("DE", "2026-12", [11, 99]);
     await storeMonth("US", "2027-01", [14]);
@@ -24,7 +24,7 @@ describe("which cards of a stored list are held", () => {
   });
 
   it("an id that answered as another one is found through its alias", async () => {
-    const film = await upsertMediaItem(db, movieItem({ id: 11 }));
+    const film = await upsertMediaItem(env, movieItem({ id: 11 }));
     await db.prepare("INSERT INTO provider_aliases (source, source_id, media_type, media_item_id) VALUES ('tmdb', '77', 'movie', ?)").bind(film.id).run();
     await storeMonth("US", "2026-12", [77]);
     expect(JSON.parse(await heldJson(db, "US", ["2026-12"]))).toMatchObject([{ id: "77", mediaItemId: film.id }]);
@@ -33,8 +33,8 @@ describe("which cards of a stored list are held", () => {
 
 describe("GET /v1/home", () => {
   it("hands over the four months, the kept lists and the held cards of all of them", async () => {
-    const film = await upsertMediaItem(db, movieItem({ id: 11 }));
-    const listed = await upsertMediaItem(db, movieItem({ id: 21, title: "Trending Film" }));
+    const film = await upsertMediaItem(env, movieItem({ id: 11 }));
+    const listed = await upsertMediaItem(env, movieItem({ id: 21, title: "Trending Film" }));
     await storeMonth("US", "2026-11", [1]);
     await storeMonth("US", "2026-12", [11, 12]);
     await storeMonth("US", "2027-02", [3]);
@@ -61,7 +61,7 @@ describe("GET /v1/home", () => {
   });
 
   it("reads a few rows a card and no more", async () => {
-    for (let i = 1; i <= 40; i++) await upsertMediaItem(db, movieItem({ id: i, title: `Film ${i}` }));
+    for (let i = 1; i <= 40; i++) await upsertMediaItem(env, movieItem({ id: i, title: `Film ${i}` }));
     await storeMonth("US", "2026-12", Array.from({ length: 80 }, (_, i) => i + 1));
     const res = await db.prepare("SELECT 1").run();
     expect(res.success).toBe(true);

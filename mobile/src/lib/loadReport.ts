@@ -82,6 +82,11 @@ export function sizeDays(snap: LoadSnapshot): SizeDay[] {
   });
 }
 
+/** The second database's latest size in bytes, or null when no day has one. */
+export function rawDbSize(snap: LoadSnapshot): number | null {
+  return (snap.size?.rows ?? []).reduce<number | null>((last, r) => r.rawDbBytes ?? last, null);
+}
+
 /** Bytes as whole megabytes, the unit the limit is given in. */
 export function mb(bytes: number): number {
   return Math.round(bytes / 1_000_000);

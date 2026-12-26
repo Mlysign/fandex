@@ -3,6 +3,8 @@
 // deliberately not.
 export interface Env {
   DB: D1Database;
+  /** The providers' raw answers, D1 `fandex-raw`. Only src/catalog/rawStore.ts and SQL that reads inside a text touch it. */
+  RAW: D1Database;
   BACKUPS: R2Bucket;
   /**
    * Not a binding: index.ts sets it on each request's copy of the env. True

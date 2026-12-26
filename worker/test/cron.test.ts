@@ -5,9 +5,9 @@ import { kvSet } from "../src/budget";
 import { DERIVE_VERSION } from "../src/catalog/derive";
 import { upsertMediaItem } from "../src/catalog/ingest";
 import {
-  exportTables, OPENLIBRARY_REFETCH_BEFORE, REDERIVE_GO_KEY, runExportStep, runProjectionRefreshStep, runIgdbCollectionsStep, runOpenLibraryRefetchStep, runRederiveStep, runSteamTagsStep, runTmdbRefreshStep, runWikidataPeopleStep, TMDB_REFRESH_AFTER_DAYS,
+  exportTables, REDERIVE_GO_KEY, runExportStep, runProjectionRefreshStep, runRederiveStep, runSteamTagsStep, runTmdbRefreshStep, runWikidataPeopleStep, TMDB_REFRESH_AFTER_DAYS,
 } from "../src/cron";
-import { db, env, gameItem, movieItem, tmdbMovie, wipe } from "./helpers";
+import { db, env, gameItem, movieItem, rawText, tmdbMovie, wipe } from "./helpers";
 
 const DAY = Date.parse("2026-10-04T03:17:00Z");
 
@@ -41,7 +41,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("the nightly export", () => {
   it("backs up what no provider can give back, and nothing that is not data", async () => {
-    const film = await upsertMediaItem(db, movieItem());
+    const film = await upsertMediaItem(env, movieItem());
     await db.batch([
       db.prepare("INSERT INTO users (id, country) VALUES ('u1', 'DE')"),
       db.prepare("INSERT INTO user_identities (provider, provider_user_id, user_id) VALUES ('google', 'sub-1', 'u1')"),
@@ -76,7 +76,7 @@ describe("the nightly export", () => {
   });
 
   it("writes the manifest last, so its presence means the day is complete", async () => {
-    for (let i = 0; i < 5; i++) await upsertMediaItem(db, movieItem({ id: 100 + i, title: `Film ${i}`, belongs_to_collection: null }));
+    for (let i = 0; i < 5; i++) await upsertMediaItem(env, movieItem({ id: 100 + i, title: `Film ${i}`, belongs_to_collection: null }));
 
     const first = await runExportStep(env, DAY);
     expect(first.done).toBe(false);
@@ -90,7 +90,7 @@ describe("the nightly export", () => {
   });
 
   it("finishes an export that is still running at midnight, then starts the next day's", async () => {
-    for (let i = 0; i < 5; i++) await upsertMediaItem(db, movieItem({ id: 100 + i, title: `Film ${i}`, belongs_to_collection: null }));
+    for (let i = 0; i < 5; i++) await upsertMediaItem(env, movieItem({ id: 100 + i, title: `Film ${i}`, belongs_to_collection: null }));
     expect((await runExportStep(env, DAY)).done).toBe(false);
 
     const tomorrow = DAY + 86_400_000;
@@ -106,7 +106,7 @@ describe("the nightly export", () => {
   });
 
   it("drops an export that has not finished in three days for a fresh one", async () => {
-    for (let i = 0; i < 5; i++) await upsertMediaItem(db, movieItem({ id: 100 + i, title: `Film ${i}`, belongs_to_collection: null }));
+    for (let i = 0; i < 5; i++) await upsertMediaItem(env, movieItem({ id: 100 + i, title: `Film ${i}`, belongs_to_collection: null }));
     expect((await runExportStep(env, DAY)).done).toBe(false);
     const later = DAY + 5 * 86_400_000;
     await exportAll(later);
@@ -115,7 +115,7 @@ describe("the nightly export", () => {
   });
 
   it("does nothing more once the day is done, and starts over the next day", async () => {
-    await upsertMediaItem(db, movieItem());
+    await upsertMediaItem(env, movieItem());
     await exportAll();
     const before = await keys();
     expect(await runExportStep(env, DAY)).toMatchObject({ wrote: 0, done: true });
@@ -226,8 +226,8 @@ describe("the TMDB refresh", () => {
   }
 
   it("refetches a link that is nearly six months old, and leaves a fresh one alone", async () => {
-    const old = await upsertMediaItem(db, movieItem());
-    await upsertMediaItem(db, movieItem({ id: 604, title: "The Matrix Reloaded", belongs_to_collection: null }));
+    const old = await upsertMediaItem(env, movieItem());
+    await upsertMediaItem(env, movieItem({ id: 604, title: "The Matrix Reloaded", belongs_to_collection: null }));
     await age("603", OLD);
 
     const calls = tmdb({ "/3/movie/603": () => Response.json(tmdbMovie({ vote_count: 31000 })) });
@@ -241,16 +241,16 @@ describe("the TMDB refresh", () => {
   });
 
   it("keeps the stored data and its true age when a refresh fails, and sets the link aside", async () => {
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     await age("603", OLD);
-    const before = await db.prepare("SELECT raw_data FROM media_links WHERE source_id = '603'").first<{ raw_data: string }>();
+    const before = await rawText("tmdb", "603");
 
     tmdb({ "/3/movie/603": () => new Response("{}", { status: 404 }) });
     expect(await runTmdbRefreshStep(env, NOW)).toEqual({ refreshed: 0, failed: 1 });
 
-    const after = await db.prepare("SELECT raw_data, last_synced FROM media_links WHERE source_id = '603'").first<{ raw_data: string; last_synced: number }>();
+    const after = await db.prepare("SELECT last_synced FROM media_links WHERE source_id = '603'").first<{ last_synced: number }>();
     // A failed refresh must never overwrite a stored blob with nothing.
-    expect(after!.raw_data).toBe(before!.raw_data);
+    expect(await rawText("tmdb", "603")).toBe(before);
     expect((await db.prepare("SELECT title FROM media_items WHERE id = ?").bind(id).first<{ title: string }>())!.title).toBe("The Matrix");
     // The copy's age is what TMDB's six-month cap counts from, so it does not
     // move. The link is set aside instead, so a title TMDB deleted cannot block
@@ -264,7 +264,7 @@ describe("the TMDB refresh", () => {
   it("never touches an IGDB link, however old", async () => {
     // IGDB's retention question is open. Refreshing on a timer would be
     // answering it; until it is answered this job leaves games alone.
-    await upsertMediaItem(db, gameItem());
+    await upsertMediaItem(env, gameItem());
     await db.prepare("UPDATE media_links SET last_synced = ? WHERE source = 'igdb'").bind(OLD).run();
     const calls = tmdb({});
     expect(await runTmdbRefreshStep(env, NOW)).toEqual({ refreshed: 0, failed: 0 });
@@ -272,7 +272,7 @@ describe("the TMDB refresh", () => {
   });
 
   it("parks itself after finding nothing due, instead of scanning every ten minutes", async () => {
-    await upsertMediaItem(db, movieItem());
+    await upsertMediaItem(env, movieItem());
     tmdb({});
     await runTmdbRefreshStep(env, NOW);
     expect(await db.prepare("SELECT 1 x FROM kv WHERE key = 'tmdb_refresh_idle'").first()).not.toBeNull();
@@ -287,145 +287,6 @@ describe("the TMDB refresh", () => {
 
 });
 
-describe("the books stored before their series was read", () => {
-  const NOW = OPENLIBRARY_REFETCH_BEFORE + 3600;
-  const BEFORE = OPENLIBRARY_REFETCH_BEFORE - 86_400;
-  const WORK = "OL15358691W";
-  const book = (over: Record<string, unknown> = {}) => ({
-    source: "openlibrary" as const, sourceId: WORK, type: "book" as const, title: "The Way of Kings", releaseDate: "2010-07-09",
-    rawData: { id: WORK, key: `/works/${WORK}`, title: "The Way of Kings", author_name: ["Brandon Sanderson"], first_publish_year: 2010, language: ["eng"], ...over },
-  });
-  const age = (sourceId: string, at: number) =>
-    db.prepare("UPDATE media_links SET last_synced = ? WHERE source = 'openlibrary' AND source_id = ?").bind(at, sourceId).run();
-  const stored = () => db.prepare("SELECT raw_data, last_synced FROM media_links WHERE source = 'openlibrary' AND source_id = ?").bind(WORK)
-    .first<{ raw_data: string; last_synced: number }>();
-
-  function openLibrary(routes: Record<string, () => Response>): string[] {
-    const calls: string[] = [];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      calls.push(url);
-      for (const [needle, respond] of Object.entries(routes)) if (url.includes(needle)) return respond();
-      throw new Error(`unexpected provider call: ${url}`);
-    });
-    return calls;
-  }
-  /** Open Library as it answers for The Way of Kings: no series on the search row, the series on the editions. */
-  const answers = () => ({
-    [`/works/${WORK}/editions.json`]: () => Response.json({ size: 2, entries: [
-      { series: ["The Stormlight Archive #1"], languages: [{ key: "/languages/eng" }] },
-      { series: ["O Arquivo das Tempestades, I"], languages: [{ key: "/languages/por" }] },
-    ] }),
-    [`/works/${WORK}.json`]: () => Response.json({ key: `/works/${WORK}`, title: "The Way of Kings", subjects: ["Fantasy"] }),
-    "/search.json": () => Response.json({ docs: [book().rawData] }),
-  });
-
-  it("fetches a book stored before the fix again, and its series arrives", async () => {
-    const { id } = await upsertMediaItem(db, book());
-    await age(WORK, BEFORE);
-    const calls = openLibrary(answers());
-
-    expect(await runOpenLibraryRefetchStep(env, 2, NOW)).toEqual({ refreshed: 1, failed: 0 });
-    expect(calls).toHaveLength(3);
-    const after = await stored();
-    expect(JSON.parse(after!.raw_data).series_name).toEqual(["The Stormlight Archive"]);
-    expect(after!.last_synced).toBeGreaterThanOrEqual(OPENLIBRARY_REFETCH_BEFORE);
-    // What the score reads: the franchise facet, derived at write time.
-    const doc = await db.prepare("SELECT facets FROM item_doc WHERE media_item_id = ?").bind(id).first<{ facets: string }>();
-    expect(doc!.facets).toContain("The Stormlight Archive");
-  });
-
-  it("leaves a book fetched after the fix alone, or one that already names its series, takes no slot it is not given, and parks itself when none is due", async () => {
-    await upsertMediaItem(db, book());
-    await upsertMediaItem(db, { ...book(), sourceId: "OL8479867W", title: "The Name of the Wind", rawData: { ...book().rawData, id: "OL8479867W", key: "/works/OL8479867W", title: "The Name of the Wind", series_name: ["The Kingkiller Chronicle"] } });
-    await age("OL8479867W", BEFORE);
-    const calls = openLibrary(answers());
-    expect(await runOpenLibraryRefetchStep(env, 0, NOW)).toEqual({ refreshed: 0, failed: 0 });
-    expect(await runOpenLibraryRefetchStep(env, 2, NOW)).toEqual({ refreshed: 0, failed: 0 });
-    expect(calls).toEqual([]);
-    expect(await db.prepare("SELECT 1 x FROM kv WHERE key = 'ol_refetch_idle'").first()).not.toBeNull();
-  });
-
-  it("keeps the stored data when Open Library has nothing, and does not ask about that book again", async () => {
-    await upsertMediaItem(db, book());
-    await age(WORK, BEFORE);
-    const before = await stored();
-    openLibrary({ [`/works/${WORK}.json`]: () => new Response("", { status: 404 }) });
-
-    expect(await runOpenLibraryRefetchStep(env, 2, NOW)).toEqual({ refreshed: 0, failed: 1 });
-    const after = await stored();
-    expect(after!.raw_data).toBe(before!.raw_data);
-    expect(after!.last_synced).toBe(OPENLIBRARY_REFETCH_BEFORE);
-    const again = openLibrary(answers());
-    expect(await runOpenLibraryRefetchStep(env, 2, NOW)).toEqual({ refreshed: 0, failed: 0 });
-    expect(again).toEqual([]);
-  });
-});
-
-describe("the games stored before their IGDB collections were asked for", () => {
-  const cursor = () => db.prepare("SELECT value FROM kv WHERE key = 'igdb_collections_cursor'").first<{ value: string }>();
-  const facetsOf = async (id: string) =>
-    JSON.parse((await db.prepare("SELECT facets FROM item_doc WHERE media_item_id = ?").bind(id).first<{ facets: string }>())!.facets) as any[];
-
-  function igdb(collections: Record<number, string[] | null>): string[] {
-    const bodies: string[] = [];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes("id.twitch.tv")) return Response.json({ access_token: "t", expires_in: 5_000_000 });
-      if (url.includes("api.igdb.com/v4/games")) {
-        bodies.push(String(init?.body ?? ""));
-        // IGDB leaves an empty field out, and a game it no longer has out of the answer.
-        return Response.json(Object.entries(collections).filter(([, c]) => c !== null)
-          .map(([id, c]) => ({ id: Number(id), ...(c!.length ? { collections: c!.map((name) => ({ name })) } : {}) })));
-      }
-      throw new Error(`unexpected provider call: ${url}`);
-    });
-    return bodies;
-  }
-
-  it("stores each game again with its collections, as the series on its franchise facet", async () => {
-    const tieIn = await upsertMediaItem(db, gameItem({ id: 101, name: "Harry Potter and the Chamber of Secrets", franchises: [{ name: "Harry Potter" }] }));
-    const legacy = await upsertMediaItem(db, gameItem({ id: 102, name: "Hogwarts Legacy", franchises: [{ name: "Harry Potter" }] }));
-    const gone = await upsertMediaItem(db, gameItem({ id: 103, name: "Gone", franchises: [{ name: "Harry Potter" }] }));
-    const bodies = igdb({ 101: ["Harry Potter"], 102: [], 103: null });
-
-    expect(await runIgdbCollectionsStep(env, 10)).toEqual({ refreshed: 2, missing: 1 });
-    // One call for the whole batch.
-    expect(bodies).toHaveLength(1);
-    expect(bodies[0]).toContain("where id = (101,102,103)");
-    expect((await facetsOf(tieIn.id)).find((f) => f.kind === "ip")).toMatchObject({ key: "harry potter", series: ["Harry Potter"] });
-    // In no collection is an answer: [] where "not known" is no field at all.
-    expect((await facetsOf(legacy.id)).find((f) => f.kind === "ip").series).toEqual([]);
-    expect((await facetsOf(gone.id)).find((f) => f.kind === "ip").series).toBeUndefined();
-    // The rest of the stored payload survives the merge.
-    expect((await facetsOf(tieIn.id)).some((f) => f.kind === "company")).toBe(true);
-    expect((await cursor())!.value).toBe("103");
-  });
-
-  it("walks in batches from its cursor, then parks for good", async () => {
-    await upsertMediaItem(db, gameItem({ id: 201, name: "A" }));
-    await upsertMediaItem(db, gameItem({ id: 202, name: "B" }));
-    const bodies = igdb({ 201: [], 202: [] });
-    expect(await runIgdbCollectionsStep(env, 1)).toEqual({ refreshed: 1, missing: 0 });
-    expect(await runIgdbCollectionsStep(env, 1)).toEqual({ refreshed: 1, missing: 0 });
-    expect(await runIgdbCollectionsStep(env, 1)).toEqual({ refreshed: 0, missing: 0 });
-    expect((await cursor())!.value).toBe("done");
-    expect(await runIgdbCollectionsStep(env, 1)).toEqual({ refreshed: 0, missing: 0 });
-    expect(bodies).toHaveLength(2);
-  });
-
-  it("leaves the cursor where it was when IGDB fails, so the batch is asked again", async () => {
-    await upsertMediaItem(db, gameItem({ id: 301, name: "A" }));
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes("id.twitch.tv")) return Response.json({ access_token: "t", expires_in: 5_000_000 });
-      return new Response("down", { status: 500 });
-    });
-    await expect(runIgdbCollectionsStep(env, 5)).rejects.toThrow();
-    expect(await cursor()).toBeNull();
-  });
-});
-
 describe("the TMDB links stored under an older projection", () => {
   afterEach(() => vi.restoreAllMocks());
   beforeEach(async () => {
@@ -434,7 +295,7 @@ describe("the TMDB links stored under an older projection", () => {
   });
 
   it("refetches each once, so a novelist becomes a writer facet, and parks when none are left", async () => {
-    const { id } = await upsertMediaItem(db, movieItem());
+    const { id } = await upsertMediaItem(env, movieItem());
     await db.prepare("UPDATE media_links SET projection_version = 3 WHERE source = 'tmdb'").run();
     const withNovel = tmdbMovie({
       credits: { cast: [], crew: [{ id: 3027, name: "Stephen King", job: "Novel" }, { id: 1, name: "Lana Wachowski", job: "Director" }] },
@@ -447,9 +308,9 @@ describe("the TMDB links stored under an older projection", () => {
     });
 
     expect(await runProjectionRefreshStep(env)).toEqual({ refreshed: 1, failed: 0 });
-    const link = await db.prepare("SELECT projection_version, raw_data FROM media_links WHERE source = 'tmdb'").first<{ projection_version: number; raw_data: string }>();
+    const link = await db.prepare("SELECT projection_version, source_id FROM media_links WHERE source = 'tmdb'").first<{ projection_version: number; source_id: string }>();
     expect(link!.projection_version).toBe(PROJECTION_VERSION);
-    expect(JSON.parse(link!.raw_data).credits.crew.map((c: { job: string }) => c.job)).toContain("Novel");
+    expect(JSON.parse(await rawText("tmdb", link!.source_id)).credits.crew.map((c: { job: string }) => c.job)).toContain("Novel");
     const facets = (await db.prepare("SELECT facets FROM item_doc WHERE media_item_id = ?").bind(id).first<{ facets: string }>())!.facets;
     expect(facets).toContain("Stephen King");
 
@@ -485,11 +346,11 @@ describe("Steam's voted tags onto the pool's games (2026-10-25)", () => {
   }
 
   it("stores each game again with Steam's tags as its voted tier, in Steam's order, and marks one Steam has none for", async () => {
-    const thief = await upsertMediaItem(db, gameItem({ id: 101, name: "Thief", ...steamPage(239160) }));
-    const bare = await upsertMediaItem(db, gameItem({ id: 102, name: "Bare", ...steamPage(1) }));
-    const gone = await upsertMediaItem(db, gameItem({ id: 103, name: "Gone", ...steamPage(2) }));
+    const thief = await upsertMediaItem(env, gameItem({ id: 101, name: "Thief", ...steamPage(239160) }));
+    const bare = await upsertMediaItem(env, gameItem({ id: 102, name: "Bare", ...steamPage(1) }));
+    const gone = await upsertMediaItem(env, gameItem({ id: 103, name: "Gone", ...steamPage(2) }));
     // No Steam page anywhere: not asked.
-    await upsertMediaItem(db, gameItem({ id: 104, name: "Console only" }));
+    await upsertMediaItem(env, gameItem({ id: 104, name: "Console only" }));
     const calls = steam({ 239160: [4182, 19, 1663], 1: [], 2: null });
 
     expect(await runSteamTagsStep(withKey, 10)).toEqual({ tagged: 1, empty: 1, missing: 1 });
@@ -499,11 +360,11 @@ describe("Steam's voted tags onto the pool's games (2026-10-25)", () => {
     // The rest of the payload survives the merge, and the answer is written down either way.
     expect((await facetsOf(thief.id)).some((f) => f.kind === "company")).toBe(true);
     for (const id of [bare.id, gone.id]) {
-      const raw = JSON.parse((await db.prepare("SELECT raw_data FROM media_links WHERE media_item_id = ? AND source = 'igdb'").bind(id).first<{ raw_data: string }>())!.raw_data);
+      const raw = JSON.parse(await rawText("igdb", (await db.prepare("SELECT source_id FROM media_links WHERE media_item_id = ? AND source = 'igdb'").bind(id).first<string>("source_id"))!));
       expect(raw.steamTags).toEqual([]);
       expect(raw.name).toBeTruthy();
     }
-    expect((await cursor())!.value).toBe("103");
+    expect((await cursor())!.value).toBe("104");
     // Nothing left: parks for good, and asks Steam nothing more.
     expect(await runSteamTagsStep(withKey, 10)).toEqual({ tagged: 0, empty: 0, missing: 0 });
     expect((await cursor())!.value).toBe("done");
@@ -512,7 +373,7 @@ describe("Steam's voted tags onto the pool's games (2026-10-25)", () => {
   });
 
   it("reads the app id off a Steam link of the old stack too, and keeps the tag list a week", async () => {
-    const { id } = await upsertMediaItem(db, gameItem({ id: 201, name: "Old" }));
+    const { id } = await upsertMediaItem(env, gameItem({ id: 201, name: "Old" }));
     await db.prepare("INSERT INTO media_links (source, source_id, media_type, media_item_id, title, release_date, last_synced, projection_version, raw_data) VALUES ('steam', '440', 'game', ?, 'Old', NULL, 1, 1, '{\"appid\":440}')").bind(id).run();
     const calls = steam({ 440: [19] });
     expect(await runSteamTagsStep(withKey, 10)).toEqual({ tagged: 1, empty: 0, missing: 0 });
@@ -522,7 +383,7 @@ describe("Steam's voted tags onto the pool's games (2026-10-25)", () => {
   });
 
   it("does nothing without a key, and leaves the cursor where it was when Steam fails", async () => {
-    await upsertMediaItem(db, gameItem({ id: 301, name: "A", ...steamPage(3) }));
+    await upsertMediaItem(env, gameItem({ id: 301, name: "A", ...steamPage(3) }));
     expect(await runSteamTagsStep({ ...env, STEAM_API_KEY: undefined }, 10)).toEqual({ tagged: 0, empty: 0, missing: 0 });
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("down", { status: 500 }));
     await expect(runSteamTagsStep(withKey, 10)).rejects.toThrow();
@@ -535,9 +396,9 @@ describe("the pool under an older derive version", () => {
   const docVersion = async (id: string) => (await db.prepare("SELECT derive_version FROM item_doc WHERE media_item_id = ?").bind(id).first<{ derive_version: number }>())!.derive_version;
 
   it("waits for the word, then derives every stale pool item again from its links and moves it in the delta", async () => {
-    const film = await upsertMediaItem(db, movieItem());
-    const game = await upsertMediaItem(db, gameItem());
-    const browsed = await upsertMediaItem(db, gameItem({ id: 9, name: "Browsed" }), { browsed: 1 });
+    const film = await upsertMediaItem(env, movieItem());
+    const game = await upsertMediaItem(env, gameItem());
+    const browsed = await upsertMediaItem(env, gameItem({ id: 9, name: "Browsed" }), { browsed: 1 });
     await db.prepare("UPDATE item_doc SET derive_version = 1, facets = '[]'").run();
     await db.prepare("UPDATE media_items SET updated_at = 1000").run();
 
@@ -587,9 +448,9 @@ describe("a game's people from Wikidata (2026-10-25)", () => {
   }
 
   it("stores each game again with its director, designer and writers, joined on the Steam app id or the IGDB slug", async () => {
-    const mgs = await upsertMediaItem(db, gameItem({ id: 101, name: "Metal Gear Solid", slug: "metal-gear-solid", steamAppId: 2131630 }));
-    const bare = await upsertMediaItem(db, gameItem({ id: 102, name: "Bare", slug: "bare" }));
-    const gone = await upsertMediaItem(db, gameItem({ id: 103, name: "Gone", slug: "gone" }));
+    const mgs = await upsertMediaItem(env, gameItem({ id: 101, name: "Metal Gear Solid", slug: "metal-gear-solid", steamAppId: 2131630 }));
+    const bare = await upsertMediaItem(env, gameItem({ id: 102, name: "Bare", slug: "bare" }));
+    const gone = await upsertMediaItem(env, gameItem({ id: 103, name: "Gone", slug: "gone" }));
     const queries = wikidata([
       row("steam:2131630", "Q1", "P57", "Hideo Kojima"), row("steam:2131630", "Q1", "P287", "Hideo Kojima"),
       row("steam:2131630", "Q1", "P50", "Tomokazu Fukushima"), row("steam:2131630", "Q1", "P287", "Q99999"),
@@ -605,7 +466,7 @@ describe("a game's people from Wikidata (2026-10-25)", () => {
     // The rest of the payload survives, and a bare QID is never a person.
     expect((await facetsOf(mgs.id)).some((f) => f.kind === "company")).toBe(true);
     for (const id of [bare.id, gone.id]) {
-      const raw = JSON.parse((await db.prepare("SELECT raw_data FROM media_links WHERE media_item_id = ? AND source = 'igdb'").bind(id).first<{ raw_data: string }>())!.raw_data);
+      const raw = JSON.parse(await rawText("igdb", (await db.prepare("SELECT source_id FROM media_links WHERE media_item_id = ? AND source = 'igdb'").bind(id).first<string>("source_id"))!));
       expect(raw.wikidata).toEqual({ qid: id === bare.id ? "Q2" : null, directors: [], designers: [], writers: [] });
       expect((await facetsOf(id)).filter((f) => f.kind === "person")).toEqual([]);
     }
@@ -616,7 +477,7 @@ describe("a game's people from Wikidata (2026-10-25)", () => {
   });
 
   it("leaves the cursor where it was when Wikidata fails", async () => {
-    await upsertMediaItem(db, gameItem({ id: 301, name: "A", slug: "a" }));
+    await upsertMediaItem(env, gameItem({ id: 301, name: "A", slug: "a" }));
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("down", { status: 500 }));
     await expect(runWikidataPeopleStep(env, 5)).rejects.toThrow();
     expect(await cursor()).toBeNull();

@@ -4,10 +4,9 @@ import type { D1Migration } from "@cloudflare/vitest-pool-workers";
 
 // Every test file starts from the real schema: the same migration files
 // `wrangler d1 migrations apply` runs against production.
-await applyD1Migrations(
-  (env as unknown as { DB: D1Database }).DB,
-  (env as unknown as { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS,
-);
+const bound = env as unknown as { DB: D1Database; RAW: D1Database; TEST_MIGRATIONS: D1Migration[]; TEST_RAW_MIGRATIONS: D1Migration[] };
+await applyD1Migrations(bound.DB, bound.TEST_MIGRATIONS);
+await applyD1Migrations(bound.RAW, bound.TEST_RAW_MIGRATIONS);
 
 // A budget a test exhausted stays exhausted in the isolate for the UTC day
 // (src/budget.ts), and every test file shares one isolate's modules.

@@ -5,7 +5,7 @@ import { REFETCH_SOURCES } from "../src/catalog/resolve";
 import {
   DEFAULT_DAILY_VIEW_REFRESH_CAP, noteItemViewed, runSweepStep, runUpcomingRefreshStep, runViewRefreshStep, SWEEP_AFTER_DAYS, SWEEP_PAGE, VIEW_REFRESH_AFTER_DAYS,
 } from "../src/freshness";
-import { db, env, gameItem, igdbGame, movieItem, tmdbMovie, wipe } from "./helpers";
+import { db, env, gameItem, igdbGame, movieItem, rawText, tmdbMovie, wipe } from "./helpers";
 
 // 2026-10-04, 03:17 UTC.
 const NOW = Math.floor(Date.parse("2026-10-04T03:17:00Z") / 1000);
@@ -60,9 +60,9 @@ describe("which sources are kept fresh", () => {
 
 describe("titles that are not out yet", () => {
   it("refetches one coming out soon after a day, one further out after a week, and one undated after a month", async () => {
-    await upsertMediaItem(db, film(1, "2026-10-30")); // near
-    await upsertMediaItem(db, film(2, "2027-07-01")); // far
-    await upsertMediaItem(db, film(3, null));         // no date
+    await upsertMediaItem(env, film(1, "2026-10-30")); // near
+    await upsertMediaItem(env, film(2, "2027-07-01")); // far
+    await upsertMediaItem(env, film(3, null));         // no date
     for (const id of ["1", "2", "3"]) await age("tmdb", id, daysAgo(2));
 
     const calls = providers({ "/3/movie/1?": answer(1, { release_date: "2026-10-30" }) });
@@ -83,8 +83,8 @@ describe("titles that are not out yet", () => {
   });
 
   it("fetches a title once more on its release day, ahead of everything else, however fresh yesterday's copy was", async () => {
-    await upsertMediaItem(db, film(1, "2026-10-04")); // out today
-    await upsertMediaItem(db, film(2, "2026-10-20")); // near, and older
+    await upsertMediaItem(env, film(1, "2026-10-04")); // out today
+    await upsertMediaItem(env, film(2, "2026-10-20")); // near, and older
     await age("tmdb", "1", NOW - 6 * 3600);  // fetched yesterday evening
     await age("tmdb", "2", daysAgo(5));
 
@@ -101,7 +101,7 @@ describe("titles that are not out yet", () => {
   });
 
   it("keeps a book coming out soon fresh too, not only films and shows", async () => {
-    await upsertMediaItem(db, book("2026-10-30"));
+    await upsertMediaItem(env, book("2026-10-30"));
     await age("openlibrary", WORK, daysAgo(2));
     const calls = providers(bookAnswers());
     expect(await runUpcomingRefreshStep(env, 2, NOW)).toEqual({ refreshed: 1, failed: 0 });
@@ -110,8 +110,8 @@ describe("titles that are not out yet", () => {
   });
 
   it("leaves alone what is long out and what nobody acted on, and parks when nothing is due", async () => {
-    await upsertMediaItem(db, film(1, "2024-05-01"));
-    await upsertMediaItem(db, film(2, "2026-10-30"), { browsed: 1 });
+    await upsertMediaItem(env, film(1, "2024-05-01"));
+    await upsertMediaItem(env, film(2, "2026-10-30"), { browsed: 1 });
     await db.prepare("UPDATE media_links SET last_synced = ?").bind(daysAgo(100)).run();
     const calls = providers({});
     expect(await runUpcomingRefreshStep(env, 2, NOW)).toEqual({ refreshed: 0, failed: 0 });
@@ -120,8 +120,8 @@ describe("titles that are not out yet", () => {
   });
 
   it("after a failed fetch keeps the copy and its age, and passes the title over for three days", async () => {
-    await upsertMediaItem(db, film(1, "2026-10-30"));
-    await upsertMediaItem(db, film(2, "2026-11-06"));
+    await upsertMediaItem(env, film(1, "2026-10-30"));
+    await upsertMediaItem(env, film(2, "2026-11-06"));
     await age("tmdb", "1", daysAgo(50));
     await age("tmdb", "2", daysAgo(2));
     providers({ "/3/movie/1?": () => new Response("{}", { status: 404 }) });
@@ -135,7 +135,7 @@ describe("titles that are not out yet", () => {
   });
 
   it("reads only the day's list of upcoming titles after the first run, never the whole table", async () => {
-    await upsertMediaItem(db, film(1, "2026-10-30"));
+    await upsertMediaItem(env, film(1, "2026-10-30"));
     await age("tmdb", "1", NOW - 3600);
     providers({});
     await runUpcomingRefreshStep(env, 2, NOW);
@@ -146,8 +146,8 @@ describe("titles that are not out yet", () => {
 
 describe("the sweep", () => {
   it("fetches a pool title again once its copy is 90 days old, and none sooner", async () => {
-    await upsertMediaItem(db, film(1, "2020-01-01"));
-    await upsertMediaItem(db, film(2, "2020-01-01"));
+    await upsertMediaItem(env, film(1, "2020-01-01"));
+    await upsertMediaItem(env, film(2, "2020-01-01"));
     await age("tmdb", "1", daysAgo(SWEEP_AFTER_DAYS + 1));
     await age("tmdb", "2", daysAgo(SWEEP_AFTER_DAYS - 1));
     const calls = providers({ "/3/movie/1?": answer(1, { release_date: "2020-01-01" }) });
@@ -156,7 +156,7 @@ describe("the sweep", () => {
   });
 
   it("walks the links a page at a time, takes up the rest of a page next run, and rests after a lap with nothing due", async () => {
-    for (let id = 1; id <= 3; id++) await upsertMediaItem(db, film(id, "2020-01-01"));
+    for (let id = 1; id <= 3; id++) await upsertMediaItem(env, film(id, "2020-01-01"));
     await db.prepare("UPDATE media_links SET last_synced = ?").bind(daysAgo(SWEEP_AFTER_DAYS + 5)).run();
     providers({ "/3/movie/": answer(1, { release_date: "2020-01-01" }) });
     // One fetch a run: three runs for three due titles. The lap that found them does not rest at its
@@ -175,22 +175,23 @@ describe("the sweep", () => {
   });
 
   it("rebuilds a title a restore brought back bare: no blob, no doc, its age set to 0 (restore-drill.mjs)", async () => {
-    await upsertMediaItem(db, film(1, "2020-01-01"));
+    await upsertMediaItem(env, film(1, "2020-01-01"));
     const id = (await db.prepare("SELECT media_item_id FROM media_links WHERE source = 'tmdb' AND source_id = '1'").first<{ media_item_id: string }>())!.media_item_id;
     // As the nightly export leaves it, and the restore's step 2b sets its age.
     await db.prepare("UPDATE media_links SET raw_data = '', last_synced = 0").run();
+    await env.RAW.prepare("DELETE FROM link_raw").run();
     await db.prepare("DELETE FROM item_doc").run();
 
     providers({ "/3/movie/1?": answer(1, { release_date: "2020-01-01", overview: "Back again." }) });
     expect(await runSweepStep(env, 1, NOW)).toMatchObject({ refreshed: 1, failed: 0 });
-    const link = await db.prepare("SELECT raw_data, last_synced FROM media_links WHERE source = 'tmdb' AND source_id = '1'").first<{ raw_data: string; last_synced: number }>();
-    expect(link!.raw_data).toContain("Back again.");
+    const link = await db.prepare("SELECT last_synced FROM media_links WHERE source = 'tmdb' AND source_id = '1'").first<{ last_synced: number }>();
+    expect(await rawText("tmdb", "1")).toContain("Back again.");
     expect(link!.last_synced).toBeGreaterThanOrEqual(NOW);
     expect(await db.prepare("SELECT 1 x FROM item_doc WHERE media_item_id = ?").bind(id).first()).not.toBeNull();
   });
 
   it("leaves a title nobody acted on to the refresh on view", async () => {
-    await upsertMediaItem(db, film(1, "2020-01-01"), { browsed: 1 });
+    await upsertMediaItem(env, film(1, "2020-01-01"), { browsed: 1 });
     await age("tmdb", "1", daysAgo(200));
     const calls = providers({});
     expect((await runSweepStep(env, 1, NOW)).refreshed).toBe(0);
@@ -209,7 +210,7 @@ describe("a game's refresh", () => {
     }
     return { refreshed: 0, failed: 0, read: 0 };
   };
-  const stored = async () => JSON.parse((await db.prepare("SELECT raw_data FROM media_links WHERE source = 'igdb' AND source_id = '101'").first<{ raw_data: string }>())!.raw_data);
+  const stored = async () => JSON.parse(await rawText("igdb", "101"));
 
   /** IGDB answers the game afresh (with no Steam tags of its own); Steam answers with `tags`, or fails. */
   function igdbAndSteam(tags: number[] | "down"): string[] {
@@ -228,7 +229,7 @@ describe("a game's refresh", () => {
   }
 
   it("asks Steam for the game's tags again, and they ride in the same write", async () => {
-    await upsertMediaItem(db, gameItem({ id: 101, name: "Thief", ...steamPage, steamAppId: 239160, steamTags: ["Action"], wikidata: { directors: ["Someone"] } }));
+    await upsertMediaItem(env, gameItem({ id: 101, name: "Thief", ...steamPage, steamAppId: 239160, steamTags: ["Action"], wikidata: { directors: ["Someone"] } }));
     await age("igdb", "101", daysAgo(SWEEP_AFTER_DAYS + 1));
     const calls = igdbAndSteam([4182, 19, 1663]);
     expect((await sweepToGames(withKey)).refreshed).toBe(1);
@@ -240,7 +241,7 @@ describe("a game's refresh", () => {
   });
 
   it("keeps the stored Steam tags when Steam does not answer, and the IGDB half still lands", async () => {
-    await upsertMediaItem(db, gameItem({ id: 101, name: "Thief", ...steamPage, steamAppId: 239160, steamTags: ["Action"] }));
+    await upsertMediaItem(env, gameItem({ id: 101, name: "Thief", ...steamPage, steamAppId: 239160, steamTags: ["Action"] }));
     await age("igdb", "101", daysAgo(SWEEP_AFTER_DAYS + 1));
     igdbAndSteam("down");
     expect(await sweepToGames(withKey)).toMatchObject({ refreshed: 1, failed: 0 });
@@ -249,7 +250,7 @@ describe("a game's refresh", () => {
   });
 
   it("asks Steam nothing without a key", async () => {
-    await upsertMediaItem(db, gameItem({ id: 101, name: "Thief", ...steamPage, steamTags: ["Action"] }));
+    await upsertMediaItem(env, gameItem({ id: 101, name: "Thief", ...steamPage, steamTags: ["Action"] }));
     await age("igdb", "101", daysAgo(SWEEP_AFTER_DAYS + 1));
     const calls = igdbAndSteam([4182]);
     expect((await sweepToGames({ ...env, STEAM_API_KEY: undefined })).refreshed).toBe(1);
@@ -260,7 +261,7 @@ describe("a game's refresh", () => {
 
 describe("the refresh on view", () => {
   it("queues a title whose copy is a month old when its page is opened, and the next run fetches it", async () => {
-    const { id } = await upsertMediaItem(db, film(1, "2020-01-01"), { browsed: 1 });
+    const { id } = await upsertMediaItem(env, film(1, "2020-01-01"), { browsed: 1 });
     await age("tmdb", "1", daysAgo(VIEW_REFRESH_AFTER_DAYS + 1));
     expect(await noteItemViewed(env, id, NOW)).toBe(true);
     // A second view of the same title queues nothing more and writes nothing.
@@ -274,14 +275,14 @@ describe("the refresh on view", () => {
   });
 
   it("queues nothing for a fresh copy", async () => {
-    const { id } = await upsertMediaItem(db, film(1, "2020-01-01"));
+    const { id } = await upsertMediaItem(env, film(1, "2020-01-01"));
     await age("tmdb", "1", daysAgo(VIEW_REFRESH_AFTER_DAYS - 1));
     expect(await noteItemViewed(env, id, NOW)).toBe(false);
   });
 
   it("queues no more than the day's cap", async () => {
     const ids: string[] = [];
-    for (let n = 1; n <= 3; n++) ids.push((await upsertMediaItem(db, film(n, "2020-01-01"))).id);
+    for (let n = 1; n <= 3; n++) ids.push((await upsertMediaItem(env, film(n, "2020-01-01"))).id);
     await db.prepare("UPDATE media_links SET last_synced = ?").bind(daysAgo(60)).run();
     const capped = { ...env, DAILY_VIEW_REFRESH_CAP: "2" };
     expect(await noteItemViewed(capped, ids[0], NOW)).toBe(true);
@@ -291,7 +292,7 @@ describe("the refresh on view", () => {
   });
 
   it("drops a title another job fetched while it waited, without asking the provider", async () => {
-    const { id } = await upsertMediaItem(db, film(1, "2020-01-01"));
+    const { id } = await upsertMediaItem(env, film(1, "2020-01-01"));
     await age("tmdb", "1", daysAgo(40));
     await noteItemViewed(env, id, NOW);
     await age("tmdb", "1", NOW);

@@ -26,6 +26,14 @@
       "database_name": "fandex",
       "database_id": "6daba7e4-ea55-4c72-b297-eb92ada8c581",
       "migrations_dir": "migrations"
+    },
+    // The providers' raw answers (src/catalog/rawStore.ts). A database of its
+    // own because the free plan's 500 MB is per database.
+    {
+      "binding": "RAW",
+      "database_name": "fandex-raw",
+      "database_id": "13e0e034-f242-4236-89a4-b1face80cfc0",
+      "migrations_dir": "migrations-raw"
     }
   ],
   "r2_buckets": [

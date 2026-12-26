@@ -9,7 +9,8 @@ are in app-plan.md; the settled calls are in [decisions.md](decisions.md)._
 | Thing | Where | Notes |
 |---|---|---|
 | Worker `fandex-api` | `https://api.fandex.org` (custom domain, 2026-10-23), `https://fandex-api.fandex-worker.workers.dev`, and `https://fandex.org/v1/*` | Free plan. The Android app uses `api.fandex.org` from 0.3.11; older APKs use the workers.dev address, which stays on. ⚠️ `caches.default` does nothing on workers.dev, which is why the custom domain exists: every edge-cached route (game search, browse and facets, shelves, covers) went to the provider on every call from the app. The website's Worker hands `/v1/*` to this one through a service binding ([website.md](website.md)), so a browser on fandex.org calls its own origin. |
-| D1 database `fandex` | id `6daba7e4-ea55-4c72-b297-eb92ada8c581`, EU jurisdiction | 110 MB of a 500 MB cap after the seed. |
+| D1 database `fandex` | id `6daba7e4-ea55-4c72-b297-eb92ada8c581`, EU jurisdiction | 110 MB of a 500 MB cap after the seed. Bound as `DB`. |
+| D1 database `fandex-raw` | id `13e0e034-f242-4236-89a4-b1face80cfc0`, EU jurisdiction | Bound as `RAW` (2026-12-26). One table, `link_raw`: each link's provider answer, nothing else. Its migrations are `worker/migrations-raw/`. → "Two databases" |
 | R2 `fandex-backups` (EU) | bound as `BACKUPS` | `railway/` holds snapshots of the old database, `d1/{day}/` the nightly export. |
 | R2 `fandex-covers` (EU) | bound as `COVERS` | Book covers copied from Hardcover (2026-10-17), under `hardcover/{path}`, served at `/v1/cover/hardcover/{path}`. Not exported: every object can be fetched again. R2's free tier is 10 GB, 1 million writes and 10 million reads a month; a cover is 50 to 150 KB, so about 100,000 of them fit. |
 | Cloudflare access | Wrangler, by OAuth | Logged in from Nils's machine through his browser. No API token exists, and none should be minted for a session. |
@@ -17,6 +18,32 @@ are in app-plan.md; the settled calls are in [decisions.md](decisions.md)._
 Everything is created with `--jurisdiction eu`. An EU bucket has its own S3 endpoint
 (`https://<account>.eu.r2.cloudflarestorage.com`) and every `wrangler r2` command needs
 `--jurisdiction eu`, or it answers "bucket not found".
+
+## Two databases
+
+D1 Free holds 500 MB in ONE database (5 GB and ten databases an account) and past it refuses every
+write, a rating included. The main one was at 420 MB on 2026-12-26, a third of it the providers'
+raw answers, which no client reads. They moved to `fandex-raw` that day (Nils: split, delete nothing).
+
+- **`src/catalog/rawStore.ts` is the only module that knows where a text lives.** `media_links` keeps
+  the row, with `raw_data = ''` and the text's length in `raw_size` (migration 0016).
+- **No transaction spans two databases, so the text is stored first** and the main batch after it. A
+  run cut short leaves a newer text or a text no link names, never a link without one. A failed
+  call to `fandex-raw` throws: a missing answer read as an empty one would derive an empty title.
+- **A text still in `media_links.raw_data` wins** over the one in `fandex-raw`: a row that has not
+  moved, or one a seed, an undo file or a restore put there. The link's next write moves it.
+- **SQL that reads inside a text runs in `fandex-raw`, by keys the main database chose** (`pickRaw`):
+  the walks, release dates, streaming services. There is no join across the two.
+- **A deleted title's texts go by a sweep** (`runRawSweepStep`, ten-minute trigger, 200 a run, a week's
+  rest after a lap), since no cascade crosses over. Texts younger than an hour stay.
+- **What a page asks of it:** the device's own country is served from `item_doc` and never opens
+  `fandex-raw`. Another country, the release dates and the streaming lists do. If it is down, a
+  title's page answers with the stored doc.
+- Both databases share the account's 5 million reads and 100,000 writes a day. A refresh costs one row write
+  more than before.
+- ⚠️ **Rolling the Worker back past 2026-12-26** needs the texts back in the main rows first: the old
+  code takes `''` for an empty answer. Cloudflare's Time Travel on `fandex` does it for the first
+  seven days, at the price of what people wrote since.
 
 ## Routes
 
@@ -174,8 +201,8 @@ analytics, which keeps 31 days and names no requestor).
 
 **The database's size is recorded once a day** (`recordDbSize` in `load.ts`, from the
 housekeeping step, migration `0012_db_size_daily.sql`, 2026-12-13): what D1 reports, plus the bytes
-in `media_links.raw_data` and in `item_doc`, which were 122 MB and 73 MB of 268 MB that day. The two
-sums read every row of both tables, 28,375 rows and under half a second, so nothing else may call
+in `media_links.raw_data` and in `item_doc`, which were 122 MB and 73 MB of 268 MB that day, and
+since migration 0016 the size of `fandex-raw`. The two sums read every row of both tables, 28,375 rows and under half a second, so nothing else may call
 it. D1 has no `dbstat`, so a size per table cannot be asked for. The same route answers it as
 `size`, against 500 MB (`DB_SIZE_LIMIT_BYTES`).
 
@@ -436,15 +463,8 @@ Each of these is a way the Worker differs from the site, and each has a test.
 - **The cron is a state machine.** One trigger, every ten minutes, a few steps each run, cursors
   in the `kv` table. Four jobs: the nightly export to R2, the TMDB refresh (links older than 150
   days, inside TMDB's six-month cap), the upcoming refresh, one calendar month; plus the one-off
-  walks below (books' series, IGDB collections, the projection, Steam's tags, the re-derive),
+  walks below (the projection, Steam's tags, Wikidata's people, the re-derive),
   which park for good when done. IGDB is not refreshed on a timer; its retention question is open.
-- **A one-off that rides the same slots: the books stored before their series was read**
-  (`runOpenLibraryRefetchStep`, 2026-10-17). Every Open Library link last synced before the series
-  fix (`OPENLIBRARY_REFETCH_BEFORE`) is fetched again once, through the same upsert a resolve
-  uses, so its facets and doc gain the franchise. Two a run at most, before the upcoming refresh,
-  so 181 books take most of a day. A failure keeps the stored row and moves the link past the
-  cutoff; when none is due the step parks for six hours and costs one kv read a run. Delete
-  `ol_refetch_idle` from `kv` to make it look again.
 - **Every source is kept fresh since 2026-11-29** (`src/freshness.ts`, Nils: "I expect that the data
   is occasionally updated"), for every source `fetchFromProvider` can fetch (`REFETCH_SOURCES`:
   TMDB, IGDB, Open Library, Hardcover, BGG; a source added to `TARGETS` joins with no other change).
@@ -477,16 +497,9 @@ Each of these is a way the Worker differs from the site, and each has a test.
   here never moves `last_synced`: the six-month cap is counted from that column. The title goes
   on a skip list in `kv` for three days. Not covered: a title nobody acted on (`browsed = 1`),
   any game, and a running show's next season, whose first air date is long past.
-- **Games stored before 2026-10-18 get their IGDB collections from a cron walk**
-  (`runIgdbCollectionsStep`). 2,788 IGDB links had none; a run takes the next 12 by `source_id`
-  after the `igdb_collections_cursor` row in `kv`, asks IGDB for all of them in one call, and
-  stores each again with `collections` merged in, which re-derives its facets (the franchise
-  facet's `series`) and moves it in the delta sync. Past the last id the cursor reads `done` and
-  the step costs one kv read. A failed IGDB call leaves the cursor, so the batch is asked again.
-  Delete the `kv` row to walk again.
 - **Steam's voted tags reach the pool's games through a cron walk** (`runSteamTagsStep`,
   2026-10-25). Every pool IGDB game that names a Steam page (in its websites, or through a Steam
-  link of the old stack) and carries no `steamTags` yet is taken six a run by `source_id` after
+  link of the old stack) and carries no `steamTags` yet is taken three a run by `source_id` after
   the `steam_tags_cursor` row in `kv`; one `GetItems` call answers the batch, the tag names come
   from `GetTagList` kept a week in `kv` (`steam_tag_map`), and each game is stored again with
   `steamTags` and `steamAppId` merged onto its IGDB payload, which re-derives its facets (the
@@ -497,7 +510,7 @@ Each of these is a way the Worker differs from the site, and each has a test.
   the cursor.
 - **A game's people come from Wikidata through a cron walk** (`runWikidataPeopleStep`,
   2026-10-25). IGDB has no credits. Every pool IGDB game without a `wikidata` key yet is taken
-  six a run by `source_id` after the `wikidata_people_cursor` row in `kv`; one SPARQL request
+  three a run by `source_id` after the `wikidata_people_cursor` row in `kv`; one SPARQL request
   joins the batch on the Steam app id (P1733) and the IGDB slug (P5794) and reads director (P57),
   game designer (P287) and writer (P50, P58), four names a role at most; each game is stored
   again with `wikidata` merged onto its IGDB payload (`src/lib/sources/wikidata.ts`), which
@@ -569,11 +582,9 @@ Each of these is a way the Worker differs from the site, and each has a test.
   countries' `alternative_titles` (`PROJECTION_VERSION` 5 keeps exactly what
   `tmdbTitleNames` reads), IGDB's `alternative_names`, and a book's editions at Hardcover
   (`title_editions`, one edition per language) and Open Library (`/works/{id}/editions.json`).
-  Books stored before it got theirs from two walks: the Hardcover one above, and
-  `runOpenLibraryTitlesStep` (`src/openLibraryTitles.ts`, two books a run, cursor
-  `ol_titles_cursor`, parked at `done` for good). ⚠️ That walk has no second pass: a book whose
-  editions failed to load the one time it was asked (4 of 1,227 on 2026-11-22) gets its titles
-  only when it is next resolved.
+  Books stored before it got theirs from two walks, the Hardcover one above and one over Open
+  Library that finished on 2026-11-22 and was removed on 2026-12-26 (4 of 1,227 books whose
+  editions failed to load get their titles when they are next resolved).
 - **Intake stores the titles the server's own lists name, before anybody opens them**
   (`src/intake.ts`, `src/intakeFeeds.ts`, migration 0013, 2026-12-13; the reasoning is
   `docs/data-fetch/index.html`). Feeders put provider ids into `intake_queue` with a lane, and
@@ -592,7 +603,8 @@ Each of these is a way the Worker differs from the site, and each has a test.
 
   Budgets: `DAILY_INTAKE_CAP` (1,600 titles a day, its own kind, never the users' `fetch`), and the
   database's size as the daily housekeeping wrote it to `kv` (`db_size_bytes`): lanes 5 and 6 stop
-  at 400 MB, lane 4 at 430, everything at 450. `INTAKE_OFF=1` (`wrangler secret put`) parks intake
+  at 350 MB, lane 4 at 375, everything at 400 (400, 430 and 450 until 2026-12-26). The size is the main
+  database's; `fandex-raw` grows slower and starts at 145 MB. `INTAKE_OFF=1` (`wrangler secret put`) parks intake
   and every feeder without a deploy. A failed fetch parks its row (lane + 100) for three days, three
   times; a title the provider does not have stays parked 90 days so a list does not ask again.
   A sighting (lane 50, the day in `rank`) is never read by the step, costs nothing when a lookup
@@ -627,10 +639,7 @@ Each of these is a way the Worker differs from the site, and each has a test.
   5,482 came back identical, 85.0 MB became 46.4 MB. Code reads a record through `parseStored` and
   writes it through `storedJson`; the two queries that read inside a record in SQL
   (`RELEASE_DATES_SQL`, the streaming query of `catalogPlatformsJson`) name both forms. The records
-  stored before are rewritten by `runCompactStep` (`src/compactWalk.ts`, eight a run on the
-  every-minute trigger, started with `compact_go` = `1` in `kv` on 2026-12-13; `compact_cursor`
-  reads `done` when through). It compares each record with its unpacked self before writing and
-  logs `compact_mismatch` for one that differs, which it leaves alone.
+  stored before were rewritten by a walk that finished in December 2026 and is gone.
 - **The baseline walk puts the score's random draw into the pool** (`runBaselineStep`,
   `src/baseline.ts`, migration 0008, 2026-10-26). `scripts/baseline-draw.mjs` lists every title a
   provider knows above a vote floor (TMDB films with 200+ votes, shows with 100+, IGDB games with a
@@ -671,8 +680,9 @@ Run from `worker/` unless a path says otherwise.
 | Typecheck | `npx wrangler types` once, then `npx tsc --noEmit` |
 | Deploy | `npx wrangler deploy` |
 | A Worker and database on this machine, with test accounts | `node worker/scripts/dev-stack.mjs` (from the repo root, `--reseed` to start over), then `npm run dev:local` |
+| Move provider answers from the main database to `fandex-raw` | `node worker/scripts/move-raw.mjs --local\|--remote [--empty] [--limit n]` (from the repo root). Copies each text still in `media_links`, reads it back and compares; with `--empty` it then blanks the main copy of what compared equal. Safe to stop and to repeat. After a seed, an undo or a restore. |
 | Query the local database | `npx wrangler d1 execute fandex --local --json --command "…"` |
-| Apply a migration | `npx wrangler d1 migrations apply fandex --remote`, and BEFORE the deploy that needs it |
+| Apply a migration | `npx wrangler d1 migrations apply fandex --remote` (or `fandex-raw`), and BEFORE the deploy that needs it |
 | What read the most rows today | `npx wrangler d1 insights fandex --timePeriod 1d --sort-type sum --sort-by reads --limit 15 --json` (answers while D1 refuses queries) |
 | Query D1 | `npx wrangler d1 execute fandex --remote --command "…"` |
 | Fold duplicate titles into the one they duplicate | `node worker/scripts/fold-items.mjs <pairs.json> --local\|--remote [--apply]`. Refuses if a user row sits on a duplicate; with `--move-user-rows` it moves a library or wishlist row the kept title lacks and drops one it already has word for word, and still refuses two that disagree. Backs every deleted row up to `data/backups/`, drops the kept counts. Rehearse with `--local` first. Then add each old address to `mobile/web/folded.json` and publish the site, or the old address opens "not found". |
@@ -698,9 +708,13 @@ behind it:
 
 | Copy | Covers | Where |
 |---|---|---|
-| D1 Time Travel | The last 7 days, any minute. The answer to a bad write or a bad migration. | Cloudflare, built in |
+| D1 Time Travel | The last 7 days, any minute, each database for itself. The answer to a bad write or a bad migration. | Cloudflare, built in |
 | The nightly export | Every row of every table that cannot be rebuilt, as of about 01:20 UTC. No provider blobs, no derived docs. | R2 `fandex-backups/d1/{day}/` |
 | The base | The catalog's content as of 2026-10-04: every blob and doc. | `data/d1-seed/`, rebuilt from `rr-2026-10-04.db` (R2 `railway/` and `data/prod-snapshots/`) with `build-seed.mjs` |
+
+`fandex-raw` has Time Travel and no export: TMDB, IGDB and the others can serve it again. ⚠️ If only
+the main database is lost, run the drill with `--raw-intact`, so that every link points at the text
+still held there and no older base text wins over it.
 
 ⚠️ **The base is part of the backup set for good. Never delete `rr-2026-10-04.db`.** The export
 leaves the blobs out because TMDB and IGDB can serve them again. RAWG, Steam and Trakt blobs

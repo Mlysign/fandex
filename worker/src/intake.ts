@@ -17,7 +17,8 @@
 // The budgets, in the order they bind:
 //   • The database's size. D1 Free holds 500 MB in one database and refuses
 //     every write past it, an account's rating included. Lanes 5 and 6 stop at
-//     400 MB, lane 4 at 430, everything at 450. Read from the day's
+//     350 MB, lane 4 at 375, everything at 400: 50 MB lower since the raw
+//     answers moved out (2026-12-26), so that room is the libraries'. Read from the day's
 //     housekeeping (`DB_SIZE_KEY`): a day's intake is at most about 30 MB.
 //   • Its own daily budget of titles (`DAILY_INTAKE_CAP`), about a fifth of
 //     the day's row writes, never the users' `fetch`.
@@ -39,12 +40,12 @@ export const PARKED = 100;
 
 /** The database's size as of the last daily housekeeping (cron.ts), in kv. */
 export const DB_SIZE_KEY = "db_size_bytes";
-/** Past this, lanes 5 and 6 (series, new and classics) stop. Also where the size warning sits. */
-export const SIZE_STOP_DEEP = 400_000_000;
+/** Past this, lanes 5 and 6 (series, new and classics) stop. */
+export const SIZE_STOP_DEEP = 350_000_000;
 /** Past this, lane 4 (seen by people) stops too. */
-export const SIZE_STOP_SEEN = 430_000_000;
-/** Past this nothing is taken: the last 50 MB is for people's libraries. */
-export const SIZE_STOP_ALL = 450_000_000;
+export const SIZE_STOP_SEEN = 375_000_000;
+/** Past this nothing is taken: the last 100 MB is for people's libraries. Also where the size warning sits (cron.ts). */
+export const SIZE_STOP_ALL = 400_000_000;
 
 /** Titles a run stores. About a dozen queries each, against 50 a run. */
 export const INTAKE_PER_RUN = 3;

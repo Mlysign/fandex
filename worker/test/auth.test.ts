@@ -297,7 +297,7 @@ describe("signing in", () => {
     const established = await signIn(env, trakt("nilsm"), null);
     const fresh = await signIn(env, google("g-1"), null);
     if (established.kind !== "created" || fresh.kind !== "created") throw new Error("setup");
-    const film = await upsertMediaItem(db, movieItem());
+    const film = await upsertMediaItem(env, movieItem());
     await db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation) VALUES (?, ?, 'local', 'wishlist')")
       .bind(fresh.user.userId, film.id).run();
 
@@ -327,8 +327,8 @@ describe("signing in", () => {
     const established = await signIn(env, trakt("nilsm"), null);
     const fresh = await signIn(env, google("g-1"), null);
     if (established.kind !== "created" || fresh.kind !== "created") throw new Error("setup");
-    const film = await upsertMediaItem(db, movieItem());
-    const game = await upsertMediaItem(db, gameItem());
+    const film = await upsertMediaItem(env, movieItem());
+    const game = await upsertMediaItem(env, gameItem());
     const put = (user: string, item: string, rating: number) =>
       db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, rating) VALUES (?, ?, 'local', 'library', ?)")
         .bind(user, item, rating).run();
@@ -364,7 +364,7 @@ describe("signing in", () => {
     const established = await signIn(env, trakt("nilsm"), null);
     const fresh = await signIn(env, google("g-1"), null);
     if (established.kind !== "created" || fresh.kind !== "created") throw new Error("setup");
-    const film = await upsertMediaItem(db, movieItem());
+    const film = await upsertMediaItem(env, movieItem());
     for (const [user, rating] of [[established.user.userId, 9], [fresh.user.userId, 4]] as const) {
       await db.prepare("INSERT INTO user_item_state (user_id, media_item_id, source, relation, rating) VALUES (?, ?, 'local', 'library', ?)")
         .bind(user, film.id, rating).run();
@@ -407,8 +407,8 @@ describe("signing in", () => {
     const established = await signIn(env, trakt("nilsm"), null);
     const fresh = await signIn(env, google("g-1"), null);
     if (established.kind !== "created" || fresh.kind !== "created") throw new Error("setup");
-    const film = await upsertMediaItem(db, movieItem());
-    const game = await upsertMediaItem(db, gameItem());
+    const film = await upsertMediaItem(env, movieItem());
+    const game = await upsertMediaItem(env, gameItem());
     // Both hid the film. Only the fresh account hid the game.
     for (const [user, item] of [[established.user.userId, film.id], [fresh.user.userId, film.id], [fresh.user.userId, game.id]]) {
       await db.prepare("INSERT INTO user_hidden_items (user_id, media_item_id) VALUES (?, ?)").bind(user, item).run();

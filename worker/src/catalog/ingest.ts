@@ -22,6 +22,9 @@
 // And the cost model is different. Every row written here is one of the
 // 100,000 a day the free plan allows, so nothing is rewritten that did not
 // change: cross ids are diffed rather than deleted and re-inserted.
+//
+// The provider's raw answer goes to a second database, ahead of the batch that
+// writes the link (rawStore.ts, which says why in that order).
 
 import { projectRawData, PROJECTION_VERSION } from "@/lib/sources/project";
 import { parseStored, storedJson } from "@/lib/sources/compact";
@@ -36,6 +39,7 @@ import { all, first, isConstraintError, stmt } from "../d1";
 import { addToPoolCountSql } from "../keptCounts";
 import { paceOfDerived, paceStatement } from "../moodPace";
 import { CORRECTIONS_SQL, parseCorrections, type CorrectionRow } from "./corrections";
+import { storeRaw, withRaw, type LinkKey, type Stores } from "./rawStore";
 import { buildVector, deriveItem, DERIVE_VERSION, type ParsedLink } from "./derive";
 import { seasonRowsFromTmdb, storeShowSeasons } from "./seasons";
 
@@ -84,8 +88,8 @@ interface ItemRow {
 const SLUG_CANDIDATES_PER_TRY = 4;
 const MAX_CREATE_ATTEMPTS = 3;
 
-export async function upsertMediaItem(db: D1Database, item: SourceItem, opts: UpsertOptions = {}): Promise<UpsertResult> {
-  const result = await upsertLink(db, item, opts);
+export async function upsertMediaItem(stores: Stores, item: SourceItem, opts: UpsertOptions = {}): Promise<UpsertResult> {
+  const result = await upsertLink(stores, item, opts);
   // A full TMDB show payload carries the season list the episode tracker draws.
   // The projection drops it from the blob, so this is the one place it is read.
   const seasons = item.source === "tmdb" && item.type === "show" && !item.thin ? seasonRowsFromTmdb(item.rawData?.seasons) : null;
@@ -93,7 +97,7 @@ export async function upsertMediaItem(db: D1Database, item: SourceItem, opts: Up
     // The title is stored. A failed season write leaves the show as it was and
     // must not fail the resolve that brought it in; the cron walk retries it.
     try {
-      await storeShowSeasons(db, result.id, seasons);
+      await storeShowSeasons(stores.DB, result.id, seasons);
     } catch (e) {
       console.warn("show_seasons_store_failed", { id: result.id, error: e instanceof Error ? e.message : String(e) });
     }
@@ -101,34 +105,32 @@ export async function upsertMediaItem(db: D1Database, item: SourceItem, opts: Up
   return result;
 }
 
-async function upsertLink(db: D1Database, item: SourceItem, opts: UpsertOptions): Promise<UpsertResult> {
+async function upsertLink(stores: Stores, item: SourceItem, opts: UpsertOptions): Promise<UpsertResult> {
+  const db = stores.DB;
   for (let attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt++) {
     // 1. The exact link, type included.
-    const existing = await first<{ media_item_id: string; raw_data: string }>(
+    const existing = await first<{ media_item_id: string }>(
       db,
-      "SELECT media_item_id, raw_data FROM media_links WHERE source = ? AND source_id = ? AND media_type = ?",
+      "SELECT media_item_id FROM media_links WHERE source = ? AND source_id = ? AND media_type = ?",
       [item.source, item.sourceId, item.type],
     );
     if (existing) {
       // A thin write never degrades a stored link.
       if (item.thin) return { id: existing.media_item_id, created: false };
-      const projected = projectRawData(item.source, mergeRawData(existing.raw_data, item.rawData));
-      await writeLinkAndRederive(db, existing.media_item_id, item, projected, PROJECTION_VERSION);
+      await writeLinkAndRederive(stores, existing.media_item_id, item, PROJECTION_VERSION);
       return { id: existing.media_item_id, created: false };
     }
-
-    const projected = projectRawData(item.source, item.rawData);
 
     // 2. An existing item this is another source's view of.
     const matchId = await findMatchingItem(db, item);
     if (matchId) {
-      await writeLinkAndRederive(db, matchId, item, projected, linkVersion(item));
+      await writeLinkAndRederive(stores, matchId, item, linkVersion(item));
       return { id: matchId, created: false };
     }
 
     // 3. A new item.
     try {
-      return { id: await createItem(db, item, projected, opts.browsed ?? 0), created: true };
+      return { id: await createItem(stores, item, opts.browsed ?? 0), created: true };
     } catch (e) {
       // Someone else created the link or took the slug between our read and our
       // batch. Loop: the re-read at the top finds their row, or a new slug is picked.
@@ -143,23 +145,21 @@ async function upsertLink(db: D1Database, item: SourceItem, opts: UpsertOptions)
  * link's media_type comes from the TARGET row, not the payload: this function's
  * whole job is "attach to the item I found", so the target is the authority.
  */
-export async function linkSourceToItem(db: D1Database, mediaItemId: string, item: SourceItem): Promise<string> {
+export async function linkSourceToItem(stores: Stores, mediaItemId: string, item: SourceItem): Promise<string> {
+  const db = stores.DB;
   const owner = await first<{ type: string }>(db, "SELECT type FROM media_items WHERE id = ?", [mediaItemId]);
   const mediaType = (owner?.type ?? item.type) as MediaType;
   const typed: SourceItem = { ...item, type: mediaType };
 
-  const existing = await first<{ media_item_id: string; raw_data: string }>(
+  // A link never moves between items here: one that exists is refreshed where it is.
+  const existing = await first<{ media_item_id: string }>(
     db,
-    "SELECT media_item_id, raw_data FROM media_links WHERE source = ? AND source_id = ? AND media_type = ?",
+    "SELECT media_item_id FROM media_links WHERE source = ? AND source_id = ? AND media_type = ?",
     [item.source, item.sourceId, mediaType],
   );
-  if (existing) {
-    const projected = projectRawData(item.source, mergeRawData(existing.raw_data, item.rawData));
-    await writeLinkAndRederive(db, existing.media_item_id, typed, projected, PROJECTION_VERSION);
-    return existing.media_item_id;
-  }
-  await writeLinkAndRederive(db, mediaItemId, typed, projectRawData(item.source, item.rawData), PROJECTION_VERSION);
-  return mediaItemId;
+  const target = existing?.media_item_id ?? mediaItemId;
+  await writeLinkAndRederive(stores, target, typed, PROJECTION_VERSION);
+  return target;
 }
 
 // Current for a detail payload, 0 for a list payload so the first detail read refetches it.
@@ -303,12 +303,14 @@ const UPSERT_DOC_SQL = `
     vector = excluded.vector, facets = excluded.facets, merged = excluded.merged,
     derive_version = excluded.derive_version, derived_at = excluded.derived_at`;
 
+const keyOfItem = (item: SourceItem): LinkKey => ({ source: item.source, source_id: item.sourceId, media_type: item.type });
+
 async function createItem(
-  db: D1Database,
+  { DB: db, RAW: raw }: Stores,
   item: SourceItem,
-  projected: any,
   browsed: 0 | 1,
 ): Promise<string> {
+  const projected = projectRawData(item.source, item.rawData);
   const now = Math.floor(Date.now() / 1000);
   const link: ParsedLink = {
     source: item.source, sourceId: item.sourceId, releaseDate: item.releaseDate, lastSynced: now, data: projected,
@@ -325,6 +327,11 @@ async function createItem(
   const id = crypto.randomUUID();
   const vector = buildVector(derived, { id, slug, createdAt: now });
 
+  // First, and outside the batch. A create that loses its race leaves the text
+  // of the link the winner just made: the same title from the same provider.
+  const text = storedJson(item.source, projected);
+  await storeRaw(raw, keyOfItem(item), text);
+
   const statements: D1PreparedStatement[] = [
     stmt(
       db,
@@ -338,9 +345,9 @@ async function createItem(
     // fail the whole batch so no orphan item row is left behind.
     stmt(
       db,
-      `INSERT INTO media_links (source, source_id, media_type, media_item_id, title, release_date, last_synced, projection_version, raw_data)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [item.source, item.sourceId, item.type, id, item.title, item.releaseDate, now, linkVersion(item), storedJson(item.source, projected)],
+      `INSERT INTO media_links (source, source_id, media_type, media_item_id, title, release_date, last_synced, projection_version, raw_data, raw_size)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
+      [item.source, item.sourceId, item.type, id, item.title, item.releaseDate, now, linkVersion(item), text.length],
     ),
     stmt(db, UPSERT_DOC_SQL, [
       id, JSON.stringify(vector), JSON.stringify(derived.facets), JSON.stringify(derived.merged), DERIVE_VERSION,
@@ -393,11 +400,12 @@ async function pickFreeSlug(
 
 /**
  * What the item's links look like, as one string: their number, their sync
- * times and their sizes. Asked when the links are read and again at the head
+ * times and their sizes (a link's text lives in the other database, so its
+ * length is kept beside it as `raw_size`). Asked when the links are read and again at the head
  * of the write batch.
  */
 export const LINKS_TOKEN_SQL =
-  `SELECT COUNT(*) || ':' || COALESCE(SUM(last_synced), 0) || ':' || COALESCE(SUM(LENGTH(raw_data)), 0) AS token
+  `SELECT COUNT(*) || ':' || COALESCE(SUM(last_synced), 0) || ':' || COALESCE(SUM(COALESCE(raw_size, LENGTH(raw_data))), 0) AS token
      FROM media_links WHERE media_item_id = ?`;
 /**
  * Fails its batch when the links moved since the token was taken: json() of a
@@ -419,15 +427,14 @@ const LINK_WRITE_ATTEMPTS = 3;
  * moved, and the whole read and derive is done again.
  */
 async function writeLinkAndRederive(
-  db: D1Database,
+  stores: Stores,
   mediaItemId: string,
   item: SourceItem,
-  projected: any,
   projectionVersion: number,
 ): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
-      await writeLinkAndRederiveOnce(db, mediaItemId, item, projected, projectionVersion);
+      await writeLinkAndRederiveOnce(stores, mediaItemId, item, projectionVersion);
       return;
     } catch (e) {
       if (attempt >= LINK_WRITE_ATTEMPTS || !(e instanceof Error) || !/malformed JSON/i.test(e.message)) throw e;
@@ -436,10 +443,9 @@ async function writeLinkAndRederive(
 }
 
 async function writeLinkAndRederiveOnce(
-  db: D1Database,
+  { DB: db, RAW: raw }: Stores,
   mediaItemId: string,
   item: SourceItem,
-  projected: any,
   projectionVersion: number,
 ): Promise<void> {
   const [itemRes, linksRes, extRes, tokenRes, corrRes] = await db.batch([
@@ -458,26 +464,31 @@ async function writeLinkAndRederiveOnce(
   if (!row) throw new Error(`writeLinkAndRederive: no media_items row ${mediaItemId}`);
 
   const now = Math.floor(Date.now() / 1000);
+  // Every text the item has, in one read. The incoming payload goes over the
+  // link's own stored one: a sparser answer keeps what a fuller one brought.
+  const stored = await withRaw(raw, linksRes.results as unknown as LinkRow[]);
+  const isOwn = (l: LinkRow) => l.source === item.source && l.source_id === item.sourceId && l.media_type === item.type;
+  const projected = projectRawData(item.source, mergeRawData(stored.find(isOwn)?.raw_data, item.rawData));
   const incoming: ParsedLink = {
     source: item.source, sourceId: item.sourceId, releaseDate: item.releaseDate, lastSynced: now, data: projected,
   };
   // Every other link on the item, plus the incoming one in place of its old self.
-  const others = (linksRes.results as LinkRow[])
-    .filter((l) => !(l.source === item.source && l.source_id === item.sourceId && l.media_type === item.type))
-    .map(parseLink);
-  const links = [...others, incoming];
+  const links = [...stored.filter((l) => !isOwn(l)).map(parseLink), incoming];
+
+  const text = storedJson(item.source, projected);
+  await storeRaw(raw, keyOfItem(item), text);
 
   const statements: D1PreparedStatement[] = [
     stmt(db, LINKS_GUARD_SQL, [token, mediaItemId]),
     // ON CONFLICT leaves media_item_id alone: a link never moves between items here.
     stmt(
       db,
-      `INSERT INTO media_links (source, source_id, media_type, media_item_id, title, release_date, last_synced, projection_version, raw_data)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO media_links (source, source_id, media_type, media_item_id, title, release_date, last_synced, projection_version, raw_data, raw_size)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)
        ON CONFLICT(source, source_id, media_type) DO UPDATE SET
          title = excluded.title, release_date = excluded.release_date, last_synced = excluded.last_synced,
-         projection_version = excluded.projection_version, raw_data = excluded.raw_data`,
-      [item.source, item.sourceId, item.type, mediaItemId, item.title, item.releaseDate, now, projectionVersion, storedJson(item.source, projected)],
+         projection_version = excluded.projection_version, raw_data = '', raw_size = excluded.raw_size`,
+      [item.source, item.sourceId, item.type, mediaItemId, item.title, item.releaseDate, now, projectionVersion, text.length],
     ),
     ...rederiveStatements(db, row, links, extRes.results as { source: string; external_id: string }[], parseCorrections(corrRes.results as CorrectionRow[])),
   ];
@@ -490,9 +501,11 @@ async function writeLinkAndRederiveOnce(
  * runRederiveStep). One read batch, one write batch, guarded like a link write:
  * when another writer moved the links in between, the guard fails the batch
  * and this returns false, which is fine, since that writer derived the item
- * under the current version itself.
+ * under the current version itself. False too when a link's text is nowhere (a
+ * restore without the raw database): deriving without it would strip the title,
+ * and the refresh that fetches the text again derives it.
  */
-export async function rederiveItem(db: D1Database, row: ItemRow): Promise<boolean> {
+export async function rederiveItem({ DB: db, RAW: raw }: Stores, row: ItemRow): Promise<boolean> {
   const [linksRes, extRes, tokenRes, corrRes] = await db.batch([
     stmt(
       db,
@@ -504,7 +517,12 @@ export async function rederiveItem(db: D1Database, row: ItemRow): Promise<boolea
     stmt(db, CORRECTIONS_SQL, [row.id]),
   ]);
   const token = (tokenRes.results as { token: string }[])[0]?.token ?? "";
-  const links = (linksRes.results as LinkRow[]).map(parseLink);
+  const stored = await withRaw(raw, linksRes.results as unknown as LinkRow[]);
+  if (stored.some((l) => !l.raw_data)) {
+    console.warn("rederive_text_missing", { id: row.id });
+    return false;
+  }
+  const links = stored.map(parseLink);
   try {
     await db.batch([
       stmt(db, LINKS_GUARD_SQL, [token, row.id]),
