@@ -21,6 +21,15 @@ full history.
 
 ---
 
+## The database split in two (2026-12-26)
+
+- **Why:** 421 of D1 Free's 500 MB, 145 MB of it raw provider answers no client reads. Nils's go the same morning: split, delete nothing. PR 140, version d750cfed. How it works: docs/worker.md, "Two databases".
+- **Order:** both migrations, copy and compare (31,620 texts; the first run died on wrangler's "fetch failed" at 28,800 and the second finished), deploy, copy again, live checks and an 11-minute tail without an error, a full export of `fandex-raw` loaded back, then the old copies blanked (31,583; the new Worker had moved the rest itself). Restore point of `fandex` from just before, good until 2027-01-02: `00002689-000007fa-0000514d-dbc4a7a2605ed54fde18ad9842ddc0d0`.
+- **Result:** `fandex` 238 MB, `fandex-raw` 198 MB. The day cost about 80,000 of the 100,000 row writes.
+- **Removed:** four finished one-off walks (Open Library series and titles, IGDB collections, the record packing).
+
+---
+
 ## Back at the PC after the OneDrive move (2026-12-26)
 
 - **The checkout:** OneDrive applied the move of 21 Dec on this PC only when it was switched on, while the weekly sweep was pushing, so `.git` and five root files stayed in the old folder. Nothing was unpushed; `.git` was copied over, the five files restored and the worktree `C:\fx\site` repaired. The gradle upload key path and the Claude memory folder follow the new path.
