@@ -419,16 +419,53 @@ function AddProvider({ provider }: { provider: 'trakt' | 'google' | 'discord' | 
   );
 }
 
-// ── Region ───────────────────────────────────────────────────────────────────
+// ── Region and language ──────────────────────────────────────────────────────
 
-function Region({ onNotice }: { onNotice: (n: Notice) => void }) {
-  const auth = useAuth();
+/** One value out of a list: what it is now on the row, the whole list in a sheet. */
+function PickRow({ title, text, value, options, onPick, disabled }: {
+  title: string; text: string; value: string; disabled?: boolean;
+  options: readonly { code: string; name: string; note?: string }[];
+  onPick: (code: string) => void;
+}) {
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Card row>
+        <RowText title={title} text={text} />
+        <Pressable
+          onPress={() => setOpen(true)}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          style={[styles.select, disabled && { opacity: 0.5 }]}
+        >
+          <T variant="body" numberOfLines={1}>{options.find((o) => o.code === value)?.name ?? value}</T>
+          <ChevronDown size={14} color={color.textSecondary} />
+        </Pressable>
+      </Card>
+      <Sheet open={open} onClose={() => setOpen(false)} title={title}>
+        <ScrollView style={styles.options} contentContainerStyle={{ paddingVertical: space.sm }}>
+          {options.map((o) => (
+            <Pressable key={o.code} onPress={() => { setOpen(false); onPick(o.code); }} accessibilityRole="button" style={styles.option}>
+              <View style={{ flex: 1 }}>
+                <T variant="body">{o.name}</T>
+                {o.note ? <T variant="bodySm">{o.note}</T> : null}
+              </View>
+              {o.code === value ? <Check size={16} color={color.accent} /> : null}
+            </Pressable>
+          ))}
+        </ScrollView>
+      </Sheet>
+    </>
+  );
+}
+
+function CountryRow({ onNotice }: { onNotice: (n: Notice) => void }) {
+  const auth = useAuth();
   const [saving, setSaving] = useState(false);
   const stored = auth.profile?.user.country ?? null;
 
   const save = (code: string, quiet = false) => {
-    setOpen(false);
     setSaving(true);
     auth.savePrefs({ country: code })
       .then(() => { if (!quiet) onNotice({ msg: t('Region updated.'), ok: true }); })
@@ -444,64 +481,37 @@ function Region({ onNotice }: { onNotice: (n: Notice) => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileLoaded]);
 
-  const name = COUNTRIES.find((c) => c.code === auth.region)?.name ?? auth.region;
   return (
-    <Section eyebrow={t('Region')} hint={t('Controls which release dates and streaming availability you see. It does not change the app’s language.')}>
-      <Card row>
-        <RowText title={t('Country')} text={t('Release dates and “where to watch” use this region.')} />
-        <Pressable
-          onPress={() => setOpen(true)}
-          disabled={saving || !profileLoaded}
-          accessibilityRole="button"
-          accessibilityLabel={t('Country')}
-          style={[styles.select, (saving || !profileLoaded) && { opacity: 0.5 }]}
-        >
-          <T variant="body" numberOfLines={1}>{name}</T>
-          <ChevronDown size={14} color={color.textSecondary} />
-        </Pressable>
-      </Card>
-      <Sheet open={open} onClose={() => setOpen(false)} title={t('Country')}>
-        <ScrollView style={styles.countries} contentContainerStyle={{ paddingVertical: space.sm }}>
-          {COUNTRIES.map((c) => (
-            <Pressable key={c.code} onPress={() => save(c.code)} accessibilityRole="button" style={styles.country}>
-              <T variant="body" style={{ flex: 1 }}>{c.name}</T>
-              {c.code === auth.region ? <Check size={16} color={color.accent} /> : null}
-            </Pressable>
-          ))}
-        </ScrollView>
-      </Sheet>
-    </Section>
+    <PickRow
+      title={t('Country')}
+      text={t('Release dates and “where to watch” use this region.')}
+      value={auth.region}
+      options={COUNTRIES}
+      onPick={(code) => save(code)}
+      disabled={saving || !profileLoaded}
+    />
   );
 }
 
-// ── App language ─────────────────────────────────────────────────────────────
-
-// On this device only, and shown signed out too: the language is not an account's.
-function AppLanguageSection() {
+// On this device only: the language is not an account's.
+function LanguageRow() {
   const { language, setLanguage } = useT();
-  const [open, setOpen] = useState(false);
   return (
-    <Section eyebrow={t('App language')} hint={t('The language of the app’s texts and of titles. Your region is set separately.')}>
-      <Card row>
-        <RowText title={t('Language')} text={hasTexts(language.code) ? t('Texts and titles are shown in this language.') : t('Titles in this language, texts in English for now.')} />
-        <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={t('Language')} style={styles.select}>
-          <T variant="body" numberOfLines={1}>{language.name}</T>
-          <ChevronDown size={14} color={color.textSecondary} />
-        </Pressable>
-      </Card>
-      <Sheet open={open} onClose={() => setOpen(false)} title={t('Language')}>
-        <ScrollView style={styles.countries} contentContainerStyle={{ paddingVertical: space.sm }}>
-          {APP_LANGUAGES.map((l) => (
-            <Pressable key={l.code} onPress={() => { setOpen(false); setLanguage(l.code); }} accessibilityRole="button" style={styles.country}>
-              <View style={{ flex: 1 }}>
-                <T variant="body">{l.name}</T>
-                {hasTexts(l.code) ? null : <T variant="bodySm">{t('Titles only')}</T>}
-              </View>
-              {l.code === language.code ? <Check size={16} color={color.accent} /> : null}
-            </Pressable>
-          ))}
-        </ScrollView>
-      </Sheet>
+    <PickRow
+      title={t('Language')}
+      text={hasTexts(language.code) ? t('Texts and titles are shown in this language.') : t('Titles in this language, texts in English for now.')}
+      value={language.code}
+      options={APP_LANGUAGES.map((l) => ({ code: l.code, name: l.name, note: hasTexts(l.code) ? undefined : t('Titles only') }))}
+      onPick={setLanguage}
+    />
+  );
+}
+
+function RegionAndLanguage({ onNotice }: { onNotice: (n: Notice) => void }) {
+  return (
+    <Section eyebrow={t('Region and language')} hint={t('Two separate settings: changing one does not change the other.')}>
+      <CountryRow onNotice={onNotice} />
+      <LanguageRow />
     </Section>
   );
 }
@@ -1090,15 +1100,19 @@ export default function SettingsScreen() {
           </View>
         ) : null}
 
-        <AppLanguageSection />
-
         {auth.status === 'loading' ? (
           <ActivityIndicator color={color.accent} />
         ) : auth.status === 'signedOut' ? (
-          <SignIn
-            title={t('Sign in to open your settings')}
-            hint={t('Connections, region, your data export and account deletion all belong to an account. There is nothing here to change without one.')}
-          />
+          <>
+            {/* The one setting that needs no account; the country is kept with one. */}
+            <Section eyebrow={t('App language')}>
+              <LanguageRow />
+            </Section>
+            <SignIn
+              title={t('Sign in to open your settings')}
+              hint={t('Connections, region, your data export and account deletion all belong to an account. There is nothing here to change without one.')}
+            />
+          </>
         ) : (
           <>
             {/* Above the account list, as on the site: it is the one thing on the page waiting for an answer. */}
@@ -1125,7 +1139,7 @@ export default function SettingsScreen() {
             </Section>
 
             <ImportRow />
-            <Region onNotice={setNotice} />
+            <RegionAndLanguage onNotice={setNotice} />
             <DefaultTypes onNotice={setNotice} />
             <YourPlatforms onNotice={setNotice} />
 
@@ -1195,8 +1209,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md, minHeight: 38, borderRadius: radius.md,
     backgroundColor: color.surfaceInset, borderWidth: 1, borderColor: color.borderStrong,
   },
-  countries: { maxHeight: 420 },
-  country: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: space.xl },
+  options: { maxHeight: 420 },
+  option: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: space.xl },
 
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: {
