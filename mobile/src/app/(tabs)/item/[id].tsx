@@ -48,6 +48,7 @@ import { tmdbCollectionFor, tmdbCollectionNamed } from '~/lib/tmdb';
 import { count as countUsage } from '~/lib/usageCounts';
 import { saveErrorText } from '~/lib/actionError';
 import { useTagVotesOn } from '~/lib/features';
+import { isReviewAccount } from '~/lib/reviewAccount';
 import { nameTag } from '~/lib/itemTags';
 import { standingOf } from '~/lib/tagVoting';
 import { useTagVotes } from '~/lib/useTagVotes';
@@ -307,7 +308,7 @@ export default function ItemScreen() {
   const [why, setWhy] = useState(false);
   const save = useSavePop();
   // Votes on the tags (docs/community-votes.md): yours, and the counts once they are needed.
-  const votesOn = useTagVotesOn();
+  const votesOn = useTagVotesOn() && !isReviewAccount(auth.profile);
   const [voting, setVoting] = useState(false);
   const { taxonomy } = scores;
   const tagVotes = useTagVotes({ itemId, on: votesOn && auth.status === 'signedIn', revision: auth.rowsRevision, taxonomy });

@@ -194,6 +194,7 @@ function Root() {
           <Stack.Screen name="auth/google" options={{ headerShown: false }} />
           <Stack.Screen name="auth/discord" options={{ headerShown: false }} />
           <Stack.Screen name="auth/steam" options={{ headerShown: false }} />
+          <Stack.Screen name="auth/review" options={{ headerShown: false }} />
           <Stack.Screen name="+not-found" options={() => ({ headerShown: false, title: t('Nothing here') })} />
         </Stack>
         </ByLanguage>

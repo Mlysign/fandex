@@ -36,21 +36,25 @@ What works without signing in: Home, Search, Calendar and every title page (`pri
 
 What needs a sign-in: rating, wishlist and library, Progress and episode ticks, Insights, the Fandex Score, the release reminders (they follow the wishlist), Settings' data download and account deletion.
 
-**Instructions to type** (my recommendation: a Trakt account made only for Google's reviewers, because it is a plain username and password with no phone check):
+**Instructions to type** (the reviewer login built on 2026-12-26; Trakt no longer has passwords, it mails a code, and Google wants a login that works at any time without one):
 
 ```text
 Name: Reviewer sign-in
-Username: [the reviewer Trakt account's username]
-Password: [its password]
+Username: fandex-review
+Password: [the password you set as REVIEW_PASSWORD]
 Any other information:
-Open the You tab and tap "Sign in with Trakt". Trakt's sign-in page opens. Enter the username and password above and approve Fandex. You return to the app signed in.
-Without signing in you can use Home, Search, Calendar and every title page.
-After signing in, rate a few titles from 1 to 10 to see the Fandex Score on other titles. Add a title with an upcoming date to the wishlist to get a release reminder at 09:00 on its release day.
+1. Install and open Fandex once.
+2. On the same phone, open https://fandex.org/auth/review in the browser and tap "Open in the Fandex app".
+3. Enter the username and password above and tap "Sign in". There is no code and no second step.
+You are now in a demo account with rated titles, so the Fandex Score, Insights, Library and Progress show data at once.
+The normal sign-in on the You tab uses the visitor's own Trakt, Google or Discord account. The demo account cannot connect one of those and cannot vote on tags.
+Account deletion: You tab, Settings, Your data, Delete. You may try it. Signing in again as above makes the demo account anew.
+Add a title with an upcoming date to the wishlist to get a release reminder at 09:00 on its release day.
 ```
 
-Proof: sign-in providers Trakt, Google and Discord (`privacy.ts`, "Sign-in provider"); the You tab's sign-in card (`docs/app.md`, You row).
+Proof: `worker/src/reviewLogin.ts`, `mobile/src/app/auth/review.tsx`; how it is switched on and off is in `docs/worker.md`, "The reviewer login". Works only from app version 0.3.93, with the Worker deployed, the secret set and the website published. Try it once yourself before sending the app for review.
 
-You make the Trakt account and type its password into Play Console yourself. Don't put it in the repo. The local "Test account" button cannot be used: it exists only with `DEV_LOGIN=1` on a developer's machine (`docs/worker.md`, "The test accounts").
+You choose the password and type it into Play Console yourself. Don't put it in the repo.
 
 ---
 
@@ -115,7 +119,7 @@ It shows release dates and catalog information, not news articles or journalism.
 |---|---|---|
 | Does your app collect or share any of the required user data types? | Yes | The tables in 8.2 |
 | Is all of the user data collected by your app encrypted in transit? | Yes | Every call is HTTPS: the API is `https://api.fandex.org` on Cloudflare (`AGENTS.md`); TMDB, Trakt, Google and Discord calls are HTTPS (`mobile/src/lib/tmdb.ts`, `trakt.ts`, `google.ts`, `discord.ts`) |
-| Which account creation methods does your app support? | OAuth | Trakt, Google and Discord, no email or password (`privacy.ts`, "What Fandex stores about you") |
+| Which account creation methods does your app support? | OAuth | Trakt, Google and Discord, no email or password (the reviewer login makes no accounts for anybody; `privacy.ts`, "What Fandex stores about you") |
 | Account deletion URL | `https://fandex.org/delete-account` | **Page being built** (plan item `ad-delurl`). In the app: Settings → Your data → Delete, type DELETE (`privacy.ts`, "Your rights"; `mobile/src/app/(tabs)/settings.tsx`) |
 | Do you provide a way for users to request that some or all of their data is deleted, without deleting their account? | Yes | In the app a user can clear a rating (tap it again), take a title off the wishlist or out of the library, and untick episodes (`docs/app.md`, Item page and Wishlist rows). Anything else by mail to hello@fandex.org (`privacy.ts`) |
 | Has your app successfully completed an independent security review (MASA)? | No | Optional. The planned audit (`pr-secaudit`) is not a MASA review |
@@ -222,6 +226,6 @@ Proof: no ad or analytics SDK in `mobile/package.json`. Check before submitting:
 7. **IP address.** Cloudflare keeps request logs with the IP and country for a few days (`privacy.ts`). Fandex never reads them. Play has no IP data type; I left it out. If you want to be safe, tick "Approximate location", collected, ephemeral, purpose "Fraud prevention, security, and compliance" (the rate limit).
 8. **The AD_ID permission.** `expo-notifications` brings in Firebase on Android. I didn't check whether any dependency adds `AD_ID` to the merged manifest, because the release bundle isn't built yet (`pr-aab` is blocked).
 9. **The country default.** `region.ts` reads the phone's language region. I didn't check whether that default is sent to the server before the user sets a country, or only once they do. Either way it is a preference, not location.
-10. **Google sign-in on Android** is not yet tried on a phone and needs Play's signing certificate (`pr-links`). That's why the reviewer instructions use Trakt.
+10. **Google sign-in on Android** is not yet tried on a phone and needs Play's signing certificate (`pr-links`). The reviewer instructions don't depend on it: they use the reviewer login (section 3).
 11. **The delete-account page** at `https://fandex.org/delete-account` doesn't exist yet (`ad-delurl`). Play checks that the link works.
 12. **Terms are out of date.** `terms.ts` says "monetization today is donations and affiliate links", while `AGENTS.md` says no affiliate code is live. Not part of App content, but a reviewer may read it.

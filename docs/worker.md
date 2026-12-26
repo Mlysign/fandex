@@ -84,11 +84,29 @@ table in `src/index.ts`); an address that is no route at all stays 404.
 
 Sign-in: `POST /v1/auth/google {idToken, nonce}`, `POST /v1/auth/trakt {accessToken}`,
 `POST /v1/auth/discord {accessToken}` (since 2026-10-17: Discord's `/oauth2/@me` must name our `DISCORD_CLIENT_ID` as the application; no client secret),
-`POST /v1/auth/steam {params, secret}` (since 2026-11-22, below: connect only), `POST /v1/auth/merge {mergeToken, resolution}`, `POST /v1/auth/logout` (bumps `session_epoch`: every
+`POST /v1/auth/steam {params, secret}` (since 2026-11-22, below: connect only), `POST /v1/auth/review {username, password}` ("The reviewer login" below), `POST /v1/auth/merge {mergeToken, resolution}`, `POST /v1/auth/logout` (bumps `session_epoch`: every
 device signs out; what "Sign out everywhere" and apps before 0.3.15 send) and
 `POST /v1/auth/logout?scope=device` (since 2026-10-23: clears this browser's cookie only; the app's
 "Sign out"). A token a device forgot stays valid until it expires, 30 days.
 A route that answers GET answers HEAD the same, without the body (2026-10-23).
+
+### The reviewer login
+
+`POST /v1/auth/review {username, password}` opens ONE demo account for the app stores' reviewers
+(`src/reviewLogin.ts`, 2026-12-26). Google wants a login that is reusable, works from anywhere and
+asks for no code, and no real way in does that: Trakt mails a code since 2026. The page is
+`/auth/review` in the app and on the website (`mobile/src/app/auth/review.tsx`), linked from nowhere.
+
+- **On and off:** `npx wrangler secret put REVIEW_PASSWORD` in `worker/`, typed by Nils, 16 characters
+  or more. `npx wrangler secret delete REVIEW_PASSWORD` switches it off: the route is a 404 and
+  sessions it gave out stop working. The username is `fandex-review`, public in the source.
+- **Shared and self-healing.** Each sign-in makes the account again if a reviewer deleted it and puts
+  back the demo titles it has no row for (`DEMO_TITLES`, by slug, through `applyStateWrite` and its
+  budgets). Existing rows are left as they are.
+- **Closed to the outside:** connecting a provider and voting answer 403 `demo-account`, and its score
+  report is dropped. A new route that lets one account affect others asks `isReviewUser` too.
+- Wrong guesses meet `RL_AUTH` (ten a minute per address) and write nothing. No daily cap: a stranger
+  could spend it and lock the reviewer out.
 
 ### The test accounts (a developer's machine only)
 

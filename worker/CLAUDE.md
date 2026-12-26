@@ -41,6 +41,7 @@ Routes, limits, commands and the test accounts are in `docs/worker.md`. The inci
 - **A merge is charged before anything moves** (`mergeCharge`, `MergesExhausted`), and a table that carries an account's id in a `daily_budget` kind is deleted by erasure and by a merge. A new per-account counter owes both. → [[launch-run-2026-11-22]]
 
 - **A Google ID token is accepted only with the secret behind its nonce, and the argument is never optional.** Scope stays `openid profile`: adding `email` is a new category of personal data and a privacy-policy change. → [[google-sign-in-new-stack]]
+- **The reviewer login (`reviewLogin.ts`) is shared by strangers.** `REVIEW_PASSWORD` is a secret and never in this repo; a new route through which one account affects others refuses `isReviewUser`. → `docs/worker.md`
 - **`DEV_LOGIN` lives in `worker/.dev.vars` and nowhere else.** It is one of the two gates on `POST /v1/dev/login` (the other is a loopback host). Never a `vars` entry, never a pushed secret. The test pool reads `.dev.vars`, so a test of a DEPLOYED Worker's behaviour passes its own environment. → [[new-stack-test-accounts]]
 - **No provider token is stored in D1, and `kv` is never exported.** `user_identities` has no token column by design; the nightly export skips `kv` (the Twitch app token) by name, and a test fails if it reaches R2.
 - **A Cloudflare credential never passes through a session.** Wrangler is logged in by OAuth. Secrets go from `.env` to the Worker through `scripts/push-secrets.mjs`, which prints names and lengths only.
