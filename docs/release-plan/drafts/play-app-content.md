@@ -213,7 +213,7 @@ Proof: no ad or analytics SDK in `mobile/package.json`. Check before submitting:
 
 ## Could not determine
 
-1. **IGDB adult games.** TMDB adult titles are filtered out (`include_adult=false`). I found no filter on IGDB's erotic theme in `src/lib/sources/`. If adult games can show up, the content rating answers about sexual content get stronger. Search the catalog for one before filling the questionnaire.
+1. **IGDB adult games.** TMDB adult titles are filtered out (`include_adult=false`). I found no filter on IGDB's erotic theme in `src/lib/sources/`. **Checked 2026-12-26: they do show up.** A game search returns titles IGDB gives the theme "Erotic", covers included. Filter them before filling the questionnaire (TASKS.md), or "no explicit content" is not true.
 2. **The IARC category name.** I wrote it from memory of the form. Pick by meaning.
 3. **Search terms as "shared".** Sending a search term from the phone to TMDB may count as a user-started transfer, which would make it "not shared". I ticked "shared" because it is the safer over-statement. Your call.
 4. **Name as "required".** Signing in is optional, but once signed in the display name is always stored. Play's help reads that as required. If Play says optional fits a feature the user can skip, change both Personal info rows.

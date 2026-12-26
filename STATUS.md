@@ -11,9 +11,8 @@ _Last updated: **2026-12-26**. State only, per the doc conventions in AGENTS.md:
 The move to `OneDrive\04_Projects\Fandex\releaseradar2` is done on the PC and everything a session can do there ran on 2026-12-26 (archive: grep `2026-12-26`). Left, all Nils's:
 
 1. **The token for GitHub's nightly publish** (docs/website.md, "Publishing from GitHub"): [roll "fandex nightly site deploy"](https://dash.cloudflare.com/profile/api-tokens), save the value as `CLOUDFLARE_API_TOKEN` in a [new GitHub secret](https://github.com/Mlysign/fandex/settings/secrets/actions/new), never in a chat. Until then nothing rebuilds the site at night: the PC's task is off, and the site is the publish by hand of 2026-12-26. Rolling also ends the copy in the PC's `.env` (`CLOUDFLARE_NIGHTLY_TOKEN`).
-2. **The weekly taxonomy sweep's folder.** It is a scheduled task of the Claude app, not of Windows. Its instructions name the new path; the working folder can only be changed by him, on the task's page in the app.
+2. **The weekly taxonomy sweep's folder.** It is a scheduled task of the Claude app, not of Windows. Its instructions name the new path; the working folder can only be changed by him, on the task's page in the app. The old folder is gone since 2026-12-26 (his word, in the Recycle Bin), so the next run, Monday 2026-12-28, may not start until he does.
 3. **The phone:** 0.3.92 is installed since 2026-12-26; look at it, try the widget (TASKS.md) and sign in to Trakt again.
-4. **The old folder** under `Documente\09_Projects\Personal\ReleaseCalendar` still holds an identical leftover copy. Delete it once he says so.
 
 ---
 
