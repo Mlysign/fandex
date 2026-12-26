@@ -23,6 +23,7 @@
 //     POST /v1/auth/google   {idToken, nonce}
 //     POST /v1/auth/discord  {accessToken}         Discord's implicit grant, checked with Discord
 //     POST /v1/auth/trakt    {accessToken}
+//     POST /v1/auth/review   {username, password}  the store reviewer's demo account; a 404 without its secret
 //     POST /v1/auth/merge    {mergeToken, resolution}
 //     POST /v1/auth/logout
 //
@@ -71,6 +72,7 @@ import { coverRoute } from "./covers";
 import { nowSeconds } from "./d1";
 import { DEV_ACCOUNTS, devConnect, devLogin, devLoginAllowed } from "./devLogin";
 import type { Env } from "./env";
+import { isReviewUser, reviewLogin, reviewLoginOn } from "./reviewLogin";
 import { allow, BodyError, cachedAnswer, clientIp, csrfOk, error, json, preflight, readJson, trustedOrigin, withCors } from "./http";
 import {
   applyStateWrite, BadRequest, DEFAULT_DAILY_USER_READ_CAP_PER_USER, DEFAULT_DAILY_USER_WRITE_CAP, DEFAULT_DAILY_USER_WRITE_CAP_PER_USER, episodeStateJson, followsCount, followsJson, hiddenJson,
@@ -388,6 +390,7 @@ async function route(c: Ctx): Promise<Response> {
   if (a === "auth" && method === "POST") {
     if (b === "google" || b === "trakt" || b === "discord") return authenticate(c, b);
     if (b === "steam") return connectSteam(c);
+    if (b === "review" && !d && reviewLoginOn(c.env)) return reviewSignIn(c);
     if (b === "merge") return merge(c);
     if (b === "logout") return logout(c);
   }
@@ -650,7 +653,10 @@ async function facetGames(c: Ctx): Promise<Response> {
  */
 async function actingSession(c: Ctx): Promise<Session | null> {
   const session = await readSession(c.env, c.request, c.defer);
-  return session && session.via === "bearer" ? session : null;
+  if (!session || session.via !== "bearer") return null;
+  // Taking the reviewer's secret away ends the sessions it gave out as well.
+  if (isReviewUser(session.user.userId) && !reviewLoginOn(c.env)) return null;
+  return session;
 }
 
 function signInResponse(c: Ctx, out: SignInOutcome | { kind: "merged"; token: string; user: Session["user"] }): Response {
@@ -696,6 +702,7 @@ async function authenticate(c: Ctx, provider: "google" | "trakt" | "discord"): P
   // user id from the body.
   const session = await actingSession(c);
   if (session && !csrfOk(c.env, c.request, session)) return error(403, "forbidden");
+  if (session && isReviewUser(session.user.userId)) return refusedForReviewer("connect another sign-in");
   const out = await signIn(c.env, identity, session?.user ?? null);
   countSignIn(c, provider, out.kind);
   return signInResponse(c, out);
@@ -719,6 +726,7 @@ async function connectSteam(c: Ctx): Promise<Response> {
   const session = await actingSession(c);
   if (!session) return error(401, "unauthorized", "Sign in first, then connect Steam in Settings.");
   if (!csrfOk(c.env, c.request, session)) return error(403, "forbidden");
+  if (isReviewUser(session.user.userId)) return refusedForReviewer("connect another sign-in");
   const body = (await readJson(c.request, AUTH_BODY_MAX)) as { params?: unknown; secret?: unknown } | null;
   const params = body?.params;
   if (!params || typeof params !== "object" || Array.isArray(params)) return error(400, "bad-request", "Missing Steam answer");
@@ -747,6 +755,25 @@ async function connectSteam(c: Ctx): Promise<Response> {
   const out = await signIn(c.env, identity, session.user);
   countSignIn(c, "steam", out.kind);
   return signInResponse(c, out);
+}
+
+/**
+ * The store reviewer's sign-in (src/reviewLogin.ts). Whoever the request is
+ * already signed in as plays no part: this opens the demo account, never links it.
+ * No daily cap on wrong guesses: a stranger could spend it and lock the reviewer out.
+ */
+async function reviewSignIn(c: Ctx): Promise<Response> {
+  if (!(await allow(c.env.RL_AUTH, `auth:${clientIp(c.request)}`))) return error(429, "rate-limited");
+  const body = (await readJson(c.request, AUTH_BODY_MAX)) as { username?: unknown; password?: unknown } | null;
+  if (typeof body?.username !== "string" || typeof body.password !== "string") return error(400, "bad-request", "username and password are required");
+  const out = await reviewLogin(c.env, body.username, body.password);
+  if (!out) return error(401, "identity-rejected", "Wrong username or password");
+  return signInResponse(c, { kind: "signed-in", ...out });
+}
+
+/** What the demo account may not do, because other people's data or its next user would feel it. */
+function refusedForReviewer(what: string): Response {
+  return error(403, "demo-account", `The demo account cannot ${what}.`);
 }
 
 /** A new account, or a new way in to an old one, for the usage counters. No user id. */
@@ -1007,6 +1034,8 @@ async function me(c: Ctx, method: string, b?: string, d?: string): Promise<Respo
   if (b === "score-report" && method === "PUT" && !d) {
     if (!(await allow(c.env.RL_WRITE, `write:${userId}`))) return error(429, "rate-limited");
     const reports = parseScoreReports(await readJson(c.request, AUTH_BODY_MAX));
+    // Made-up ratings would skew the measurement of everybody's score.
+    if (isReviewUser(userId)) return json({ ok: true, saved: 0 }, 200, PRIVATE);
     if (!(await spend(db, `user_writes:${userId}`, capFrom(c.env.DAILY_USER_WRITE_CAP_PER_USER, DEFAULT_DAILY_USER_WRITE_CAP_PER_USER), reports.length))) {
       return error(503, "budget-exhausted", "Fandex cannot save more changes until tomorrow (UTC).");
     }
@@ -1040,6 +1069,7 @@ async function me(c: Ctx, method: string, b?: string, d?: string): Promise<Respo
       const votes = (sent as { votes?: unknown } | null)?.votes;
       if (votes !== undefined) {
         if (!tagVotesOn(c.env)) return error(404, "not-found");
+        if (isReviewUser(userId)) return refusedForReviewer("vote");
         if (Object.keys(sent as object).length > 1) return error(400, "bad-request", "votes are sent on their own");
         const saved = await applyVotes(c.env, userId, parseVotes(votes));
         return saved.ok ? json(saved, 200, PRIVATE) : error(503, "budget-exhausted", "Fandex cannot save more votes until tomorrow (UTC).");

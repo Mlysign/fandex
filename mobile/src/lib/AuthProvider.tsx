@@ -90,6 +90,8 @@ interface Auth {
    */
   startSteamConnect: (returnTo: string) => Promise<void>;
   finishSteamConnect: (params: Record<string, string>, secret: string) => Promise<SignInResult['outcome'] | null>;
+  /** The store reviewer's demo account (app/auth/review.tsx). Throws the ApiError when it did not work. */
+  reviewSignIn: (username: string, password: string) => Promise<void>;
   /** Sign in as a test account. Only against a Worker on this machine; anywhere else it reports that there is none. */
   devSignIn: (account: string) => Promise<void>;
   /** Connect a test account to the signed-in one (a local Worker only), as connecting Discord would. Throws with the reason. */
@@ -698,28 +700,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [finishSteamConnect]);
 
   /**
-   * Sign in as a test account, on a developer's Worker (worker/src/devLogin.ts).
-   * No Trakt tokens are kept, on purpose: with none, a rating has nowhere to go
-   * but the local database, which is the point of the account.
+   * Become an account that has no provider behind it: a test account or the
+   * reviewer's. No Trakt tokens are kept, on purpose: with none, a rating goes
+   * to that account and nowhere else.
    */
+  const adoptPlainSession = useCallback(async (ask: () => Promise<SignInResult>) => {
+    const result = await ask();
+    await clearTraktTokens();
+    await secretSet(SESSION_KEY, result.token);
+    setSession(result.token);
+    setProfile(await api.me().catch(() => null));
+    setStatus('signedIn');
+    signedInAs(result.outcome);
+    // Its Trakt tokens were cleared above, so Settings can say so at once.
+    setTraktSync((s) => ({ ...s, onDevice: false }));
+    void pullRows(true);
+  }, [pullRows, signedInAs]);
+
+  const reviewSignIn = useCallback(
+    (username: string, password: string) => adoptPlainSession(() => api.reviewSignIn(username, password)),
+    [adoptPlainSession],
+  );
+
+  /** Sign in as a test account, on a developer's Worker (worker/src/devLogin.ts). */
   const devSignIn = useCallback(async (account: string) => {
     setTrakt({ phase: 'finishing' });
     try {
-      await clearTraktTokens();
-      const result = await api.devSignIn(account);
-      await secretSet(SESSION_KEY, result.token);
-      setSession(result.token);
-      setProfile(await api.me().catch(() => null));
-      setStatus('signedIn');
-      signedInAs(result.outcome);
+      await adoptPlainSession(() => api.devSignIn(account));
       setTrakt({ phase: 'idle' });
-      // Its Trakt tokens were cleared above, so Settings can say so at once.
-      setTraktSync((s) => ({ ...s, onDevice: false }));
-      void pullRows(true);
     } catch (e) {
       setTrakt({ phase: 'error', message: e instanceof ApiError && e.status === 404 ? t('This Worker has no test accounts. Start it with DEV_LOGIN=1 in .dev.vars.') : t('The test sign-in did not work.') });
     }
-  }, [pullRows, signedInAs]);
+  }, [adoptPlainSession]);
 
   const devConnect = useCallback(async (account: string) => {
     let result;
@@ -870,7 +882,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{
       status, profile, trakt, startTraktSignIn, startTraktCodeSignIn, cancelTraktSignIn, startGoogleSignIn, finishGoogleSignIn,
-      startDiscordSignIn, finishDiscordSignIn, startSteamConnect, finishSteamConnect, devSignIn, devConnect, signOut,
+      startDiscordSignIn, finishDiscordSignIn, startSteamConnect, finishSteamConnect, reviewSignIn, devSignIn, devConnect, signOut,
       rowsSyncing, rowsError, rowsRevision, syncRows, rowsChanged, traktSync, syncTraktNow, steamSync, syncSteamNow,
       region, savePrefs, disconnect, deleteAccount, pendingMerge, completeMerge, cancelMerge,
       lastSignIn, onboarding, onboardingReplay, endOnboarding, replayOnboarding,

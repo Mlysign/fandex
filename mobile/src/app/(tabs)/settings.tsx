@@ -24,6 +24,7 @@ import { toggled } from '~/lib/a11y';
 import { foldAt } from '~/lib/foldAt';
 import { TYPE_ICONS } from '~/lib/typeIcons';
 import { useOfferedTypes } from '~/lib/features';
+import { isReviewAccount } from '~/lib/reviewAccount';
 import { api, ApiError, type MergeResolution, type MergeSide } from '~/lib/api';
 import { usePageTitle } from '~/lib/pageTitle';
 import { useAuth } from '~/lib/AuthProvider';
@@ -135,6 +136,8 @@ const PROVIDERS = (): Record<string, { label: string; description: string; ident
   discord: { label: 'Discord', description: t('Signs you in. No library to import.'), identityOnly: true },
   trakt: { label: 'Trakt.tv', description: t('Movies & TV shows watchlist') },
   steam: { label: 'Steam', description: t('Your games and wishlist'), readOnly: true },
+  // The store reviewer's demo account, English like its sign-in page (app/auth/review.tsx).
+  review: { label: 'Reviewer access', description: 'Demo account' },
 });
 
 /**
@@ -1088,6 +1091,8 @@ export default function SettingsScreen() {
   }, [db, auth.rowsRevision, catalog.revision, catalog.state]);
 
   const identities = auth.profile?.identities ?? [];
+  // Everybody with the reviewer's password shares that account, so the Worker lets nothing be connected to it.
+  const canConnect = !!auth.profile && !isReviewAccount(auth.profile);
 
   return (
     <Screen wide>
@@ -1122,10 +1127,10 @@ export default function SettingsScreen() {
               {/* "Sign in again" on the Trakt row, in a browser: the code to confirm has to be shown somewhere. */}
               {identities.some((i) => i.provider === 'trakt') ? <TraktCodeCard /> : null}
               {/* Only once the profile has loaded: offline, "not connected" would be a guess. */}
-              {auth.profile && !identities.some((i) => i.provider === 'trakt') ? <AddProvider provider="trakt" /> : null}
-              {auth.profile && googleAvailable() && !identities.some((i) => i.provider === 'google') ? <AddProvider provider="google" /> : null}
-              {auth.profile && discordAvailable() && !identities.some((i) => i.provider === 'discord') ? <AddProvider provider="discord" /> : null}
-              {auth.profile && !identities.some((i) => i.provider === 'steam') ? <AddProvider provider="steam" /> : null}
+              {canConnect && !identities.some((i) => i.provider === 'trakt') ? <AddProvider provider="trakt" /> : null}
+              {canConnect && googleAvailable() && !identities.some((i) => i.provider === 'google') ? <AddProvider provider="google" /> : null}
+              {canConnect && discordAvailable() && !identities.some((i) => i.provider === 'discord') ? <AddProvider provider="discord" /> : null}
+              {canConnect && !identities.some((i) => i.provider === 'steam') ? <AddProvider provider="steam" /> : null}
               {!auth.profile ? <T variant="bodySm">{t('Offline. Showing what is on this device.')}</T> : null}
               {/* A local Worker only, as on the sign-in card: joining two accounts, tried without a real provider. */}
               {LOCAL_API && auth.profile && !identities.some((i) => i.provider === 'discord') ? (

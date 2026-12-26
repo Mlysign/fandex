@@ -93,13 +93,13 @@ describe('the app texts', () => {
 describe('a text written straight into a screen', () => {
   // The scans above read only the calls, so a bare `<Text>rated</Text>` stayed
   // English in every language (2026-12-23). Names stay as they are; the admin
-  // screens and the website's launch pages are English on purpose.
+  // screens, the reviewer's sign-in and the website's launch pages are English on purpose.
   const NAMES = new Set(['Fandex', 'BGG', 'Open Library', 'Hardcover']);
   it('does not exist', () => {
     const bare: string[] = [];
     for (const file of files(SRC)) {
       const rel = path.relative(SRC, file).split(path.sep).join('/');
-      if (!rel.endsWith('.tsx') || /(^|\/)dev\/|LaunchPages/.test(rel)) continue;
+      if (!rel.endsWith('.tsx') || /(^|\/)dev\/|LaunchPages|auth\/review\.tsx/.test(rel)) continue;
       const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
       const visit = (node: ts.Node): void => {
         const text = ts.isJsxText(node) ? node.text.trim() : '';

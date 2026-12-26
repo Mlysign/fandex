@@ -15,6 +15,8 @@ export interface Env {
 
   // Secrets (see scripts/push-secrets.mjs).
   JWT_SECRET: string;
+  /** The store reviewer's password (src/reviewLogin.ts), at least 16 characters. Unset switches that login off. Never in this repo. */
+  REVIEW_PASSWORD?: string;
   TMDB_API_KEY: string;
   TWITCH_CLIENT_ID: string;
   TWITCH_CLIENT_SECRET: string;
