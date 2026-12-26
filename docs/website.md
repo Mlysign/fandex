@@ -118,7 +118,7 @@ runs, so the shrink check below holds there too.
   Its permissions: Account, Workers Scripts, Edit, and Account Settings, Read; Zone fandex.org,
   Workers Routes, Edit, and Zone, Read. It could also deploy `fandex-api`. It sees one account, which
   is how Wrangler knows where to deploy. Without the secret a night is skipped with a warning and a run by hand fails.
-  ⚠️ **Not added yet on 2026-12-26**: until it is, the site is only published by hand (STATUS.md, "Back at the PC").
+  Added 2026-12-26; the first run on the timer passed that day.
 - **The app's public ids** are read from the bundle fandex.org already serves
   (`mobile/web/public-env.mjs`), and a run stops when the TMDB, Trakt, Google or Discord id is
   missing. ⚠️ To change one (a rotated TMDB key), set it as a repository secret under its

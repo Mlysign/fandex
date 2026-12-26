@@ -284,16 +284,21 @@ if (screenshots.length) {
 
 // Android's proof that fandex.org and the Play app belong together (App Links). With it, a
 // verified install opens https://fandex.org/auth/trakt itself instead of the browser
-// (app.json's intentFilters, docs/app.md). The fingerprint is Play's app signing certificate,
-// read in Play Console (docs/play-store.md); a sideloaded debug build is not named and so never
-// verifies: its Trakt return goes through the page's hand-on to fandex://.
+// (app.json's intentFilters, docs/app.md). The fingerprints are Play's app signing certificates
+// (docs/play-store.md): an install names one of them, depending on its Android version. A
+// sideloaded debug build is not named and so never verifies: its Trakt return goes through the
+// page's hand-on to fandex://.
 fs.mkdirSync(path.join(STAGE, '.well-known'), { recursive: true });
 fs.writeFileSync(path.join(STAGE, '.well-known', 'assetlinks.json'), JSON.stringify([{
   relation: ['delegate_permission/common.handle_all_urls'],
   target: {
     namespace: 'android_app',
     package_name: 'org.fandex.app',
-    sha256_cert_fingerprints: ['15:23:5E:A5:E0:40:18:35:C1:C5:9B:12:56:3D:86:4C:20:45:86:CB:A8:06:2E:BC:77:2E:29:27:CC:8C:7A:94'],
+    sha256_cert_fingerprints: [
+      '9A:09:CB:08:42:1C:F2:56:BA:70:A4:87:29:B6:5E:05:B1:4B:D1:62:CE:F8:EF:12:DE:D2:28:AA:06:DD:62:E6', // in use
+      '32:B8:69:AE:B4:CA:FA:BB:05:BD:9F:AB:DC:B9:52:0E:47:7F:D5:D5:DC:1F:C8:C1:30:54:09:A9:8A:63:13:D2', // in use, post-quantum: what Android 17 names
+      '15:23:5E:A5:E0:40:18:35:C1:C5:9B:12:56:3D:86:4C:20:45:86:CB:A8:06:2E:BC:77:2E:29:27:CC:8C:7A:94', // the first key, of 2026-12-06
+    ],
   },
 }], null, 2) + '\n');
 

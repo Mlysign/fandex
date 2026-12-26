@@ -87,9 +87,12 @@ to terms of service.
    **The 0.3.79 bundle is uploaded (2026-12-07, by a session through Chrome: the file went in
    as nine 9 MB pieces joined inside the page, SHA-256 checked against the file on disk).**
    Internal testing release "379 (0.3.79)", saved as a draft, not rolled out, no testers. Replaced by 393 (0.3.93) on 2026-12-26, which is released. Play
-   App Signing is on (no terms dialog appeared). **The app signing certificate** (public; it is
-   what `assetlinks.json` and Google's Android OAuth client name):
-   SHA-256 `15:23:5E:A5:E0:40:18:35:C1:C5:9B:12:56:3D:86:4C:20:45:86:CB:A8:06:2E:BC:77:2E:29:27:CC:8C:7A:94`,
+   App Signing is on (no terms dialog appeared). **The app signing certificates** (public; `assetlinks.json`
+   names all three). Play had changed the key by 2026-12-26 (App signing in Play Console shows a previous key and a
+   "quantum-ready" one in use), so 0.3.93 on the phone was signed with keys the site did not name and
+   `fandex.org` stayed unverified. SHA-256 of the key in use `9A:09:CB:08:42:1C:F2:56:BA:70:A4:87:29:B6:5E:05:B1:4B:D1:62:CE:F8:EF:12:DE:D2:28:AA:06:DD:62:E6`,
+   of its post-quantum half, which Android 17 reports, `32:B8:69:AE:B4:CA:FA:BB:05:BD:9F:AB:DC:B9:52:0E:47:7F:D5:D5:DC:1F:C8:C1:30:54:09:A9:8A:63:13:D2`.
+   The first key of 2026-12-06: SHA-256 `15:23:5E:A5:E0:40:18:35:C1:C5:9B:12:56:3D:86:4C:20:45:86:CB:A8:06:2E:BC:77:2E:29:27:CC:8C:7A:94`,
    SHA-1 `D1:ED:FD:C2:E2:E1:35:B4:AC:F6:1C:7B:7B:E1:99:A8:4F:56:6B:BF`.
 4. Done 2026-12-07 (0.3.82): `https://fandex.org/.well-known/assetlinks.json` names
    `org.fandex.app` with the SHA-256 above; `app.json`'s `intentFilters` claims

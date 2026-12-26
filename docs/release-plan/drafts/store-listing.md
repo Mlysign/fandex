@@ -2,7 +2,7 @@
 
 _Draft for Nils to edit, 2026-11-22. Every count below was made with a script (`node`), counting characters as Play does, line breaks included. Limits: title 30, short description 80, full description 4,000._
 
-**The other six languages are in [store-listing-languages.md](store-listing-languages.md)** (2026-12-23). That day the line "the app is in English" below became the eight languages, in English and German. **Google Play still holds the old line in both**: swap it when the first translated bundle goes up, not before.
+**The other six languages are in [store-listing-languages.md](store-listing-languages.md)** (2026-12-23). That day the line "the app is in English" below became the eight languages, in English and German. Google Play holds the new line in both since 2026-12-26, saved as a draft.
 
 Each text sits in its own block so it can be copied straight into Play Console.
 
