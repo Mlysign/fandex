@@ -23,7 +23,7 @@ Everything is created with `--jurisdiction eu`. An EU bucket has its own S3 endp
 
 D1 Free holds 500 MB in ONE database (5 GB and ten databases an account) and past it refuses every
 write, a rating included. The main one was at 420 MB on 2026-12-26, a third of it the providers'
-raw answers, which no client reads. They moved to `fandex-raw` that day (Nils: split, delete nothing).
+raw answers, which no client reads. They moved to `fandex-raw` that day (Nils: split, delete nothing): 31,621 texts, each compared before its old copy went. After it: 238 MB and 198 MB.
 
 - **`src/catalog/rawStore.ts` is the only module that knows where a text lives.** `media_links` keeps
   the row, with `raw_data = ''` and the text's length in `raw_size` (migration 0016).
@@ -604,7 +604,7 @@ Each of these is a way the Worker differs from the site, and each has a test.
   Budgets: `DAILY_INTAKE_CAP` (1,600 titles a day, its own kind, never the users' `fetch`), and the
   database's size as the daily housekeeping wrote it to `kv` (`db_size_bytes`): lanes 5 and 6 stop
   at 350 MB, lane 4 at 375, everything at 400 (400, 430 and 450 until 2026-12-26). The size is the main
-  database's; `fandex-raw` grows slower and starts at 145 MB. `INTAKE_OFF=1` (`wrangler secret put`) parks intake
+  database's; `fandex-raw` started at 198 MB and grows about two thirds as fast, so near 280 when the main one is at 350. `INTAKE_OFF=1` (`wrangler secret put`) parks intake
   and every feeder without a deploy. A failed fetch parks its row (lane + 100) for three days, three
   times; a title the provider does not have stays parked 90 days so a list does not ask again.
   A sighting (lane 50, the day in `rank`) is never read by the step, costs nothing when a lookup
@@ -712,7 +712,9 @@ behind it:
 | The nightly export | Every row of every table that cannot be rebuilt, as of about 01:20 UTC. No provider blobs, no derived docs. | R2 `fandex-backups/d1/{day}/` |
 | The base | The catalog's content as of 2026-10-04: every blob and doc. | `data/d1-seed/`, rebuilt from `rr-2026-10-04.db` (R2 `railway/` and `data/prod-snapshots/`) with `build-seed.mjs` |
 
-`fandex-raw` has Time Travel and no export: TMDB, IGDB and the others can serve it again. ⚠️ If only
+`fandex-raw` has Time Travel and no nightly export: TMDB, IGDB and the others can serve it again. One full
+copy of 2026-12-26 is on Nils's PC (`data/backups/fandex-raw-2026-12-26.sql`, 149 MB, loaded into an
+empty SQLite that day: 31,621 rows, integrity ok); `npx wrangler d1 export fandex-raw --remote` makes another. ⚠️ If only
 the main database is lost, run the drill with `--raw-intact`, so that every link points at the text
 still held there and no older base text wins over it.
 
