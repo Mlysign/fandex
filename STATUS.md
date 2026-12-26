@@ -10,7 +10,7 @@ _Last updated: **2026-12-26**. State only, per the doc conventions in AGENTS.md:
 
 The move to `OneDrive\04_Projects\Fandex\releaseradar2` is done on the PC and everything a session can do there ran on 2026-12-26 (archive: grep `2026-12-26`). Left, all Nils's:
 
-1. **The reviewer login** is on and works on the phone. Left: saving it in Play's Sign-in details (TASKS.md).
+1. **Internal testing in Play:** every App content form is saved since 2026-12-26, nothing sent for review. Next is the 0.3.93 bundle and a tester list (docs/play-store.md).
 2. **The payments profile in Play Console** asks for Ireland tax info.
 3. **The phone:** 0.3.93 is installed since 2026-12-26; look at it, try the widget (TASKS.md) and sign in to Trakt again.
 

@@ -285,6 +285,7 @@ export function DeleteAccountPage() {
           'The episodes you ticked as watched.',
           'The titles you hid.',
           'The tags, people, studios and series you follow or avoid.',
+          'Your votes on tags. They are no longer counted.',
           'Your settings, such as your country and the kinds of titles you track.',
           'The day you last used Fandex.',
           'The counts your phone sent about how close your scores were to your ratings.',
@@ -297,7 +298,7 @@ export function DeleteAccountPage() {
           'Backups. Backups made before you deleted your account can still hold your data for up to 30 days. After that it is gone from them too.',
           'Your accounts on Trakt and Steam. Fandex only deletes what Fandex stores. Your ratings and lists there stay as they are.',
           'Page view counts. They do not name anyone, so nothing in them is yours.',
-          'The list of titles itself, which is shared by everyone and holds nothing about you.',
+          'The list of titles itself, which is shared by everyone and holds nothing about you. A tag that votes already added to or removed from a title can stay that way.',
         ]} />
       </Section>
 

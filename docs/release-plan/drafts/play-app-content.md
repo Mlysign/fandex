@@ -81,7 +81,7 @@ Also answered no: ratings-relevant content inside the app package, promotion of 
 
 ## 5. Target audience and content
 
-**Target age groups:** 18 and over.
+**Target age groups:** 18 and over. Saved 2026-12-26. Play's extra option "Restrict users that Google has determined to be minors" is not ticked: it is optional and would hide the app from them in the store.
 
 Why: the catalog shows mature films and games, there is no age gate, and picking any group under 13 puts the app under the Families policy. The 13 to 17 groups are allowed without that, but the terms say nothing about age, so 18+ is the simplest true answer. If you want teenagers, 16 and over is the next choice: 16 is the age of digital consent in Germany.
 
@@ -108,6 +108,8 @@ It shows release dates and catalog information, not news articles or journalism.
 ---
 
 ## 8. Data safety
+
+**Saved 2026-12-26, checked against what was new since the draft.** Votes on tags are "Other actions": tied to the account, other people see only the counts. The reviewer login is no way for a user to make an account, so the answer stays OAuth. The second database holds provider answers and no user data. The question about deleting some data without the account is optional and left empty.
 
 ### 8.1 Overview questions
 
@@ -138,9 +140,9 @@ Every row: **Collected = yes, Shared = no** unless said otherwise. "Required" me
 
 | Data type | Collected | Shared | Ephemeral | Required or optional | Purposes | Proof |
 |---|---|---|---|---|---|---|
-| Other actions | Yes | No | No | Required | App functionality, Analytics | Library, wishlist, ratings, status and source per title (`user_item_state`), watched episodes (`user_episode_state`), hidden titles (`user_hidden_items`), followed and avoided tags, people, studios and franchises (`user_facet_follows`, `0007`). Analytics covers two things: the day the account was last seen, once a day (`users.last_seen_at`; `privacy.ts`, "Usage statistics"), and the daily score-fit counts per medium, which name no title and no rating (`score_report`, `0006`; `privacy.ts`, "Usage statistics", last paragraph) |
+| Other actions | Yes | No | No | Required | App functionality, Analytics | Library, wishlist, ratings, status and source per title (`user_item_state`), watched episodes (`user_episode_state`), hidden titles (`user_hidden_items`), votes on tags (`user_item_votes`, `0015`), followed and avoided tags, people, studios and franchises (`user_facet_follows`, `0007`). Analytics covers two things: the day the account was last seen, once a day (`users.last_seen_at`; `privacy.ts`, "Usage statistics"), and the daily score-fit counts per medium, which name no title and no rating (`score_report`, `0006`; `privacy.ts`, "Usage statistics", last paragraph) |
 | In-app search history | Yes | Yes, with TMDB | Yes | Optional | App functionality | A search term goes from the phone straight to TMDB (`mobile/src/lib/tmdb.ts` line 42) and from the phone to the Fandex API for games and books (`/v1/search/games`, `/v1/search/books`, `worker/src/index.ts`). Fandex stores no search terms (no table for them) |
-| App interactions (page views and taps) | No today. **PLANNED: Yes** | No | No | **PLANNED: Optional** | **PLANNED: Analytics** | Today the Android app sends no counts (`mobile/src/lib/pageview.ts` header; `privacy.ts`, "Only pages opened in a web browser are counted"). **PLANNED:** anonymous usage counters, daily totals per kind of screen, no user id, a switch in Settings that is on by default. Optional because of the switch. Update the form and the privacy policy on the day it ships |
+| App interactions (page views and taps) | Yes | No | No | Optional | Analytics | Anonymous usage counters, daily totals per kind of screen, no user id, a switch in Settings that is on by default. Optional because of the switch |
 | Other user-generated content | No | | | | | The app has no review field (`docs/app.md`, Item page row). The `review` column in `user_item_state` exists from the old site and the app writes nothing to it. See "Could not determine" |
 | Installed apps | No | | | | | |
 
