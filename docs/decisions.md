@@ -17,6 +17,11 @@ waste this file was created to stop.
 
 ---
 
+## Decided 2026-12-26: adult games stay visible
+
+- **Games with the tag "Erotic" stay in search, browse and the app** (Nils), over hiding them everywhere or in the Android app only. His basis: the providers keep explicit pictures out. IGDB's [rules](https://github.com/twitchtv/igdb-contribution-guidelines/wiki/Adult-Games) do that for covers, screenshots and videos (its artwork page says nothing). TMDB flags pornography as adult, which Fandex never asks for, but [accepts brief nudity](https://www.themoviedb.org/bible/image/59f7582c9251416e7100005f) on some posters. So Play's content rating says: sexual images yes, nudity yes, pornographic no.
+- **If Google objects in the review, the fallback is to hide these games in the Android app only.** Google's [policy](https://support.google.com/googleplay/android-developer/answer/9878810) names an exception for book and video catalogs, not for games.
+
 ## Decided 2026-12-26: two databases, nothing deleted
 
 - **The catalog's raw provider answers get a second free D1 database, and intake stops at 350 MB** (Nils), over deleting stored titles and over a paid plan. → [worker.md](worker.md), "Two databases"

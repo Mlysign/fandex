@@ -42,14 +42,8 @@ What needs a sign-in: rating, wishlist and library, Progress and episode ticks, 
 Name: Reviewer sign-in
 Username: fandex-review
 Password: [the password you set as REVIEW_PASSWORD]
-Any other information:
-1. Install and open Fandex once.
-2. On the same phone, open https://fandex.org/auth/review in the browser and tap "Open in the Fandex app".
-3. Enter the username and password above and tap "Sign in". There is no code and no second step.
-You are now in a demo account with rated titles, so the Fandex Score, Insights, Library and Progress show data at once.
-The normal sign-in on the You tab uses the visitor's own Trakt, Google or Discord account. The demo account cannot connect one of those and cannot vote on tags.
-Account deletion: You tab, Settings, Your data, Delete. You may try it. Signing in again as above makes the demo account anew.
-Add a title with an upcoming date to the wishlist to get a release reminder at 09:00 on its release day.
+Any other information (the field takes 500 characters):
+1. Install and open Fandex once. 2. On the same phone, open https://fandex.org/auth/review in the browser and tap "Open in the Fandex app". 3. Enter the username and password above and tap "Sign in". No code, no second step. You are in a demo account with rated titles, so Fandex Score, Insights, Library and Progress show data. It cannot connect Trakt, Google or Discord or vote on tags. Account deletion: You tab, Settings, Your data, Delete. Signing in again makes the account anew.
 ```
 
 Proof: `worker/src/reviewLogin.ts`, `mobile/src/app/auth/review.tsx`; how it is switched on and off is in `docs/worker.md`, "The reviewer login". Works only from app version 0.3.93, with the Worker deployed, the secret set and the website published. Try it once yourself before sending the app for review.
@@ -62,16 +56,18 @@ You choose the password and type it into Play Console yourself. Don't put it in 
 
 **Email address:** `hello@fandex.org` (plan item `ad-mail`).
 
-**Category:** the one for apps that are not games and that show information about entertainment. In the current form that is most likely "Reference, News, or Educational". If an "Entertainment" or "Content aggregator" option is offered, pick that instead, since Fandex shows film and game material it doesn't make itself.
+**Submitted 2026-12-26.** Ratings: USK 16, ClassInd 16, ESRB Teen, PEGI Parental guidance, 12+ elsewhere. The table below is what was answered. A change that affects an answer means a new questionnaire.
+
+**Category:** "All other app types".
 
 **Answers:**
 
 | Question (by meaning) | Answer | Why |
 |---|---|---|
-| Violence, blood, gore in the app's content | Yes, mild or as depicted in third-party posters, descriptions and trailers | The catalog shows posters, descriptions and YouTube trailers of any film, show or game, which can depict violence (`docs/app.md`, Item page row) |
-| Sexual content or nudity | Yes, suggestive themes in third-party descriptions and art; no explicit content | TMDB is always asked with `include_adult=false` (`mobile/src/lib/tmdb.ts`, lines 42, 164, 196). IGDB adult games: see "Could not determine" |
-| Strong language | Yes, possible in titles and descriptions of third-party works | Same catalog |
-| Controlled substances (drugs, alcohol, tobacco) | Yes, references in third-party descriptions and art | Same catalog |
+| Violence, blood, gore in the app's content | Yes: can be depicted, can be gory, can be referred to. Not the app's purpose | The catalog shows posters, descriptions and YouTube trailers of any film, show or game, which can depict violence (`docs/app.md`, Item page row) |
+| Sexual content or nudity | Yes: can be depicted, can show nudity, can be referred to. **Pornographic: no.** Not the app's purpose | TMDB is always asked with `include_adult=false` (`mobile/src/lib/tmdb.ts`), and its adult flag covers pornography. It accepts brief nudity on some posters. IGDB's adult games are in the catalog by decision, and its rules forbid nudity and sexual acts in covers, screenshots and videos (`docs/decisions.md`, 2026-12-26) |
+| Strong language | Yes to all four kinds (minor, moderate, discriminatory, sexual), possible in titles, descriptions and trailers. Not the app's purpose | Same catalog |
+| Controlled substances (drugs, alcohol, tobacco) | Yes: drugs can be depicted and referred to. Not the app's purpose | Same catalog |
 | Gambling, simulated gambling | No | No such feature |
 | Does the app let users interact or exchange content with each other? | No | No messages, comments, reviews or public profiles. A rating is private to the account (`docs/app.md`, no review field; `privacy.ts`) |
 | Does the app share the user's current physical location with other users? | No | No location permission or code; the country is a setting (`mobile/src/lib/region.ts` reads the phone's language region, not GPS) |
@@ -79,7 +75,7 @@ You choose the password and type it into Play Console yourself. Don't put it in 
 | Unrestricted internet access (a web browser inside the app) | No | External links open the system browser; the only web view is the YouTube trailer on a title page (`docs/app.md`, Item page row) |
 | Is this a web browser or search engine? | No | |
 
-Expected result: a rating of about 12 / Teen. That's the cost of showing posters and trailers for mature films and games. Answering "No" to the content questions would be wrong, and a mismatch found later can pull the app.
+Also answered no: ratings-relevant content inside the app package, promotion of age-restricted products, cash rewards or crypto, a news or educational product. Answering "No" to the content questions would be wrong, and a mismatch found later can pull the app.
 
 ---
 
@@ -217,8 +213,8 @@ Proof: no ad or analytics SDK in `mobile/package.json`. Check before submitting:
 
 ## Could not determine
 
-1. **IGDB adult games.** TMDB adult titles are filtered out (`include_adult=false`). I found no filter on IGDB's erotic theme in `src/lib/sources/`. **Checked 2026-12-26: they do show up.** A game search returns titles IGDB gives the theme "Erotic", covers included. Filter them before filling the questionnaire (TASKS.md), or "no explicit content" is not true.
-2. **The IARC category name.** I wrote it from memory of the form. Pick by meaning.
+1. **IGDB adult games.** TMDB adult titles are filtered out (`include_adult=false`). I found no filter on IGDB's erotic theme in `src/lib/sources/`. **Settled 2026-12-26: they show up and stay** (`docs/decisions.md`).
+2. **The IARC category name.** Settled 2026-12-26: "All other app types".
 3. **Search terms as "shared".** Sending a search term from the phone to TMDB may count as a user-started transfer, which would make it "not shared". I ticked "shared" because it is the safer over-statement. Your call.
 4. **Name as "required".** Signing in is optional, but once signed in the display name is always stored. Play's help reads that as required. If Play says optional fits a feature the user can skip, change both Personal info rows.
 5. **The avatar.** It is a URL to the provider's picture, not a photo the user uploads. I didn't tick "Photos". Tick it if you'd rather over-state.
